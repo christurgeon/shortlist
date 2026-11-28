@@ -1,3 +1,4 @@
+from shortlist._util import utc_today
 from datetime import date, timedelta
 
 from shortlist.data.sources import _earnings, _normalize_finnhub
@@ -86,9 +87,9 @@ def test_earnings_empty_inputs():
 
 def test_normalize_finnhub_populates_earnings():
     # `_normalize_finnhub` has no `ref` seam (unlike `_earnings` above) -- it reads
-    # date.today() -- so the unreported calendar entry must be future-dated RELATIVE TO NOW;
+    # utc_today() -- so the unreported calendar entry must be future-dated RELATIVE TO NOW;
     # a hardcoded date rots.
-    future = (date.today() + timedelta(days=30)).isoformat()
+    future = (utc_today() + timedelta(days=30)).isoformat()
     raw = {"earnings": _rows(1.0, 2.0), "earnings_calendar": _cal((future, None))}
     snap = _normalize_finnhub("AAPL", raw)
     assert snap.earnings is not None
@@ -128,7 +129,7 @@ def test_calendar_request_window_reaches_back_for_past_announcements(monkeypatch
             await src.aclose()
 
     asyncio.run(go())
-    today = date.today()
+    today = utc_today()
     assert date.fromisoformat(captured["from"]) <= today - timedelta(days=100)
     assert date.fromisoformat(captured["to"]) >= today + timedelta(days=90)
 

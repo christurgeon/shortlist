@@ -33,6 +33,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
+from .._util import utc_today
 from ..edgar.sec_throttle import sec_throttle
 from ..env import redact_secrets
 from .diskcache import read_json_cache, write_json_cache
@@ -231,7 +232,7 @@ def fetch_eightk_day(day: date, *, identity: str, cache_dir: str = ".cache/efts"
                      today: Optional[date] = None, **fetch_kw) -> Optional[list[dict]]:
     """One day's complete normalized rows, day-cached. None = fetch failed (the cache is
     untouched)."""
-    today = today or date.today()
+    today = today or utc_today()
     cached = _read_day_cache(day, cache_dir, today)
     if cached is not None:
         return cached
@@ -261,7 +262,7 @@ def fetch_eightk_window(start: date, end: date, *, identity: str,
 
     When `q` is set, the day cache moves under a phrase-hash subdir (`_phrase_subdir`),
     so phrase-filtered rows never pool into the shared item-query day cache."""
-    today = today or date.today()
+    today = today or utc_today()
     if q is not None:
         cache_dir = _phrase_subdir(cache_dir, q)
     out: list[dict] = []
@@ -311,7 +312,7 @@ def fetch_phrase_window(phrases, start: date, end: date, *, identity: str,
     """Ranged fetch over [start, end] for every phrase. Rows are tagged with the matched
     `phrase` and merged; accession dedup is the aggregator's job. None = any phrase's
     window failed."""
-    today = today or date.today()
+    today = today or utc_today()
     out: list[dict] = []
     for phrase in phrases:
         rows = fetch_eightk_window(start, end, identity=identity, cache_dir=cache_dir,

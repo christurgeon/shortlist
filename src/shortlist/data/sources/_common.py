@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from datetime import date
 from pathlib import Path
 from typing import Any, Optional
 
+from ..._util import utc_today
 from ...env import redact_secrets
 from ..diskcache import read_json_cache, write_json_cache
 from ..entity_match import normalize_name, strip_sec_qualifiers
@@ -21,7 +21,7 @@ async def _load_ticker_name_index(client: Any, cache_dir: str,
     ambiguous is empty and error is the redacted exception string."""
     try:
         from ...backtest import xbrl
-        month = date.today().strftime("%Y-%m")
+        month = utc_today().strftime("%Y-%m")
         raw = await xbrl.fetch_company_tickers_raw(client, cache_dir=cache_dir, month=month)
         return xbrl.build_name_index(raw), _ambiguous_tickers(raw), None
     except Exception as e:

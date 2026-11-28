@@ -18,6 +18,7 @@ from typing import Optional
 
 import httpx
 
+from .._util import utc_today
 from ..env import redact_secrets
 from .cik_tickers import _PREF_SUFFIX, _UNIT_SUFFIX, _norm_cik, build_cik_to_ticker, load_cik_to_ticker
 
@@ -78,7 +79,7 @@ def cdx_snapshots(*, cache_dir: str, client: Optional[httpx.Client] = None,
                   max_age_days: int = 7, today: Optional[date] = None) -> list[tuple[str, date]]:
     """Full CDX snapshot list (one unfiltered call), cached; refresh if older than max_age_days.
     Never raises -> [] on failure."""
-    ref = today or date.today()
+    ref = today or utc_today()
     cp = Path(cache_dir) / "cdx-company_tickers.json"
     try:
         if cp.exists():

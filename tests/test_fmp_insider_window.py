@@ -8,14 +8,15 @@ coupled transaction group in _merge_insider AHEAD of EDGAR's properly-windowed
 aggregate (fmp precedes edgar in harness_sources). Latent on the free tier (the
 endpoint 402s) but live on any paid key.
 """
-from datetime import date, timedelta
+from shortlist._util import utc_today
+from datetime import timedelta
 
 from shortlist.data.sources import _normalize_fmp
 
 
 def _tx(days_ago: int, ttype: str, shares: float, price: float) -> dict:
     return {
-        "transactionDate": (date.today() - timedelta(days=days_ago)).isoformat(),
+        "transactionDate": (utc_today() - timedelta(days=days_ago)).isoformat(),
         "transactionType": ttype,
         "securitiesTransacted": shares,
         "price": price,

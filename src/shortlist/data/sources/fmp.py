@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any, Optional
 
 from ..._util import first as _first
 from ..._util import pct as _pct
+from ..._util import utc_today
 from ...providers._fmp_insider import classify_tx, tx_value
 from ...stats import avg_roic, median_pe
 from ..models import (
@@ -159,7 +160,7 @@ def _normalize_fmp(ticker: str, raw: dict[str, Any]) -> TickerSnapshot:
         # Window before netting: the endpoint returns the most recent N transactions with
         # no date scope, which can span years. Undated rows are dropped. The 183d window
         # matches EdgarSource's lookback, so _merge_insider compares the same period.
-        cutoff = (date.today() - timedelta(days=183)).isoformat()
+        cutoff = (utc_today() - timedelta(days=183)).isoformat()
         insiders = [tx for tx in insiders
                     if (tx.get("transactionDate") or "") >= cutoff]
         # Keep only valued trades, before the cap. Non-trades (awards, exercises, gifts,

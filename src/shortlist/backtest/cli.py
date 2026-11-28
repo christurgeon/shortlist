@@ -151,7 +151,7 @@ def _known_symbols(cache_dir: str) -> dict[str, str]:
     async def go():
         async with httpx.AsyncClient(headers={"User-Agent": ua}, timeout=30.0) as c:
             raw = await fetch_company_tickers_raw(
-                c, cache_dir=cache_dir, month=date.today().strftime("%Y-%m"))
+                c, cache_dir=cache_dir, month=utc_today().strftime("%Y-%m"))
         return build_cik_index(raw)
     try:
         return asyncio.run(go())

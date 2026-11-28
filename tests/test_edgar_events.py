@@ -1,3 +1,4 @@
+from shortlist._util import utc_today
 import os
 
 import pytest
@@ -199,7 +200,7 @@ def test_events_failure_does_not_drop_insider():
 
 
 def test_events_populate_from_index():
-    src = _StubEdgar(raw=[_FakeFiling("8-K", _date.today())])  # today => always in-window
+    src = _StubEdgar(raw=[_FakeFiling("8-K", utc_today())])  # today => always in-window
     res = src._fetch_sync("AAPL")
     assert res.partial.events is not None
     assert res.partial.events.recent_8k is True
@@ -258,8 +259,8 @@ def test_other_issuer_filings_do_not_use_up_the_index_limit():
 
 def test_other_issuer_13d_does_not_set_activist_flag():
     src = _StubEdgar(raw=[
-        _FakeFiling("SCHEDULE 13D/A", _date.today(), file_number=""),
-        _FakeFiling("8-K", _date.today()),
+        _FakeFiling("SCHEDULE 13D/A", utc_today(), file_number=""),
+        _FakeFiling("8-K", utc_today()),
     ])
     ev = src._build_events_from_records(src._fetch_filings_index("AAPL"))
     assert ev.activist_13d is False

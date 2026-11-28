@@ -38,7 +38,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from .._util import finite_number
+from .._util import finite_number, utc_today
 
 # CBOE's delayed-quote chain. Keyless, no signup. One request per deep dive.
 CHAIN_URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{}.json"
@@ -60,7 +60,7 @@ _MAX_EXPIRIES = 16
 
 
 def _today() -> datetime.date:               # seam for tests
-    return datetime.date.today()
+    return utc_today()
 
 
 @dataclass

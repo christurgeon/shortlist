@@ -1,5 +1,6 @@
 """EdgarSource._fetch_insider counts only Form 4s whose issuer is the company itself."""
-from datetime import date, timedelta
+from shortlist._util import utc_today
+from datetime import timedelta
 
 from shortlist.data.sources import EdgarSource
 from shortlist.data.sources.edgar import _FORM4_FETCH_LIMIT
@@ -58,7 +59,7 @@ def _install_company(monkeypatch, filings):
 
 
 def _filing(issuer_cik, code, shares, price, name):
-    d = date.today() - timedelta(days=1)
+    d = utc_today() - timedelta(days=1)
     return _FakeFiling(d, _FakeForm4(
         _FakeFrame([_row(shares, price, code, d.isoformat())]), name,
         issuer=_FakeIssuer(issuer_cik)))
@@ -90,7 +91,7 @@ def test_fetch_insider_with_only_other_issuer_filings_has_no_insider(monkeypatch
 def test_fetch_insider_asks_only_for_the_lookback_window(monkeypatch):
     seen = _install_company(monkeypatch, [_filing("0001067983", "P", 1, 1.0, "Alice")])
     _src()._fetch_insider("BRK-B")
-    assert seen["filing_date"] == f"{(date.today() - timedelta(days=183)).isoformat()}:"
+    assert seen["filing_date"] == f"{(utc_today() - timedelta(days=183)).isoformat()}:"
     assert seen["sort_by"] == [("filing_date", "descending")]
     assert seen["method"] == "head"
 

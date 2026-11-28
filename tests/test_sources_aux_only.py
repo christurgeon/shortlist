@@ -2,10 +2,11 @@
 prompt's data-gaps line never names it, and coverage may not call its no-data outcome a gap,
 so a key section filled by it would hide a real gap. Each such source is driven through a
 matched fetch and its partial is checked."""
+from shortlist._util import utc_today
 import asyncio
 import json
 import tempfile
-from datetime import date, timedelta
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -24,7 +25,7 @@ from shortlist.data.sources import (
 
 _SECTIONS = [f for f in TickerSnapshot.__dataclass_fields__
              if f not in ("ticker", "as_of", "raw", "provenance", "errors")]
-_RECENT = (date.today() - timedelta(days=30)).isoformat()
+_RECENT = (utc_today() - timedelta(days=30)).isoformat()
 
 
 def _wsb(monkeypatch):

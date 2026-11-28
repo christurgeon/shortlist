@@ -1,6 +1,7 @@
 """Live, network-gated smoke test for the activist-13D discovery path. Skipped in CI
 (deselected by the `live` marker; also skipped without SEC_IDENTITY). Early warning if SEC
 / edgartools changes the SCHEDULE 13D header shape or company_tickers.json moves."""
+from shortlist._util import utc_today
 import os
 from datetime import date, timedelta
 
@@ -23,7 +24,7 @@ def test_schedule_13d_resolves_and_shapes_live():
 
     # Walk back from yesterday to the last published index (an after-close run pattern).
     recs, used = fetch_recent_activist_records(
-        date.today() - timedelta(days=1), 300, ident, lambda c: resolve_ticker(c, idx))
+        utc_today() - timedelta(days=1), 300, ident, lambda c: resolve_ticker(c, idx))
     assert isinstance(used, date)
     # The set may be empty on a quiet day — assert SHAPE only when present.
     for r in recs:
@@ -40,7 +41,7 @@ def test_emissions_build_from_live_records():
     ident = os.environ["SEC_IDENTITY"]
     idx = load_cik_to_ticker(ident)
     recs, _ = fetch_recent_activist_records(
-        date.today() - timedelta(days=1), 300, ident, lambda c: resolve_ticker(c, idx))
+        utc_today() - timedelta(days=1), 300, ident, lambda c: resolve_ticker(c, idx))
     ems = activist_stakes_from_records(recs)
     for e in ems:
         assert e.signal == "edgar:activist_13d"

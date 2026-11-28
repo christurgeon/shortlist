@@ -28,6 +28,7 @@ import re
 from pathlib import Path
 from typing import Any, Optional
 
+from .._util import utc_today
 from ..data.diskcache import read_json_cache, write_json_cache
 
 # Item codes as filed, e.g. "2.02,9.01". Anchored so it does not match 12.02 or 2.021.
@@ -116,7 +117,7 @@ def daily_closes(ticker: str, timeout: float = 20.0,
 
     Falls back to a live fetch (and populates the shared cache) when the file is absent,
     which is the `--provider`-narrowed or research-only path."""
-    path = Path(cache_dir) / f"{ticker.upper()}-{datetime.date.today().isoformat()}.json"
+    path = Path(cache_dir) / f"{ticker.upper()}-{utc_today().isoformat()}.json"
     raw = read_json_cache(path)
     if raw is None:
         import httpx
@@ -159,7 +160,7 @@ def fetch_moves(ticker: str, cfg: Optional[dict] = None,
     from .filings import log_abstain
 
     cfg = cfg or {}
-    today = today or datetime.date.today()
+    today = today or utc_today()
     if as_of and as_of[:10] != today.isoformat():
         return []
     quarters = int(cfg.get("earnings_lookback_quarters", _DEFAULT_QUARTERS))

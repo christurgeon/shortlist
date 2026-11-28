@@ -3,6 +3,7 @@ earnings move — docs/audits/2026-08-24-options-surface-design.md §6.2).
 
 Pure logic only; the EDGAR and price fetches are exercised by the live test.
 """
+from shortlist._util import utc_today
 import datetime
 
 import pytest
@@ -106,7 +107,7 @@ def test_daily_closes_reads_the_price_sources_cache_and_makes_no_request(tmp_pat
 
     from shortlist.research import earnings_moves as em
 
-    day = datetime.date.today().isoformat()
+    day = utc_today().isoformat()
     cache = tmp_path / f"AAPL-{day}.json"
     cache.write_text(_json.dumps(_chart_payload([(D(2026, 7, 29), 100.0),
                                                  (D(2026, 7, 30), 110.0)])))
@@ -122,13 +123,12 @@ def test_daily_closes_reads_the_price_sources_cache_and_makes_no_request(tmp_pat
 def test_cache_key_matches_the_price_source_exactly():
     """Same directory and same filename format, or the two write different entries and
     each pays for its own fetch."""
-    from datetime import date
 
     from shortlist.data.sources.yahoo import YahooSource
     from shortlist.research import earnings_moves as em
 
     expected = YahooSource()._cache_path("AAPL")
-    assert expected.name == f"AAPL-{date.today().isoformat()}.json"
+    assert expected.name == f"AAPL-{utc_today().isoformat()}.json"
     assert str(expected.parent) == em._YAHOO_CACHE_DIR
     # ...and the request params must match, or the shared entry holds the wrong range.
     assert em._YAHOO_PARAMS == {"range": "5y", "interval": "1d"}

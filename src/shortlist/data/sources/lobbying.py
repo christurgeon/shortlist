@@ -3,11 +3,11 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import itertools
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Optional
 
-from ..._util import retry_after_seconds
+from ..._util import retry_after_seconds, utc_today
 from ...env import redact_secrets
 from ..models import SourceResult
 from ._common import _NameIndexedSource, alias_keys
@@ -103,7 +103,7 @@ class LobbyingSource(_NameIndexedSource):
         if names is None:
             return res
         exact = alias_keys(names)
-        today = date.today()
+        today = utc_today()
         end = today.isoformat()
         cached, snap.lobbying = self._cached_model(ticker, end, Lobbying, "lb", names)
         if cached is not None:
