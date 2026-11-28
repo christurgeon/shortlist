@@ -575,8 +575,8 @@ _COMPONENTS = ("quality", "moat", "growth", "momentum", "value", "insider")
 def _falling_knife(m: StockMetrics, val: Optional[float], bucket: str, config: dict,
                    blk: Optional[dict]) -> bool:
     """Cheap while the price is below its 200-day average AND lags SPY over 6 months. Cheap
-    means the value sub-score passes the bar both with and without upside-to-target, which
-    rises as the price falls while analyst targets lag. False on any missing input."""
+    means the value sub-score passes the bar both with and without upside-to-target. False on
+    any missing input."""
     if not (blk and _present(val) and val >= blk["min_value_score"]
             and _present(m.price_vs_200dma) and m.price_vs_200dma < blk["max_price_vs_200dma"]
             and _present(m.rel_strength_6m)
