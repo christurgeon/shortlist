@@ -29,8 +29,10 @@ from __future__ import annotations
 import hashlib
 import inspect
 import math
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Any, Optional
+
+from .._util import utc_today
 
 _FINGERPRINT_FALLBACK = "00000000"
 
@@ -292,7 +294,7 @@ def brief_key(bundle, card, *, macro=None, config: Optional[dict] = None,
     prompt8 = _sha8(PROMPT_FINGERPRINT + _config_fingerprint(config))
     key = f"{base}-p{prompt8}-c{context_digest(card, macro, config)}"
     if max_age > 0:
-        day = today or datetime.now(timezone.utc).date()
+        day = today or utc_today()
         # A bad max_age or clock must not raise on the live /deep path.
         try:
             bucket = date.fromordinal((day.toordinal() // max_age) * max_age).isoformat()

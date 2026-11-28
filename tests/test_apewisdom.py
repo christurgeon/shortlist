@@ -66,7 +66,8 @@ def test_norm_symbol_collapses_separators():
 def test_fetch_reads_disk_cache_without_network(tmp_path, monkeypatch):
     # Pre-seed today's cache file; fetch must parse it and make ZERO network calls.
     import json
-    from shortlist.data.apewisdom import fetch_wsb_mentions, _today_iso
+    from shortlist._util import utc_today
+    from shortlist.data.apewisdom import fetch_wsb_mentions
 
     def _boom(*a, **k):
         raise AssertionError("network call attempted on a cache hit")
@@ -76,7 +77,7 @@ def test_fetch_reads_disk_cache_without_network(tmp_path, monkeypatch):
                             "mentions_24h_ago": 100, "upvotes": 9, "rank_24h_ago": 5}]}
     cache_dir = tmp_path / "ape"
     cache_dir.mkdir()
-    (cache_dir / f"{_today_iso()}.json").write_text(
+    (cache_dir / f"{utc_today().isoformat()}.json").write_text(
         json.dumps({"as_of": "2026-06-07", "payload": payload}))
     idx, err = fetch_wsb_mentions(cache_dir=str(cache_dir))
     assert err is None
@@ -87,7 +88,8 @@ def test_fetch_reads_disk_cache_without_network(tmp_path, monkeypatch):
 def test_fetch_live_path_writes_cache_and_parses(tmp_path, monkeypatch):
     # On a cache miss, fetch GETs, writes the cache, and parses the response.
     import json
-    from shortlist.data.apewisdom import fetch_wsb_mentions, _today_iso
+    from shortlist._util import utc_today
+    from shortlist.data.apewisdom import fetch_wsb_mentions
 
     class _Resp:
         def raise_for_status(self): pass
@@ -106,7 +108,7 @@ def test_fetch_live_path_writes_cache_and_parses(tmp_path, monkeypatch):
     assert err is None and calls["n"] == 1
     assert idx[norm_symbol("GME")].mentions == 7
     # the cache file was written with {as_of, payload}
-    cached = json.loads((cache_dir / f"{_today_iso()}.json").read_text())
+    cached = json.loads((cache_dir / f"{utc_today().isoformat()}.json").read_text())
     assert cached["payload"]["results"][0]["ticker"] == "GME"
 
 

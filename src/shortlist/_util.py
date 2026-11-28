@@ -1,6 +1,10 @@
 """Tiny dependency-free helpers shared across both stacks (screener + harness)."""
 
 import math
+import os
+import threading
+from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 
@@ -30,6 +34,46 @@ def retry_after_seconds(header_value: Optional[str], fallback: float,
         except (TypeError, ValueError):
             pass
     return min(fallback, cap)
+
+
+def utc_today() -> date:
+    """Today's date in UTC. Not the same as ``date.today()``, which uses the local zone."""
+    return datetime.now(timezone.utc).date()
+
+
+def utcnow_iso() -> str:
+    """Now in UTC as ISO 8601 with seconds precision, e.g. ``2026-11-28T09:30:00+00:00``."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write ``text`` (UTF-8) to ``path`` so a reader never sees a partial file.
+
+    Creates the parent directory. The temp file is a sibling named
+    ``<name>.<pid>.<thread id>.tmp``, unique per writer thread, and is removed if the write
+    fails. Errors propagate.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def is_finite_number(x: Any) -> bool:
+    """True for a real, finite int or float.
+
+    ``bool`` is excluded (it subclasses ``int``), and so are NaN and inf: JSON allows them,
+    and a NaN survives an ``is not None`` check.
+    """
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def finite_number(x: Any) -> Optional[float]:
+    """``float(x)`` when ``is_finite_number(x)``, else ``None``. Strings are not parsed."""
+    return float(x) if is_finite_number(x) else None
 
 
 def first(payload: Any) -> Optional[dict]:

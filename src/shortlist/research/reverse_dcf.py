@@ -7,10 +7,11 @@ realized revenue/FCF CAGR. NOT a scored signal; never feeds the composite or ran
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from statistics import median
 from typing import Optional, Sequence
+
+from .._util import is_finite_number
 
 
 @dataclass
@@ -25,17 +26,13 @@ class ImpliedGrowth:
     distressed: bool               # rate < floor: clamp display + relabel
 
 
-def _finite(x) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
-
-
 def implied_growth(fcf_series: Sequence, market_cap,
                    cfg: Optional[dict]) -> Optional[ImpliedGrowth]:
     """Single-stage Gordon implied perpetual FCF growth, or None on any degenerate
     input. `fcf_series` is newest-first free_cash_flow. Pure; no I/O."""
     if not cfg or not cfg.get("enabled", False):
         return None
-    if not _finite(market_cap) or market_cap <= 0:
+    if not is_finite_number(market_cap) or market_cap <= 0:
         return None
 
     disc = float(cfg.get("discount_rate", 0.10))
@@ -43,19 +40,19 @@ def implied_growth(fcf_series: Sequence, market_cap,
     floor = float(cfg.get("display_floor", -0.50))
     ratio = float(cfg.get("run_rate_flag_ratio", 1.5))
 
-    positives = [f for f in (fcf_series or []) if _finite(f) and f > 0]
+    positives = [f for f in (fcf_series or []) if is_finite_number(f) and f > 0]
     if not positives:
         return None
     window = positives[:base_years]   # newest-first, so this is the most recent K
     f0 = median(window)
-    if not _finite(f0) or f0 <= 0:
+    if not is_finite_number(f0) or f0 <= 0:
         return None
 
     g = disc - f0 / market_cap
-    if not _finite(g):
+    if not is_finite_number(g):
         return None
 
-    latest = next((f for f in (fcf_series or []) if _finite(f)), None)
+    latest = next((f for f in (fcf_series or []) if is_finite_number(f)), None)
     run_rate = latest is not None and latest > ratio * f0
 
     return ImpliedGrowth(

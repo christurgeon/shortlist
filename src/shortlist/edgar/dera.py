@@ -15,6 +15,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
+from .._util import atomic_write_text
 from ..env import redact_secrets
 from ._ticker_rules import _TRUE
 from .insider import InsiderTxn
@@ -257,12 +258,6 @@ def load_index(cache_dir: str, quarters, identity: str = _UA) -> tuple[dict, int
     cache = Path(cache_dir) / f"index-{'-'.join(contributed)}.json"
 
     if contributed:
-        Path(cache_dir).mkdir(parents=True, exist_ok=True)
-        tmp = cache.with_name(f"{cache.name}.{os.getpid()}.tmp")
-        try:
-            tmp.write_text(json.dumps(
-                {k: sorted(y * 12 + (m - 1) for (y, m) in vs) for k, vs in idx.items()}))
-            os.replace(tmp, cache)
-        finally:
-            tmp.unlink(missing_ok=True)
+        atomic_write_text(cache, json.dumps(
+            {k: sorted(y * 12 + (m - 1) for (y, m) in vs) for k, vs in idx.items()}))
     return idx, n_missing

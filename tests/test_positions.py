@@ -9,7 +9,7 @@ def _store():
 
 
 def test_add_bare_ticker_sets_added_and_null_shares(monkeypatch):
-    monkeypatch.setattr(pos, "_today", lambda: date(2026, 7, 22))
+    monkeypatch.setattr(pos, "utc_today", lambda: date(2026, 7, 22))
     s = _store()
     pos.add_or_update(s, "nvda")            # lowercase in, upper stored
     assert s["positions"]["NVDA"] == {"added": "2026-07-22", "shares": None,
@@ -103,3 +103,20 @@ def test_append_decision_writes_one_json_line(tmp_path):
     lines = p.read_text().splitlines()
     assert len(lines) == 2
     assert json.loads(lines[0])["ticker"] == "NVDA"
+
+
+def test_failed_replace_keeps_the_old_store_and_no_temp(tmp_path, monkeypatch):
+    import os
+
+    import pytest
+    p = tmp_path / "positions.json"
+    pos.save_store(p, {"version": 1, "positions": {}})
+    before = p.read_text()
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        pos.save_store(p, {"version": 1, "positions": {"X": {}}})
+    assert p.read_text() == before
+    assert not list(tmp_path.glob("*.tmp"))

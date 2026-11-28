@@ -7,10 +7,10 @@ normalized + disk-cached by fetch date. NEVER raises.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .._util import utc_today
 from ..env import redact_secrets
 from .diskcache import read_json_cache, write_json_cache
 from .finra import norm_symbol
@@ -71,16 +71,12 @@ def parse_wsb(payload: Any, as_of: str) -> dict[str, WsbMention]:
     return out
 
 
-def _today_iso() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
-
-
 def fetch_wsb_mentions(
     cache_dir: str = _DEFAULT_CACHE_DIR, timeout: float = 20.0
 ) -> tuple[dict[str, WsbMention], Optional[str]]:
     """Bulk-fetch (or read today's cache) and return ({norm_symbol: WsbMention}, error).
     NEVER raises — on failure returns ({}, redacted_error)."""
-    as_of = _today_iso()
+    as_of = utc_today().isoformat()
     cp = Path(cache_dir) / f"{as_of}.json"
     cached = read_json_cache(cp)
     if cached is not None:

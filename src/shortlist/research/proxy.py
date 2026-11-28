@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+from .filings import acceptance_date, exact_form_newest_first, log_abstain, require_identity
+
 # edgartools' "<1% / *" beneficial-ownership sentinel (NOT a literal 0.5%).
 _SENTINEL_PCT = 0.5
 
@@ -266,23 +268,11 @@ def _facts_from_proxy(ticker: str, accession: str, filing_date: str, proxy) -> P
 # --------------------------------------------------------------------------- #
 # Fetch (edgartools I/O — covered by the live integration test)
 # --------------------------------------------------------------------------- #
-def _acceptance_date(filing) -> str:
-    """Sortable PiT date: the filing's public date as 'YYYY-MM-DD' ("" if unknown)."""
-    return str(getattr(filing, "filing_date", "") or "")
-
-
 def _pick_latest(filings, as_of: Optional[str]):
     """The newest exact-form 'DEF 14A' at-or-before `as_of` (None == now), or None.
-    Pure given an iterable of objects with `.form` / `.filing_date` — the look-ahead
-    guard (filings dated after as_of are excluded) and exact-form filter live here so
-    they are unit-testable without the network."""
-    rows = [f for f in filings if str(getattr(f, "form", "")) == "DEF 14A"]
-    if as_of is not None:
-        rows = [f for f in rows if _acceptance_date(f) and _acceptance_date(f) <= as_of]
-    if not rows:
-        return None
-    rows.sort(key=_acceptance_date, reverse=True)
-    return rows[0]
+    Exact form drops DEFA14A and amendments."""
+    rows = exact_form_newest_first(filings, "DEF 14A", as_of)
+    return rows[0] if rows else None
 
 
 def fetch_proxy(ticker: str, as_of: Optional[str] = None,
@@ -298,8 +288,6 @@ def fetch_proxy(ticker: str, as_of: Optional[str] = None,
     """
     from edgar import Company  # lazy: optional [edgar] extra
 
-    from .filings import log_abstain, require_identity
-
     require_identity(identity)
     try:
         latest = _pick_latest(Company(ticker).get_filings(form="DEF 14A"), as_of)
@@ -307,7 +295,7 @@ def fetch_proxy(ticker: str, as_of: Optional[str] = None,
             return None
         facts = _facts_from_proxy(
             ticker, str(getattr(latest, "accession_no", "") or ""),
-            _acceptance_date(latest), latest.obj())
+            acceptance_date(latest), latest.obj())
         return facts if facts.usable() else None
     except Exception as e:
         # Never-raises contract: the context line simply abstains — but say why

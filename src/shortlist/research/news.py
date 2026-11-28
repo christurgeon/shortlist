@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
+from .._util import utc_today
 from ..data.sources.finnhub import _NEWS_TRUNCATE_AT as TRUNCATE_AT
 from .models import NewsItem
 
@@ -371,7 +372,7 @@ def fetch_articles(ticker: str, cfg: dict, *, today: Optional[date] = None,
     if not key:
         log_abstain("news fetch skipped", ticker, RuntimeError("FINNHUB_API_KEY is not set"))
         return None
-    today = today or datetime.now(timezone.utc).date()
+    today = today or utc_today()
     params = {"symbol": ticker.upper(), "to": today.isoformat(),
               "from": (today - timedelta(days=int(cfg["lookback_days"]))).isoformat()}
     try:

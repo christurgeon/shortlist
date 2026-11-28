@@ -14,11 +14,11 @@ import signal
 import sys
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 
+from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..env import load_env, redact_secrets
 from ..validation import no_data, partition_format, valid_format
@@ -170,10 +170,6 @@ def _soft_cap(tickers: tuple[str, ...], cap: int) -> tuple[list[str], int]:
     return kept, max(0, len(tickers) - cap)
 
 
-def _today():
-    return datetime.now(timezone.utc).date()
-
-
 def _no_data_note(missing) -> str:
     names = ", ".join(c.ticker for c in missing)
     return (f"⚠️ No data for: {names} — unknown symbol, or all sources "
@@ -315,10 +311,10 @@ class TelegramBot:
         cards = self._screen_fn()(kept, self.sources, self.config, macro=macro)
         present, missing = self._partition_present(cards)
         if present:
-            art = self._report_fn()(present, _today(), assessments={}, macro=macro)
+            art = self._report_fn()(present, utc_today(), assessments={}, macro=macro)
             self._deliver_fn()(self.notifier, png=art.png, html=art.html, text=art.text,
-                               caption=_caption(_today(), present),
-                               session=_today().isoformat())
+                               caption=_caption(utc_today(), present),
+                               session=utc_today().isoformat())
         if missing:
             self.notifier.send_message(_no_data_note(missing))
         self._send_dropped_note("screened", kept, dropped)
@@ -339,14 +335,14 @@ class TelegramBot:
             _briefs, assessments, researched, note, skipped = self._research_fn()(
                 present, self.config, self.bot_cfg,
                 require_passed=False, top_n=len(present), macro=macro)
-            art = self._report_fn()(present, _today(), assessments=assessments, macro=macro,
+            art = self._report_fn()(present, utc_today(), assessments=assessments, macro=macro,
                                     notes=[note] if note else None)
             summary = _call_summary(assessments)
             if summary:
                 self.notifier.send_message(summary)
             self._deliver_fn()(self.notifier, png=art.png, html=art.html, text=art.text,
-                               caption=_caption(_today(), present),
-                               session=_today().isoformat())
+                               caption=_caption(utc_today(), present),
+                               session=utc_today().isoformat())
             if skipped:
                 lines = "\n".join(f"• {t}: {why}" for t, why in skipped.items())
                 self.notifier.send_message("⚠️ research unavailable —\n" + lines)
@@ -372,7 +368,7 @@ class TelegramBot:
         entry_by_ticker = {}
         cards = self._screen_fn()(tickers, self._free_sources(), self.config, macro=macro)
         present, _missing = self._partition_present(cards)
-        session = datetime.now(timezone.utc).date().isoformat()
+        session = utc_today().isoformat()
         for c in present:
             entry_by_ticker[c.ticker] = {
                 "composite": getattr(c, "composite", None),
@@ -413,7 +409,7 @@ class TelegramBot:
             self.notifier.send_message(f"{ticker} not tracked — /add {ticker} first.")
             return
         pos.append_decision(self.decisions_path,
-                            {"ts": datetime.now(timezone.utc).date().isoformat(),
+                            {"ts": utc_today().isoformat(),
                              "ticker": ticker, "action": action, "note": note})
         self.notifier.send_message(f"Logged: held {ticker}." if action == "hold"
                                    else f"Logged {ticker}.")
@@ -430,7 +426,7 @@ class TelegramBot:
             self.notifier.send_message(f"{ticker} not tracked.")
             return
         pos.append_decision(self.decisions_path,
-                            {"ts": datetime.now(timezone.utc).date().isoformat(),
+                            {"ts": utc_today().isoformat(),
                              "ticker": ticker, "action": "remove", "note": note,
                              "position": rec})       # full record embedded => recoverable
         pos.save_store(self.store_path, store)
@@ -457,11 +453,11 @@ class TelegramBot:
         cards = self._screen_fn()(tickers, self.sources, self.config, macro=macro)
         present, _missing = self._partition_present(cards)
         summary = pf.summarize(screened_holdings, present)
-        art = self._report_fn()(present, _today(), assessments={}, macro=macro,
+        art = self._report_fn()(present, utc_today(), assessments={}, macro=macro,
                                 portfolio=summary)
         self._deliver_fn()(self.notifier, png=art.png, html=art.html, text=art.text,
-                           caption=_caption(_today(), present),
-                           session=_today().isoformat())
+                           caption=_caption(utc_today(), present),
+                           session=utc_today().isoformat())
         if dropped:
             self.notifier.send_message(
                 f"⚠️ {len(dropped)} holdings NOT screened (cap {cap}): {', '.join(dropped)}. "

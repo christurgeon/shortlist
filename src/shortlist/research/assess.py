@@ -5,9 +5,9 @@ import json
 import re
 import sys
 import time
-from datetime import datetime, timezone
 from typing import Callable, Optional
 
+from .._util import utcnow_iso
 from ..env import redact_secrets
 from . import analyst_revision as analyst_revision_ctx
 from . import claude_cli, reverse_dcf
@@ -253,10 +253,6 @@ CALL_SYSTEM_ADDENDUM = (
     "`not applicable:` items are structural and need not lower conviction). Do NOT "
     "enumerate data gaps in the rationale — they are reported separately."
 )
-
-
-def _utcnow_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def _log_attempt(ticker: str, attempt: int, total: int, dur: float,
@@ -951,7 +947,7 @@ def assess(card, bundle: FilingBundle, config: dict,
         if payload is not None:
             try:
                 assessment = assessment_from_payload(
-                    payload, ticker=filing.ticker, as_of=_utcnow_iso(),
+                    payload, ticker=filing.ticker, as_of=utcnow_iso(),
                     accession=bundle.primary_accession, filing_date=bundle.filing_date,
                     model=res.model or model, cost_usd=total_cost,
                     stop_reason=res.stop_reason,

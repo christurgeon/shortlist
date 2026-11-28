@@ -38,6 +38,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from .._util import finite_number
+
 # CBOE's delayed-quote chain. Keyless, no signup. One request per deep dive.
 CHAIN_URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{}.json"
 
@@ -91,13 +93,6 @@ class OptionsSurface:
         return ((today or _today()) - quoted).days
 
 
-def _num(x: Any) -> Optional[float]:
-    """A finite number, or None. CBOE sends 0 for an absent quote rather than null."""
-    if isinstance(x, bool) or not isinstance(x, (int, float)):
-        return None
-    return float(x) if x == x and x not in (float("inf"), float("-inf")) else None
-
-
 def _parse_osi(symbol: str, root: str) -> tuple[datetime.date, str, float]:
     """OSI contract symbol -> (expiry, 'C'|'P', strike).
 
@@ -109,8 +104,9 @@ def _parse_osi(symbol: str, root: str) -> tuple[datetime.date, str, float]:
 
 def _tradeable(o: dict) -> bool:
     """A quote worth reading: two-sided AND a positive implied vol. A stale one-sided
-    quote inverts to a meaningless implied vol, and is the feed's main source of junk."""
-    return bool(_num(o.get("bid")) and _num(o.get("ask")) and _num(o.get("iv")))
+    quote inverts to a meaningless implied vol, and is the feed's main source of junk.
+    CBOE sends 0, not null, for an absent quote, so the test is truthiness."""
+    return bool(finite_number(o.get("bid")) and finite_number(o.get("ask")) and finite_number(o.get("iv")))
 
 
 def _pick(rows: list[dict], target: float, tolerance: float) -> Optional[dict]:
@@ -122,7 +118,7 @@ def _pick(rows: list[dict], target: float, tolerance: float) -> Optional[dict]:
     contract and yields a nonsense skew."""
     scored = []
     for o in rows:
-        delta = _num(o.get("delta"))
+        delta = finite_number(o.get("delta"))
         if delta is None:           # no delta at all: not a candidate, not a near-miss
             continue
         scored.append((abs(abs(delta) - target), o))
@@ -133,12 +129,12 @@ def _pick(rows: list[dict], target: float, tolerance: float) -> Optional[dict]:
 
 
 def _mid(o: dict) -> Optional[float]:
-    bid, ask = _num(o.get("bid")), _num(o.get("ask"))
+    bid, ask = finite_number(o.get("bid")), finite_number(o.get("ask"))
     return (bid + ask) / 2 if bid is not None and ask is not None else None
 
 
 def _spread_pct(o: dict) -> Optional[float]:
-    bid, ask = _num(o.get("bid")), _num(o.get("ask"))
+    bid, ask = finite_number(o.get("bid")), finite_number(o.get("ask"))
     mid = _mid(o)
     return (ask - bid) / mid * 100 if mid else None
 
@@ -157,7 +153,7 @@ def _build_surface(payload: dict, today: datetime.date,
                    cfg: dict) -> Optional[OptionsSurface]:
     data = (payload or {}).get("data") or {}
     root = data.get("symbol") or ""
-    spot = _num(data.get("current_price"))
+    spot = finite_number(data.get("current_price"))
     tolerance = float(cfg.get("delta_tolerance", 0.10))
     max_spread = float(cfg.get("max_atm_spread_pct", 40))
 
@@ -179,7 +175,7 @@ def _build_surface(payload: dict, today: datetime.date,
     surface = OptionsSurface(
         ticker=root, as_of=today.isoformat(),
         quote_time=str(data.get("last_trade_time") or ""),
-        spot=spot, iv30=_num(data.get("iv30")))
+        spot=spot, iv30=finite_number(data.get("iv30")))
     if not by_expiry:
         return surface
 
@@ -192,7 +188,7 @@ def _build_surface(payload: dict, today: datetime.date,
                                  "atm_iv": None, "straddle_pct": None,
                                  "atm_spread_pct": None}
         if call and put:
-            ivs = [_num(call.get("iv")), _num(put.get("iv"))]
+            ivs = [finite_number(call.get("iv")), finite_number(put.get("iv"))]
             entry["atm_iv"] = round(sum(ivs) / 2, 4)
             spread = _spread_pct(call)
             entry["atm_spread_pct"] = round(spread, 1) if spread is not None else None
@@ -219,7 +215,7 @@ def _apply_skew(surface: OptionsSurface, by_expiry: dict,
     call = _pick(sides["C"], _DELTA_TARGET, tolerance)
     if not (put and call):
         return
-    put_iv, call_iv = _num(put.get("iv")), _num(call.get("iv"))
+    put_iv, call_iv = finite_number(put.get("iv")), finite_number(call.get("iv"))
     if put_iv is None or call_iv is None:
         return
     surface.skew_pts = round((put_iv - call_iv) * 100, 2)

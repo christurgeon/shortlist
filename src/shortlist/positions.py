@@ -7,16 +7,11 @@ Writes are atomic.
 from __future__ import annotations
 
 import json
-import os
-from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from ._util import atomic_write_text, utc_today
 from .portfolio import Holding
-
-
-def _today() -> date:                       # seam for tests
-    return datetime.now(timezone.utc).date()
 
 
 def _empty() -> dict:
@@ -39,15 +34,7 @@ def load_store(path) -> dict:
 
 
 def save_store(path, store: dict) -> None:
-    """Atomic write: PID-unique sibling temp + os.replace."""
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(json.dumps(store, indent=2, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, p)
-    finally:
-        tmp.unlink(missing_ok=True)
+    atomic_write_text(Path(path), json.dumps(store, indent=2, sort_keys=True))
 
 
 def add_or_update(store: dict, ticker: str, *, shares: Optional[float] = None,
@@ -57,7 +44,7 @@ def add_or_update(store: dict, ticker: str, *, shares: Optional[float] = None,
     t = ticker.strip().upper()
     positions = store.setdefault("positions", {})
     if t not in positions:
-        positions[t] = {"added": _today().isoformat(), "shares": shares,
+        positions[t] = {"added": utc_today().isoformat(), "shares": shares,
                         "thesis": None, "entry_card": entry_card}
         return
     rec = positions[t]

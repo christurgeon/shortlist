@@ -17,10 +17,10 @@ import json
 import sys
 from dataclasses import dataclass, field
 from dataclasses import fields as _dc_fields
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from .._util import utc_today, utcnow_iso
 from ..env import load_env, redact_secrets
 from .collector import collect
 from .store import captured_days, load, save
@@ -29,10 +29,6 @@ DEFAULT_MAX_TICKERS = 15          # ~13 FMP calls/ticker -> <= ~195/day < 250 fr
 MIN_SNAPSHOT_DATES = 24           # mirrors the backtest snapshot/fit guard
 THIN_MARK = 0.5                   # classification only: saved-but-thin (< 50% key-field coverage)
 MIN_SNAPSHOT_BREADTH = 30         # mirrors backtest/engine.py _TRUST_MIN_BREADTH
-
-
-def _today_iso() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
 
 
 def is_captured(ticker: str, root: str | Path, day: str) -> bool:
@@ -91,7 +87,7 @@ def accumulate(tickers: list[str], sources: list[str], root: str | Path, *,
     collect_fn is injectable for testing.
     """
     cf = collect_fn or collect                        # resolved at call time for monkeypatching
-    day = _today_iso()
+    day = utc_today().isoformat()
     # `None` = no cap; an explicit 0 means "capture nothing" (not "all").
     sel = list(tickers) if max_tickers is None else tickers[:max_tickers]
     run = AccumulationRun(day=day, attempted=len(sel))
@@ -128,7 +124,7 @@ def _append_run_log(root: str | Path, run: AccumulationRun) -> None:
     # Append-only; intentionally NOT rotated (one line/run ~= 365 lines/year).
     Path(root).mkdir(parents=True, exist_ok=True)
     rec = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ts": utcnow_iso(),
         "day": run.day, "attempted": run.attempted,
         "captured": len(run.captured), "skipped": len(run.skipped),
         "failed": len(run.failed), "thin": len(run.thin), "gated": len(run.gated),

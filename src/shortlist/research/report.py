@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 from pathlib import Path
 from typing import Optional
 
+from .._util import atomic_write_text
 from .models import Finding, QualitativeAssessment, call_disclaimer, stance_label, stub_sections_note
 
 
@@ -212,10 +212,5 @@ def write(a: QualitativeAssessment, root, config=None,
     record_path(a.ticker, key, root).write_text(
         json.dumps(record, indent=2, default=str), encoding="utf-8")
     # Atomic: a truncated .md would read as "cached" forever.
-    tmp = bp.with_name(f"{bp.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(to_markdown(a, config, capital_allocation), encoding="utf-8")
-        os.replace(tmp, bp)
-    finally:
-        tmp.unlink(missing_ok=True)
+    atomic_write_text(bp, to_markdown(a, config, capital_allocation))
     return bp

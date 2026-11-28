@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from .._util import finite_number
 from .models import PeerRow, PeerTable
 
 BASE = "https://finnhub.io/api/v1"
@@ -103,7 +104,7 @@ def market_cap_floor_m(config: Optional[dict], cfg: dict) -> float:
     """The peer market-cap floor in $ millions (the vendor's unit): `research.peers.min_market_cap`,
     else `gates.min_market_cap`, both in dollars."""
     for raw in (cfg.get("min_market_cap"), ((config or {}).get("gates") or {}).get("min_market_cap")):
-        v = _num(raw)
+        v = finite_number(raw)
         if v is not None and v >= 0:
             return v / 1e6
     return _DEFAULT_FLOOR_USD / 1e6
@@ -113,13 +114,6 @@ def hidden_columns(cfg: dict, bucket: Optional[str]) -> set[str]:
     masks = cfg.get("masks") if isinstance(cfg.get("masks"), dict) else {}
     keys = masks.get(bucket) if bucket in masks else masks.get("default")
     return {str(k) for k in (keys or [])}
-
-
-def _num(v: Any) -> Optional[float]:
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return None
-    f = float(v)
-    return f if math.isfinite(f) else None
 
 
 def peer_list(body: Any, ticker: str) -> list[str]:
@@ -145,7 +139,7 @@ def metrics_from(body: Any, ticker: str) -> Optional[dict]:
     if isinstance(sym, str) and sym.upper() != ticker.upper():
         return None
     m = body["metric"]
-    out = {f: _num(m.get(f)) for f in _FIELDS}
+    out = {f: finite_number(m.get(f)) for f in _FIELDS}
     return out if any(v is not None for v in out.values()) else None
 
 

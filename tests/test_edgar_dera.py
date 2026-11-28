@@ -255,3 +255,21 @@ def test_a_code_error_is_NOT_reported_as_a_missing_quarter(tmp_path, monkeypatch
     msg = str(w[0].message)
     assert "unavailable" not in msg, f"a code error must not read as a data gap: {msg}"
     assert "TypeError" in msg or "code" in msg.lower()
+
+
+def test_load_index_failed_cache_replace_raises_and_leaves_no_temp(tmp_path, monkeypatch):
+    import os
+
+    import pytest
+    zip_path = _sample_zip(tmp_path)
+    monkeypatch.setattr("shortlist.edgar.dera.ensure_quarters",
+                        lambda quarters, cache_dir, identity="x": [zip_path])
+
+    def boom(*args, **kwargs):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    cache_dir = tmp_path / "cache"
+    with pytest.raises(OSError):
+        load_index(str(cache_dir), ["2025q1"])
+    assert not list(cache_dir.glob("*.tmp"))
+    assert not list(cache_dir.glob("index-*.json"))

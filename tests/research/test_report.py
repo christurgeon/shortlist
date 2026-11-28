@@ -193,3 +193,20 @@ def test_markdown_flags_stub_sections_under_the_header():
 def test_markdown_without_stub_sections_has_no_such_line():
     md = report.to_markdown(_assessment())
     assert "not extracted" not in md
+
+
+def test_write_failed_replace_keeps_the_old_brief_and_no_temp(tmp_path, monkeypatch):
+    import os
+
+    import pytest
+    a = _assessment()
+    bp = report.write(a, tmp_path)
+    before = bp.read_text()
+
+    def boom(*args, **kwargs):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        report.write(a, tmp_path)
+    assert bp.read_text() == before
+    assert not list(bp.parent.glob("*.tmp"))
