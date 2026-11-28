@@ -8,9 +8,9 @@ rows for one period end have the same filed date, the first one wins (`annual_se
 
 The comparison cuts the live rows to those filed on or before the day of the study's download.
 It can still fail for a real reason later: the SEC can delete or re-date a fact."""
+from shortlist._util import utc_today
 import json
 import os
-from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -65,7 +65,7 @@ def test_the_section_for_a_real_company(identity, tmp_path, ticker, sic):
     config["research"]["durability"] = {**config["research"]["durability"], "enabled": True,
                                         "cache_dir": str(tmp_path)}
     card = SimpleNamespace(ticker=ticker, metrics=SimpleNamespace(sic=sic))
-    text, status = rd.fetch_section(card, SimpleNamespace(), config, today=date.today())
+    text, status = rd.fetch_section(card, SimpleNamespace(), config, today=utc_today())
     print(f"\n--- {ticker}: {status}\n{text}")
     assert status == durability_profile.SHOWN or status in durability_profile.NOT_SHOWN
     assert status != durability_profile.UNAVAILABLE

@@ -34,7 +34,7 @@ def far_zone(monkeypatch):
         monkeypatch.setenv("TZ", zone)
         time.tzset()
     yield use
-    monkeypatch.delenv("TZ", raising=False)
+    monkeypatch.undo()      # restore TZ first, then tell the C library about it
     time.tzset()
 
 
@@ -50,7 +50,9 @@ def test_far_zones_really_shift_the_local_date(far_zone):
 def test_day_keys_follow_utc_in_any_local_zone(zone, far_zone, tmp_path):
     from shortlist.research import durability, options
     far_zone(zone)
-    day = utc_today()
-    assert YahooSource(cache_dir=str(tmp_path))._cache_path("X").name == f"X-{day.isoformat()}.json"
-    assert options._today() == day
-    assert durability._today() == day
+    before = utc_today()
+    name = YahooSource(cache_dir=str(tmp_path))._cache_path("X").name
+    seams = {options._today(), durability._today()}
+    days = {before, utc_today()}            # UTC midnight can fall between the reads
+    assert name in {f"X-{d.isoformat()}.json" for d in days}
+    assert seams <= days

@@ -1,8 +1,9 @@
 """Live: the submissions-index file number on a 13D/13G/144 row marks whether the company
 is the subject, checked against the filing header. Pinned by accession so the assertions
 do not depend on what the latest filings happen to be."""
+from shortlist._util import utc_today
 import os
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -50,7 +51,7 @@ def test_live_file_number_marks_the_subject(_identity, ticker, accession, about_
 def test_live_form4_window_shape(_identity):
     from edgar import Company
 
-    cutoff = date.today() - timedelta(days=183)
+    cutoff = utc_today() - timedelta(days=183)
     company = Company("JNJ")
     window = company.get_filings(form="4", filing_date=f"{cutoff.isoformat()}:",
                                  sort_by=[("filing_date", "descending")])
@@ -61,5 +62,5 @@ def test_live_form4_window_shape(_identity):
     one = window.head(1)
     assert len(one) == 1 and len(list(one)) == 1
 
-    today = company.get_filings(form="4", filing_date=f"{date.today().isoformat()}:")
+    today = company.get_filings(form="4", filing_date=f"{utc_today().isoformat()}:")
     assert today is not None
