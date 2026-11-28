@@ -498,3 +498,19 @@ def test_holder_name_ignores_source_newlines_and_keeps_wrapped_names():
 def test_wrapped_name_stops_at_the_address(lines, name):
     from shortlist.research.proxy import _name_from_lines
     assert _name_from_lines(lines) == name
+
+
+def test_pick_latest_is_exact_form_point_in_time_and_newest_first():
+    from types import SimpleNamespace as F
+
+    from shortlist.research.proxy import _pick_latest
+    rows = [F(form="DEF 14A", filing_date="2024-04-01"),
+            F(form="DEFA14A", filing_date="2025-04-10"),
+            F(form="DEF 14A", filing_date="2025-04-01"),
+            F(form="DEF 14A", filing_date=None),
+            F(form="DEF 14A", filing_date="2023-04-01")]
+    assert _pick_latest(rows, None).filing_date == "2025-04-01"
+    assert _pick_latest(rows, "2025-03-31").filing_date == "2024-04-01"
+    assert _pick_latest(rows, "2024-04-01").filing_date == "2024-04-01"
+    assert _pick_latest(rows, "2023-01-01") is None
+    assert _pick_latest([], None) is None
