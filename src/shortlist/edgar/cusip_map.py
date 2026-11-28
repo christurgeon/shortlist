@@ -25,6 +25,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable, Optional
 
+from .._util import utc_today
 from ..data.diskcache import read_json_cache, write_json_cache
 from .sec_throttle import sec_throttle
 
@@ -188,7 +189,7 @@ def fetch_ftd_files(identity: str, *, cache_dir: str = ".cache/sec_ftd", timeout
     getter = _http_get or _http_get_bytes
     if _http_get is None and throttle is None:
         throttle = sec_throttle()
-    today_d = today or date.today()
+    today_d = today or utc_today()
     out: list[list[dict]] = []
     for url, key in _period_filenames(today_d, max_attempts):
         if len(out) >= want:

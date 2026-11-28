@@ -23,6 +23,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Optional
 
+from .._util import utc_today
 from .filings import log_abstain
 from .models import ELISION as _ELISION
 from .models import EightKText
@@ -222,7 +223,7 @@ def select(filings: Any, cfg: dict,
     Pure given an iterable of filing-like objects, so the whole ranking is testable
     without the network."""
     priority = [str(c) for c in cfg["items"]]
-    cutoff = ((today or date.today()) - timedelta(days=int(cfg["lookback_days"]))).isoformat()
+    cutoff = ((today or utc_today()) - timedelta(days=int(cfg["lookback_days"]))).isoformat()
     rows = []
     for f in filings:
         if str(getattr(f, "form", "")) != "8-K":

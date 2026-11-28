@@ -11,9 +11,9 @@ import json
 import os
 import sys
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 
+from .._util import utc_today
 from ..env import redact_secrets
 
 _CACHE_DIR = Path(".cache/fred")
@@ -79,7 +79,7 @@ def fetch_macro(config: dict) -> MacroContext | None:
         return None
     try:
         series: dict[str, str] = cfg["series"]
-        cache = _CACHE_DIR / f"{date.today().isoformat()}.json"
+        cache = _CACHE_DIR / f"{utc_today().isoformat()}.json"
         if cache.exists():
             raw = json.loads(cache.read_text())
         else:

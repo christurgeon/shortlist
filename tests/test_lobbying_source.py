@@ -1,6 +1,7 @@
+from shortlist._util import utc_today
 import asyncio
 import tempfile
-from datetime import date, timedelta
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -29,8 +30,8 @@ def _source_with(handler, name_map=None, **cfg):
 
 
 # Dates relative to "today" so window bucketing is deterministic across run dates.
-_TTM = (date.today() - timedelta(days=100)).isoformat()
-_PRIOR = (date.today() - timedelta(days=500)).isoformat()
+_TTM = (utc_today() - timedelta(days=100)).isoformat()
+_PRIOR = (utc_today() - timedelta(days=500)).isoformat()
 _TTM_YEAR = int(_TTM[:4])
 _PRIOR_YEAR = int(_PRIOR[:4])
 
@@ -78,7 +79,7 @@ def test_aggregates_and_buckets_by_window():
 def test_filing_before_window_is_excluded():
     # A filing posted >24m ago is returned by its edge-year query but must land in
     # NEITHER spend bucket (falls through both the if/elif window guards).
-    old = (date.today() - timedelta(days=800)).isoformat()
+    old = (utc_today() - timedelta(days=800)).isoformat()
     old_year = int(old[:4])
 
     def handler(req):
@@ -159,7 +160,7 @@ def test_same_day_rerun_uses_cache():
                                  {"matched": True}])
 def test_corrupt_versioned_cache_never_raises_and_refetches(bad):
     from shortlist.data.diskcache import write_json_cache
-    end = date.today().isoformat()
+    end = utc_today().isoformat()
     calls = {"n": 0}
 
     def handler(req):
@@ -201,7 +202,7 @@ def test_deadline_exceeded_is_an_error_not_a_raise_and_writes_no_cache():
     res = _run(src.fetch("LMT"))
     assert res.errors == ["lobbying: deadline exceeded"]
     assert res.partial is not None and res.partial.lobbying is None
-    assert src._read_cache("LMT", date.today().isoformat()) is None
+    assert src._read_cache("LMT", utc_today().isoformat()) is None
     _run(src.aclose())
 
 

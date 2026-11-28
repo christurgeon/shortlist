@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import dataclasses
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Optional
 
+from ..._util import utc_today
 from ...env import redact_secrets
 from ..models import SourceResult
 from ._common import _DEFAULT_DEADLINE_S, _NameIndexedSource, alias_keys
@@ -62,7 +63,7 @@ class GovContractsSource(_NameIndexedSource):
         if names is None:
             return res
         exact = alias_keys(names)
-        today = date.today()
+        today = utc_today()
         end = today.isoformat()
         cached, snap.gov_contracts = self._cached_model(ticker, end, GovContracts, "gc", names)
         if cached is not None:

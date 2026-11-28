@@ -1,4 +1,10 @@
-"""The price source and the /deep earnings-moves section share one Yahoo day cache."""
+"""The day boundary is UTC: day keys must not depend on the host's local zone."""
+import time
+from datetime import date
+
+import pytest
+
+from shortlist._util import utc_today
 from shortlist.data.sources.yahoo import YahooSource
 from shortlist.research import earnings_moves as em
 
@@ -13,3 +19,38 @@ def test_yahoo_source_and_earnings_moves_use_the_same_cache_file(tmp_path, monke
     em.daily_closes("aapl", cache_dir=str(tmp_path))
     src = YahooSource(cache_dir=str(tmp_path))
     assert seen == [src._cache_path("AAPL")]
+
+
+# 26 hours apart, so at every instant at least one of them is on a different date than UTC.
+_FAR_ZONES = ("Etc/GMT-14", "Etc/GMT+12")
+
+
+@pytest.fixture
+def far_zone(monkeypatch):
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset is POSIX-only")
+
+    def use(zone):
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+    yield use
+    monkeypatch.delenv("TZ", raising=False)
+    time.tzset()
+
+
+def test_far_zones_really_shift_the_local_date(far_zone):
+    local_days = set()
+    for zone in _FAR_ZONES:
+        far_zone(zone)
+        local_days.add(date.today())
+    assert local_days - {utc_today()}, "the fixture did not move the local date off UTC"
+
+
+@pytest.mark.parametrize("zone", _FAR_ZONES)
+def test_day_keys_follow_utc_in_any_local_zone(zone, far_zone, tmp_path):
+    from shortlist.research import durability, options
+    far_zone(zone)
+    day = utc_today()
+    assert YahooSource(cache_dir=str(tmp_path))._cache_path("X").name == f"X-{day.isoformat()}.json"
+    assert options._today() == day
+    assert durability._today() == day

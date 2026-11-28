@@ -15,6 +15,7 @@ from pathlib import Path
 
 import httpx
 
+from .._util import utc_today
 from .sec_throttle import sec_throttle
 
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -119,7 +120,7 @@ def load_raw_company_tickers(identity: str, *, cache_dir: str = ".cache/sec_tick
     A transient fetch failure is RETRIED (`_MAX_ATTEMPTS`, linear backoff) and then falls
     back to the newest recent cached index rather than abstaining — see
     `docs/audits/2026-08-05-discovery-funnel-audit.md` §3."""
-    today = _today or date.today()
+    today = _today or utc_today()
     sleep = _sleep or time.sleep
     cp = Path(cache_dir) / f"company_tickers-{today.isoformat()}.json"
     try:
@@ -159,12 +160,13 @@ def load_cik_to_ticker(identity: str, *, cache_dir: str = ".cache/sec_tickers",
 
     Memoised per (identity, cache_dir, day) so every call site in one run shares one index
     — see `_memo`. Call `reset_resolver_cache()` to drop it."""
-    key = (identity, cache_dir, (_today or date.today()).isoformat())
+    today = _today or utc_today()     # one clock read: the memo key and the file day must agree
+    key = (identity, cache_dir, today.isoformat())
     with _memo_lock:
         hit = _memo.get(key)
     if hit is not None:
         return hit
-    raw = load_raw_company_tickers(identity, cache_dir=cache_dir, _today=_today,
+    raw = load_raw_company_tickers(identity, cache_dir=cache_dir, _today=today,
                                    _client=_client, _sleep=_sleep, _throttle=_throttle)
     if not raw:
         return {}

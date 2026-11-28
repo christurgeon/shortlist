@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Optional
 
+from ..._util import utc_today
 from ...env import redact_secrets
 from ..diskcache import read_json_cache, write_json_cache
 from ..models import SourceResult, TickerSnapshot
@@ -40,7 +41,7 @@ class YahooSource(Source):
         await self._client.aclose()
 
     def _cache_path(self, symbol: str) -> Path:
-        return self._cache_dir / f"{symbol.upper()}-{date.today().isoformat()}.json"
+        return self._cache_dir / f"{symbol.upper()}-{utc_today().isoformat()}.json"
 
     async def _get_chart(self, symbol: str) -> Any:
         """Raw chart payload, day-cached on disk. Override target in tests."""

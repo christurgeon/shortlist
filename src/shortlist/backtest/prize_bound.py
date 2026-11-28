@@ -201,10 +201,10 @@ def run_live(config: dict, *, universe_file: str = None) -> dict:
     candidate 'n' field is reported so a reader can judge coverage before trusting a
     STOP_COLLINEAR verdict."""
     import asyncio
-    from datetime import date
 
     import httpx
 
+    from .._util import utc_today
     from ..data.sources import mom_6m, mom_12_1
     from ..screen import run_harness
     from .prices import _UA, fetch_history
@@ -215,7 +215,7 @@ def run_live(config: dict, *, universe_file: str = None) -> dict:
                          ["yahoo", "fmp", "finnhub", "edgar", "finra", "wsb"])
     cards = [c for c in run_harness(tickers, sources, config) if c.composite is not None]
     scored = [c.ticker for c in cards]
-    today = date.today().isoformat()
+    today = utc_today().isoformat()
 
     async def _closes() -> dict:
         out = {}

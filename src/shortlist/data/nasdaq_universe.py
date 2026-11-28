@@ -24,6 +24,7 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
+from .._util import utc_today
 from .diskcache import read_json_cache, write_json_cache
 
 _URL = ("https://api.nasdaq.com/api/screener/stocks"
@@ -85,7 +86,7 @@ def fetch_universe(*, cache_dir: str = ".cache/nasdaq_universe", timeout: float 
     `{}`, and a partial result is kept: two exchanges are better than none, and the floor
     abstains on whatever is missing.
     """
-    day = (today or date.today()).isoformat()
+    day = (today or utc_today()).isoformat()
     path = Path(cache_dir) / f"{day}.json"
     cached = read_json_cache(path)
     if cached is not None:

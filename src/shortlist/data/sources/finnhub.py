@@ -5,6 +5,7 @@ from typing import Any, Optional
 
 from ..._util import from_millions as _mm
 from ..._util import pct as _pct
+from ..._util import utc_today
 from ..models import (
     Analyst,
     Earnings,
@@ -36,7 +37,7 @@ class FinnhubSource(_KeyedHttpSource):
 
     async def fetch(self, ticker: str) -> SourceResult:
         res = SourceResult(source=self.name)
-        today = date.today()
+        today = utc_today()
         calls = {
             "profile": ("stock/profile2", {"symbol": ticker}),
             "quote": ("quote", {"symbol": ticker}),
@@ -66,7 +67,7 @@ class FinnhubSource(_KeyedHttpSource):
 def _news_flow(articles: list, ref: Optional[date] = None) -> NewsFlow:
     """Bucket Finnhub company-news articles into recent/prior/window counts by
     article `datetime` (unix seconds) vs a reference date. Pure."""
-    today = ref or date.today()
+    today = ref or utc_today()
     recent_cut = today - timedelta(days=_NEWS_RECENT_DAYS)
     prior_cut = today - timedelta(days=2 * _NEWS_RECENT_DAYS)
     recent = prior = window = 0
@@ -105,7 +106,7 @@ def _news_flow(articles: list, ref: Optional[date] = None) -> NewsFlow:
 def _earnings(rows: list, calendar: Optional[dict], ref: Optional[date] = None) -> Earnings:
     """Build an Earnings section from Finnhub `stock/earnings` rows (newest-first)
     and a `calendar/earnings` payload. Pure. surprisePercent is already in percent."""
-    today = ref or date.today()
+    today = ref or utc_today()
     # Sort so correctness does not depend on Finnhub's ordering.
     ordered = sorted((rows or []), key=lambda r: r.get("period") or "", reverse=True)
     surprises = [r.get("surprisePercent") for r in ordered
@@ -228,7 +229,7 @@ def _normalize_finnhub(ticker: str, raw: dict[str, Any]) -> TickerSnapshot:
         snap.price = Price(price=q["c"])
     news = raw.get("news")
     if isinstance(news, list):          # present, even if empty -> a real 0-count fact
-        # Buckets against date.today(); on a cache hit this relies on the from/to dates
+        # Buckets against utc_today(); on a cache hit this relies on the from/to dates
         # being in the cache key.
         snap.news = _news_flow(news)
     er = raw.get("earnings")

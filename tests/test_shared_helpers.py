@@ -151,3 +151,23 @@ def test_utc_clock_has_one_home():
                 offenders.append(f"{module}:{node.lineno}")
     assert not offenders, (
         "Use shortlist._util.utc_today / utcnow_iso:\n  " + "\n  ".join(offenders))
+
+
+def _is_local_today(node: ast.AST) -> bool:
+    """`date.today`, `datetime.date.today` or `datetime.today`, called or not."""
+    if not (isinstance(node, ast.Attribute) and node.attr == "today"):
+        return False
+    v = node.value
+    return ((isinstance(v, ast.Name) and v.id in ("date", "datetime"))
+            or (isinstance(v, ast.Attribute) and v.attr == "date"
+                and isinstance(v.value, ast.Name) and v.value.id == "datetime"))
+
+
+def test_no_local_today():
+    """The day boundary is UTC everywhere. `date.today()` uses the local zone."""
+    offenders = [f"{module}:{node.lineno}" for module, tree in _modules()
+                 if module != "_util.py"
+                 for node in ast.walk(tree) if _is_local_today(node)]
+    assert not offenders, (
+        "Use shortlist._util.utc_today instead of a local-zone today:\n  "
+        + "\n  ".join(offenders))

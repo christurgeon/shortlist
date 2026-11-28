@@ -1,5 +1,5 @@
+from shortlist._util import utc_today
 import asyncio
-from datetime import date
 
 from shortlist.data.sources import (
     YahooSource, _closes_from_chart, _normalize_yahoo,
@@ -209,7 +209,7 @@ def test_yahoo_source_caches_a_404_so_dead_symbols_are_not_refetched(tmp_path, m
     asyncio.run(src.fetch("DEADCO"))
     # DEADCO fetched once; the repeat is served from the day-cache. (SPY may add calls.)
     assert client.calls <= 3, f"dead symbol re-fetched: {client.calls} calls"
-    assert (tmp_path / f"DEADCO-{date.today().isoformat()}.json").exists()
+    assert (tmp_path / f"DEADCO-{utc_today().isoformat()}.json").exists()
     asyncio.run(src.aclose())
 
 
@@ -222,7 +222,7 @@ def test_yahoo_source_never_caches_a_429_waf_block(tmp_path, monkeypatch):
 
     res = asyncio.run(src.fetch("AAPL"))
     assert res.partial.price is None
-    assert not (tmp_path / f"AAPL-{date.today().isoformat()}.json").exists()
+    assert not (tmp_path / f"AAPL-{utc_today().isoformat()}.json").exists()
     asyncio.run(src.aclose())
 
 

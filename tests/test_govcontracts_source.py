@@ -1,3 +1,4 @@
+from shortlist._util import utc_today
 import asyncio
 import tempfile
 import httpx
@@ -93,9 +94,9 @@ def test_date_bucketing_boundary():
     # before goes to prior. Use a far-future "today" via the live cutoff: instead,
     # assert the >= boundary with dates straddling a known cutoff by mocking around
     # the source's own cutoff computation through a wide window.
-    from datetime import date, timedelta
-    cutoff = (date.today() - timedelta(days=365)).isoformat()
-    before = (date.today() - timedelta(days=366)).isoformat()
+    from datetime import timedelta
+    cutoff = (utc_today() - timedelta(days=365)).isoformat()
+    before = (utc_today() - timedelta(days=366)).isoformat()
 
     def handler(req):
         if req.url.path.endswith("count/"):
@@ -154,11 +155,10 @@ def _lmt_handler(calls):
 def test_legacy_unversioned_cache_is_treated_as_miss():
     # Pre-versioning cache files carry no "v" key -> must be ignored (refetch),
     # never rebuilt into a GovContracts blindly.
-    from datetime import date
     from shortlist.data.diskcache import write_json_cache
     calls = {"n": 0}
     src = _source_with(_lmt_handler(calls))
-    write_json_cache(src._cache_path("LMT", date.today().isoformat()),
+    write_json_cache(src._cache_path("LMT", utc_today().isoformat()),
                      {"matched": True, "gc": {"ttm_obligated": 1.0}})  # legacy shape
     gc = _run(src.fetch("LMT")).partial.gov_contracts
     assert calls["n"] > 0                 # live path ran: legacy cache was a miss
@@ -169,11 +169,10 @@ def test_legacy_unversioned_cache_is_treated_as_miss():
 def test_corrupt_versioned_cache_never_raises_and_refetches():
     # A versioned payload whose gc dict no longer matches the dataclass fields
     # must degrade to a miss (live refetch), not raise out of fetch().
-    from datetime import date
     from shortlist.data.diskcache import write_json_cache
     calls = {"n": 0}
     src = _source_with(_lmt_handler(calls))
-    write_json_cache(src._cache_path("LMT", date.today().isoformat()),
+    write_json_cache(src._cache_path("LMT", utc_today().isoformat()),
                      {"v": src._CACHE_V, "matched": True, "gc": {"no_such_field": 1}})
     res = _run(src.fetch("LMT"))          # must not raise
     assert res.partial.gov_contracts.ttm_obligated == 7e9
@@ -223,7 +222,6 @@ def test_queries_and_matches_on_the_title_without_sec_qualifiers():
 
 
 def test_deadline_exceeded_is_an_error_not_a_raise_and_writes_no_cache():
-    from datetime import date
     calls = {"n": 0}
     fast = _lmt_handler(calls)
 
@@ -234,7 +232,7 @@ def test_deadline_exceeded_is_an_error_not_a_raise_and_writes_no_cache():
     res = _run(src.fetch("LMT"))
     assert res.errors == ["gov_contracts: deadline exceeded"]
     assert res.partial is not None and res.partial.gov_contracts is None
-    assert src._read_cache("LMT", date.today().isoformat()) is None
+    assert src._read_cache("LMT", utc_today().isoformat()) is None
     _run(src.aclose())
 
 

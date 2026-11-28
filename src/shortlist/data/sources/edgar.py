@@ -6,6 +6,7 @@ import os
 from datetime import date, timedelta
 from typing import Any, Optional
 
+from ..._util import utc_today
 from ...edgar.sec_throttle import sec_throttle
 from ...env import redact_secrets
 from ...providers._gaap_tags import DILUTED_SHARES_TAG
@@ -210,7 +211,7 @@ class EdgarSource(Source):
         from ...providers._form4 import aggregate_form4
 
         res = SourceResult(source=self.name)
-        cutoff = date.today() - timedelta(days=self.lookback_days)
+        cutoff = utc_today() - timedelta(days=self.lookback_days)
         try:
             company = Company(ticker)
             # head, not latest: latest returns a bare filing for one row and None for none.
@@ -427,7 +428,7 @@ class EdgarSource(Source):
         return out
 
     def _build_events_from_records(self, records: list[dict]) -> Optional[Events]:
-        return build_events_section(records, self._event_lookback_days, date.today())
+        return build_events_section(records, self._event_lookback_days, utc_today())
 
     def _fetch_sync(self, ticker: str) -> SourceResult:
         res = self._fetch_insider(ticker)        # always sets res.partial

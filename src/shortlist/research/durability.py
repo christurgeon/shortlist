@@ -41,7 +41,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Optional
 
-from .._util import atomic_write_text
+from .._util import atomic_write_text, utc_today
 from ..durability import TAX, compact_facts
 from ..durability_profile import (
     BEFORE_REFERENCE,
@@ -122,7 +122,7 @@ _WORDS = {2: "two", 3: "Three", 6: "six", 11: "Eleven"}
 
 
 def _today() -> date:               # seam for tests
-    return date.today()
+    return utc_today()
 
 
 # ---------------------------------------------------------------- numbers
