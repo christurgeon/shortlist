@@ -1,6 +1,6 @@
 import json
 
-from shortlist.research.assess import _salvage_json, assess
+from shortlist.research.assess import _parse_payload, _salvage_json, assess
 from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import FilingText
 
@@ -73,6 +73,61 @@ def test_salvage_handles_escaped_quote_before_brace_in_string():
     obj = {"k": 'a \\" } still in string'}
     raw = json.dumps(obj)
     assert json.loads(_salvage_json(raw)) == obj
+
+
+CALL = {"stance": "BUY", "conviction": "LOW", "rationale": "Cheap."}
+
+
+def _misnested(close_root_early):
+    """GOOD + CALL as the model sometimes emits it: thesis closed before 'takeaway',
+    and, when close_root_early, the root closed after it with 'call' left outside."""
+    body = {k: v for k, v in GOOD.items() if k != "thesis"}
+    thesis = {k: v for k, v in GOOD["thesis"].items() if k != "takeaway"}
+    head = json.dumps({**body, "thesis": thesis})[:-1]
+    take = json.dumps(GOOD["thesis"]["takeaway"])
+    tail = "}, " if close_root_early else ", "
+    return f'{head}, "takeaway": {take}{tail}"call": {json.dumps(CALL)}}}'
+
+
+def test_parse_payload_leaves_a_well_formed_payload_unchanged():
+    assert _parse_payload(json.dumps({**GOOD, "call": CALL})) == {**GOOD, "call": CALL}
+
+
+def test_parse_payload_moves_a_root_level_takeaway_into_thesis():
+    p = _parse_payload(_misnested(close_root_early=False))
+    assert p["thesis"] == GOOD["thesis"] and "takeaway" not in p
+    assert p["call"] == CALL
+
+
+def test_parse_payload_rejoins_a_root_closed_one_key_early():
+    p = _parse_payload(_misnested(close_root_early=True))
+    assert p["thesis"] == GOOD["thesis"] and p["call"] == CALL
+
+
+def test_parse_payload_moves_a_call_nested_in_thesis_to_the_root():
+    raw = json.dumps({**GOOD, "thesis": {**GOOD["thesis"], "call": CALL}})
+    p = _parse_payload(raw)
+    assert p["call"] == CALL and "call" not in p["thesis"]
+
+
+def test_parse_payload_does_not_merge_a_separate_trailing_object():
+    raw = json.dumps(GOOD) + "\n\n" + json.dumps({"call": CALL})
+    assert _parse_payload(raw) == GOOD
+
+
+def test_parse_payload_keeps_the_first_object_when_the_rejoin_does_not_parse():
+    raw = json.dumps(GOOD) + ", and that is all."
+    assert _parse_payload(raw) == GOOD
+
+
+def test_parse_payload_returns_none_without_an_object():
+    assert _parse_payload("no braces here") is None
+
+
+def test_assess_keeps_call_and_takeaway_from_a_misnested_payload():
+    a = assess(None, BUNDLE, CONFIG, runner=_runner_returning(_misnested(close_root_early=True)))
+    assert a.thesis.takeaway == GOOD["thesis"]["takeaway"]
+    assert a.screening_call is not None and a.screening_call.stance == "BUY"
 
 
 def test_assess_accumulates_cost_across_reparse_retry():

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sys
@@ -302,6 +303,33 @@ def _salvage_json(text: str) -> Optional[str]:
             if depth == 0:
                 return t[start:i + 1]
     return None   # unbalanced / truncated object -> let the caller retry
+
+
+_THESIS_KEYS = ("bull_case", "bear_case", "what_would_change_my_mind", "takeaway")
+
+
+def _parse_payload(text: str) -> Optional[dict]:
+    """Salvage and parse the model's JSON object, or None if there is none. Raises
+    json.JSONDecodeError like json.loads. Repairs one misplaced brace: the model can
+    close 'thesis' a key early, which leaves 'takeaway' at the root and, when the root
+    then closes too, 'call' after the object, where salvage alone would drop it."""
+    salvaged = _salvage_json(text)
+    if salvaged is None:
+        return None
+    payload = json.loads(salvaged)
+    rest = text[text.find(salvaged) + len(salvaged):]
+    if rest.lstrip().startswith(","):
+        rejoined = _salvage_json(salvaged[:-1] + rest)
+        with contextlib.suppress(json.JSONDecodeError):
+            payload = json.loads(rejoined) if rejoined else payload
+    thesis = payload.get("thesis")
+    if isinstance(thesis, dict):
+        for key in _THESIS_KEYS:
+            if key not in thesis and key in payload:
+                thesis[key] = payload.pop(key)
+        if "call" not in payload and isinstance(thesis.get("call"), dict):
+            payload["call"] = thesis.pop("call")
+    return payload
 
 
 # Typographic characters SEC filings use where a model transcribing "verbatim" emits
@@ -915,11 +943,13 @@ def assess(card, bundle: FilingBundle, config: dict,
         if res.stop_reason == "max_tokens":
             _log_attempt(filing.ticker, attempt, max_attempts, dur, "max_tokens")
             return None                       # truncated → unreliable, skip
-        salvaged = _salvage_json(res.text)
         parse_error = "invalid JSON"
-        if salvaged:
+        try:
+            payload = _parse_payload(res.text)
+        except json.JSONDecodeError as e:
+            payload, parse_error = None, str(e)
+        if payload is not None:
             try:
-                payload = json.loads(salvaged)
                 assessment = assessment_from_payload(
                     payload, ticker=filing.ticker, as_of=_utcnow_iso(),
                     accession=bundle.primary_accession, filing_date=bundle.filing_date,
@@ -936,7 +966,7 @@ def assess(card, bundle: FilingBundle, config: dict,
                 _log_attempt(filing.ticker, attempt, max_attempts, dur, "ok",
                              f"stop={res.stop_reason} cost=${total_cost:.4f}")
                 return assessment
-            except (ValueError, json.JSONDecodeError) as e:
+            except ValueError as e:
                 parse_error = str(e)
         _log_attempt(filing.ticker, attempt, max_attempts, dur, "parse_fail",
                      f"detail={parse_error}")
