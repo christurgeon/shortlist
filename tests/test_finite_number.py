@@ -2,14 +2,10 @@ import math
 
 import pytest
 
-from shortlist.backtest.prices import _is_finite_number
-from shortlist.research.capital_allocation import _num as ca_num
-from shortlist.research.options import _num as opt_num
-from shortlist.research.peers import _num as peers_num
-from shortlist.research.reverse_dcf import _finite
+from shortlist._util import finite_number, is_finite_number
 
-COERCERS = [ca_num, opt_num, peers_num]
-PREDICATES = [_is_finite_number, _finite]
+COERCERS = [finite_number]
+PREDICATES = [is_finite_number]
 
 
 @pytest.mark.parametrize("fn", COERCERS)

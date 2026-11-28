@@ -32,6 +32,20 @@ def retry_after_seconds(header_value: Optional[str], fallback: float,
     return min(fallback, cap)
 
 
+def is_finite_number(x: Any) -> bool:
+    """True for a real, finite int or float.
+
+    ``bool`` is excluded (it subclasses ``int``), and so are NaN and inf: JSON allows them,
+    and a NaN survives an ``is not None`` check.
+    """
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def finite_number(x: Any) -> Optional[float]:
+    """``float(x)`` when ``is_finite_number(x)``, else ``None``. Strings are not parsed."""
+    return float(x) if is_finite_number(x) else None
+
+
 def first(payload: Any) -> Optional[dict]:
     """First record of an FMP-style response, or None.
 

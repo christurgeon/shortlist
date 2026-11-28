@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import calendar
 import json
-import math
 import sys
 from bisect import bisect_right
 from dataclasses import dataclass, field
@@ -19,15 +18,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .._util import finite_number, is_finite_number
+
 _BASE = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
 _UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) shortlist/0.1"
-
-
-def _is_finite_number(x: Any) -> bool:
-    """True for a real, finite int/float. Excludes bool (isinstance(True, int)) and
-    NaN/Inf (json allows them) — a NaN close would survive `is not None` and
-    silently corrupt the IC."""
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def parse_chart(raw: Any) -> tuple[list[date], list[float], list[Optional[float]]]:
@@ -49,11 +43,11 @@ def parse_chart(raw: Any) -> tuple[list[date], list[float], list[Optional[float]
     closes: list[float] = []
     nominal: list[Optional[float]] = []
     for i, (t, c) in enumerate(zip(ts, adj, strict=False)):
-        if _is_finite_number(c) and _is_finite_number(t):
+        if is_finite_number(c) and is_finite_number(t):
             dates.append(datetime.fromtimestamp(t, tz=timezone.utc).date())
             closes.append(float(c))
             q = quote[i] if i < len(quote) else None
-            nominal.append(float(q) if _is_finite_number(q) else None)
+            nominal.append(finite_number(q))
     return dates, closes, nominal
 
 

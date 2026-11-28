@@ -19,6 +19,7 @@ import sys
 from datetime import date
 from typing import Any, Optional
 
+from .._util import finite_number
 from ..data.bridge import ROIC_TAX_RATE
 from ..env import redact_secrets
 
@@ -42,13 +43,6 @@ NOT_SHOWN_UNREADABLE = "Not shown: the statement data on the card could not be r
 
 _PAYOUT_BASIS = ("- Basis: buybacks and dividends are the cash paid in the year, from the "
                  "cash-flow statement; only the latest year's are on file.")
-
-
-def _num(v: Any) -> Optional[float]:
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return None
-    f = float(v)
-    return f if f == f and f not in (float("inf"), float("-inf")) else None
 
 
 def _year(v: Any) -> Optional[int]:
@@ -119,7 +113,7 @@ def _run(rows: list, keys: tuple[str, ...]) -> list[tuple[Year, dict]]:
     out: list[tuple[Year, dict]] = []
     for r in rows:
         y = _year(r.get("fiscal_year")) if isinstance(r, dict) else None
-        vals = {k: _num(r.get(k)) for k in keys} if isinstance(r, dict) else {}
+        vals = {k: finite_number(r.get(k)) for k in keys} if isinstance(r, dict) else {}
         ok = y is not None and all(v is not None for v in vals.values())
         if not ok or (out and y != out[-1][0][0] - 1):
             if out:
@@ -141,7 +135,7 @@ def _cash_line(fs: list) -> Optional[str]:
 
 
 def _returns_line(m: Any, fs: list, with_share: bool) -> Optional[str]:
-    buy, div = _num(getattr(m, "repurchases", None)), _num(getattr(m, "dividends_paid", None))
+    buy, div = finite_number(getattr(m, "repurchases", None)), finite_number(getattr(m, "dividends_paid", None))
     if buy is None and div is None:
         return None
     latest = fs[0] if fs and isinstance(fs[0], dict) else {}
@@ -153,7 +147,7 @@ def _returns_line(m: Any, fs: list, with_share: bool) -> Optional[str]:
     head = f"- {label[0].upper()}{label[1:]} only: {', '.join(parts)}"
     if not with_share:
         return head + "."
-    fcf = _num(latest.get("free_cash_flow"))
+    fcf = finite_number(latest.get("free_cash_flow"))
     if fcf is None:
         return head + "; share of free cash flow not shown (free cash flow not on file)."
     if fcf <= 0:
@@ -182,7 +176,7 @@ def _roic_line(ics: list) -> Optional[str]:
     for r in ics:
         if not isinstance(r, dict):
             continue
-        y, nopat, ic = _year(r.get("fiscal_year")), _num(r.get("nopat")), _num(r.get("invested_capital"))
+        y, nopat, ic = _year(r.get("fiscal_year")), finite_number(r.get("nopat")), finite_number(r.get("invested_capital"))
         if y is not None and nopat is not None and ic is not None and ic > 0:
             by_year[(y, _end(r.get("period_end")))] = nopat / ic
     if not by_year:
@@ -248,8 +242,8 @@ def _section(card: Any) -> tuple[str, str]:
     fs = list(getattr(m, "financial_series", None) or [])
     ics = list(getattr(m, "invested_capital_series", None) or [])
     masked = _masked(card)
-    if m is None or not (fs or ics or _num(getattr(m, "repurchases", None)) is not None
-                         or _num(getattr(m, "dividends_paid", None)) is not None):
+    if m is None or not (fs or ics or finite_number(getattr(m, "repurchases", None)) is not None
+                         or finite_number(getattr(m, "dividends_paid", None)) is not None):
         return (NOT_SHOWN_SECTOR if masked else NOT_SHOWN_NO_DATA), NOT_SHOWN
     returns, shares = _returns_line(m, fs, with_share=not masked), _shares_line(fs)
     no_returns = "- Buybacks and dividends: not shown (not on file for the latest year)."
