@@ -78,6 +78,7 @@ both ON) and pinned by `tests/test_gate_backcompat.py`.
 |---|---|
 | `crowded_short` | Elevated short interest (keyless FINRA source) |
 | `value_trap` | Cheap **and** weak on quality/growth; optional Piotroski-style refinement |
+| `falling_knife` | Cheap **and** below the 200-day average **and** behind SPY over 6 months by at least `flags.falling_knife.max_rel_strength_6m`. Cheap means the value sub-score reaches `flags.falling_knife.min_value_score` both with and without `upside_to_target`, which rises as the price falls while targets lag. SPY is the benchmark for every sector, so a sector rotation can fire it sector-wide. Abstains on any missing input |
 | `cash_burn` | Any negative FCF, fired regardless of whether the gate was excused |
 | `altman_distress` | Altman (1968) Z below `flags.altman_distress.max_z` (1.81). EDGAR balance sheet, latest fiscal year, today's market cap. Abstains for banks, insurers and REITs (`altman_z` is a masked leg) and when the balance instant is not the latest fiscal-year end |
 | `dilution` | Persistent net share issuance |

@@ -43,7 +43,7 @@ _AXIS_SIGNALS = ("quality", "moat", "growth", "momentum", "value", "insider",
 _GATE_SIGNALS = ("negative_fcf", "below_min_mktcap", "over_leveraged",
                  "heavy_insider_selling")
 _FLAG_SIGNALS = ("crowded_short", "insider_cluster_buy", "planned_sale",
-                 "value_trap", "activist_13d", "recent_8k", "passive_13g",
+                 "value_trap", "falling_knife", "activist_13d", "recent_8k", "passive_13g",
                  "planned_insider_sale_144")
 
 

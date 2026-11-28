@@ -331,3 +331,22 @@ def test_every_context_line_module_is_hashed():
     assert not missing, (
         f"context-line modules missing from _PROMPT_MODULES: {sorted(missing)}. "
         "Their wording could change without busting the brief cache.")
+
+
+def _trend_key(cfg=CFG, **kw):
+    return _key(_Card(metrics=_M(**{"price_vs_200dma": -0.18, "rel_strength_6m": -0.24, **kw})),
+                cfg=cfg)
+
+
+def test_digest_buckets_the_price_trend_like_price():
+    """A move inside `price_band_pct` keeps the key; a move past it busts the key."""
+    base = _trend_key()
+    assert _trend_key(price_vs_200dma=-0.185) == base
+    assert _trend_key(rel_strength_6m=-0.235) == base
+    assert _trend_key(price_vs_200dma=-0.24) != base
+    assert _trend_key(rel_strength_6m=-0.10) != base
+
+
+def test_digest_drops_the_price_trend_when_the_price_band_is_zero():
+    cfg = {"research": {"cache": {"max_age_days": 1, "price_band_pct": 0}}}
+    assert _trend_key(cfg) == _trend_key(cfg, price_vs_200dma=-0.40, rel_strength_6m=0.20)

@@ -218,10 +218,17 @@ GLOSSARY: list[Entry] = [
           "whether the shorts look wrong here."),
     Entry("value_trap", "Gates & flags", (),
           "FLAG: the name scores cheap while quality or growth is weak — "
-          "'cheap for a reason'. Falling knives look like bargains all the "
-          "way down. A Piotroski refinement can suppress the flag on "
-          "cheap-but-IMPROVING names and confirm it on deteriorating ones. "
+          "'cheap for a reason'. A Piotroski refinement can suppress the "
+          "flag on cheap-but-IMPROVING names and confirm it on deteriorating "
+          "ones. For a cheap name whose PRICE is falling, see falling_knife. "
           "Advisory only."),
+    Entry("falling_knife", "Gates & flags", ("falling knife",),
+          "FLAG: the name scores cheap while its price trend is down: below "
+          "its 200-day average AND at least 10 points behind the S&P 500 "
+          "(SPY) over 6 months. Value trap or mispricing? A lower price "
+          "raises every value score, so check that FCF and earnings are "
+          "current, then margins, guidance and leverage. It describes the "
+          "price and predicts nothing. Advisory only."),
     Entry("altman_distress", "Gates & flags", ("altman z", "altman"),
           "FLAG: Altman's 1968 Z-score is in his distress zone. Z weighs "
           "working capital, retained earnings, operating income and sales "

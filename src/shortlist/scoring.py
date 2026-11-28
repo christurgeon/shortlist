@@ -20,7 +20,8 @@ KNOWN_GATES = frozenset({
 KNOWN_FLAGS = frozenset({
     "crowded_short", "insider_cluster_buy", "planned_sale", "dilution",
     "cash_burn", "social_hype", "news_spike", "filing_text_change",
-    "value_trap", "risk_off_regime", "altman_distress", *_FILING_STREAM_FLAGS})
+    "value_trap", "falling_knife", "risk_off_regime", "altman_distress",
+    *_FILING_STREAM_FLAGS})
 
 # SUE defaults: fallbacks for the momentum.sue knobs and the backtest-only sue_score.
 _SUE_DECAY_TRADING_DAYS = 60
@@ -571,6 +572,21 @@ def check_flags(m: StockMetrics, f: dict) -> list[str]:
 _COMPONENTS = ("quality", "moat", "growth", "momentum", "value", "insider")
 
 
+def _falling_knife(m: StockMetrics, val: Optional[float], bucket: str, config: dict,
+                   blk: Optional[dict]) -> bool:
+    """Cheap while the price is below its 200-day average AND lags SPY over 6 months. Cheap
+    means the value sub-score passes the bar both with and without upside-to-target. False on
+    any missing input."""
+    if not (blk and _present(val) and val >= blk["min_value_score"]
+            and _present(m.price_vs_200dma) and m.price_vs_200dma < blk["max_price_vs_200dma"]
+            and _present(m.rel_strength_6m)
+            and m.rel_strength_6m <= blk["max_rel_strength_6m"]):
+        return False
+    legs = [lg for lg in _value_legs(m, config) if lg.name != "upside_to_target"]
+    ex_upside, _ = _eval_subscore("value", bucket, legs, config["thresholds"], config)
+    return _present(ex_upside) and ex_upside >= blk["min_value_score"]
+
+
 def _subscores(m: StockMetrics, config: dict,
                bucket: str) -> tuple[dict[str, Optional[float]], list[dict[str, str]]]:
     """({component or "risk": unrounded sub-score or None}, abstentions) as score() sees
@@ -657,6 +673,10 @@ def score(m: StockMetrics, config: dict, macro=None) -> ScoreCard:
             flags.append("value_trap")
         if pio and not leg_applicable(bucket, "piotroski_f", config):
             abst.append({"field": "piotroski_f", "reason": "inapplicable", "scope": "leg"})
+
+    if _falling_knife(m, val, bucket, config,
+                      _flag_block(config.get("flags") or {}, "falling_knife")):
+        flags.append("falling_knife")
 
     az = _flag_block(config.get("flags") or {}, "altman_distress")
     if (az and _present(m.altman_z) and m.altman_z < az["max_z"]

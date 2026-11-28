@@ -239,6 +239,10 @@ def context_digest(card, macro=None, config: Optional[dict] = None) -> str:
 
     parts.append(_band(getattr(m, "price", None), band))
     parts.append(_band(getattr(m, "market_cap", None), band))
+    # The Price trend inputs are fractions, so price_band_pct is an absolute step here, not
+    # a log step as for price. 0 drops them.
+    for name in ("price_vs_200dma", "rel_strength_6m"):
+        parts.append(_step(getattr(m, name, None), band) if band > 0 else None)
     parts.append(_step(getattr(m, "short_pct_outstanding", None), 0.001))
     parts.append(_step(getattr(m, "days_to_cover", None), 0.5))
     parts.append(_s(getattr(m, "short_interest_rising", None)))
