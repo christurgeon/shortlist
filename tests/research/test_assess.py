@@ -830,7 +830,7 @@ def test_quant_context_prints_the_price_trend_that_falling_knife_reads():
                      momentum=17.0, value=86.0, opportunity=86.0, insider=None,
                      metrics=m, flags=["falling_knife"])
     line = ("Price trend: price vs 200-day average -25%, "
-            "6-month return vs benchmark -27 points.")
+            "6-month return vs SPY -27 points.")
     assert _price_trend_line(m) == line
     assert line in _quant_context(card)
     assert _price_trend_line(StockMetrics(ticker="X", price_vs_200dma=0.031)) == \

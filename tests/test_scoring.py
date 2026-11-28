@@ -856,12 +856,22 @@ def test_falling_knife_abstains_on_a_missing_input(kw):
     assert "falling_knife" not in score(_knife(**kw), _with(flags=FK_CFG)).flags
 
 
-def test_falling_knife_needs_a_statement_based_value_leg():
-    """Upside-to-target rises as the price falls while targets lag, so it alone must not
-    make a falling name look cheap."""
-    card = score(_knife(fcf_yield=None, pe_ttm=None, pe_median_5y=None), _with(flags=FK_CFG))
+@pytest.mark.parametrize("kw", [
+    {"fcf_yield": 0.3, "pe_ttm": None, "pe_median_5y": None, "peg": None},
+    {"fcf_yield": float("nan"), "pe_ttm": 8.0, "pe_median_5y": float("nan"), "peg": None},
+])
+def test_falling_knife_ignores_cheapness_that_comes_from_analyst_upside(kw):
+    """Upside-to-target rises as the price falls while targets lag, so the value bar must
+    also hold without it."""
+    card = score(_knife(target_median=300.0, **kw), _with(flags=FK_CFG))
     assert card.value >= 60
     assert "falling_knife" not in card.flags
+
+
+def test_falling_knife_value_bar_is_inclusive():
+    m, blk = _knife(), FK_CFG["falling_knife"]
+    assert scoring._falling_knife(m, 60.0, "unknown", CONFIG, blk)
+    assert not scoring._falling_knife(m, 59.9, "unknown", CONFIG, blk)
 
 
 @pytest.mark.parametrize("cfg", [

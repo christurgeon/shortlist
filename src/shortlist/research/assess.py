@@ -687,7 +687,7 @@ def _price_trend_line(m) -> str:
         parts.append(f"price vs 200-day average {p200 * 100:+.0f}%")
     rs = getattr(m, "rel_strength_6m", None)
     if is_finite_number(rs):
-        parts.append(f"6-month return vs benchmark {rs * 100:+.0f} points")
+        parts.append(f"6-month return vs SPY {rs * 100:+.0f} points")
     return "Price trend: " + ", ".join(parts) + "." if parts else ""
 
 
@@ -737,9 +737,9 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
             val_parts.insert(1, f"market_cap={_fmt_mcap(mcap)}")
         if val_parts:
             lines.append("Valuation: " + ", ".join(val_parts) + ".")
-        trend = _price_trend_line(m)
-        if trend:
-            lines.append(trend)
+        trend_line = _price_trend_line(m)
+        if trend_line:
+            lines.append(trend_line)
         if m.short_pct_outstanding is not None and m.days_to_cover is not None:
             trend = "rising" if m.short_interest_rising else "not rising"
             lines.append(f"Short interest: {m.short_pct_outstanding * 100:.1f}% of "

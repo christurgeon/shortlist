@@ -20,7 +20,7 @@ GATE_DESCRIPTIONS = {
 FLAG_DESCRIPTIONS = {
     "crowded_short":            "High short interest, rising and hard to cover — squeeze / short-thesis risk.",
     "value_trap":              "Looks cheap, but quality or growth is weak.",
-    "falling_knife":           "Looks cheap, but the price is below its 200-day average and lags the market.",
+    "falling_knife":           "Looks cheap, but the price is below its 200-day average and trails SPY over 6 months.",
     "altman_distress":         "Altman Z-score in the distress zone.",
     "cash_burn":               "Free cash flow is negative (advisory, any magnitude).",
     "dilution":                "Persistent net share issuance (roughly +3%/yr or more).",

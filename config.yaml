@@ -159,11 +159,11 @@ flags:
     #   min_legs:    4      # abstain when fewer of the 6 tests are evaluable
   # Looks cheap while the price trend is down. Complements value_trap, which tests quality
   # and growth, not price. The relative test keeps a broad sell-off from firing it on every
-  # name.
+  # name. The benchmark is SPY for every sector, so a sector rotation can fire it sector-wide.
   falling_knife:
-    min_value_score:     60      # same bar as value_trap
+    min_value_score:     60      # value_trap's bar; also applied without upside_to_target
     max_price_vs_200dma: 0.0     # below the 200-day average (strictly)
-    max_rel_strength_6m: -0.10   # 6m return at least 10 points behind the benchmark
+    max_rel_strength_6m: -0.10   # 6m return at least 10 points behind SPY
   # Altman (1968) Z below this. 1.81 is the top of Altman's distress zone; the model was
   # fitted on manufacturers, so it misreads captive-finance arms and utilities.
   altman_distress:

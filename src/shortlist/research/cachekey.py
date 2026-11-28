@@ -202,18 +202,6 @@ def _gaps_line(card, config: Optional[dict]) -> str:
         return ""
 
 
-def _trend_line(m) -> str:
-    """The rendered price-trend line (`assess._price_trend_line`), hashed as the RENDERED
-    string. Degrades to "" and never raises."""
-    if m is None:
-        return ""
-    try:
-        from .assess import _price_trend_line
-        return _s(_price_trend_line(m))
-    except Exception:
-        return ""
-
-
 def _macro_summary_line(macro, config: Optional[dict]) -> str:
     """The rendered macro-backdrop line (`assess._macro_line`), hashed as the
     RENDERED string, so a same-day move in a printed macro number busts the key even when
@@ -251,6 +239,9 @@ def context_digest(card, macro=None, config: Optional[dict] = None) -> str:
 
     parts.append(_band(getattr(m, "price", None), band))
     parts.append(_band(getattr(m, "market_cap", None), band))
+    # The Price trend line moves with price, so it obeys the same band (0 drops it).
+    for name in ("price_vs_200dma", "rel_strength_6m"):
+        parts.append(_step(getattr(m, name, None), band) if band > 0 else None)
     parts.append(_step(getattr(m, "short_pct_outstanding", None), 0.001))
     parts.append(_step(getattr(m, "days_to_cover", None), 0.5))
     parts.append(_s(getattr(m, "short_interest_rising", None)))
@@ -286,7 +277,6 @@ def context_digest(card, macro=None, config: Optional[dict] = None) -> str:
                   for r in series if isinstance(r, dict)])
 
     parts.extend(_aux_lines(m, config))
-    parts.append(_trend_line(m))
     parts.append(_gaps_line(card, config))
     parts.append(_macro_summary_line(macro, config))
     return _sha8(repr(parts))

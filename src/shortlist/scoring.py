@@ -572,15 +572,19 @@ def check_flags(m: StockMetrics, f: dict) -> list[str]:
 _COMPONENTS = ("quality", "moat", "growth", "momentum", "value", "insider")
 
 
-def _falling_knife(m: StockMetrics, val: Optional[float], blk: Optional[dict]) -> bool:
-    """Cheap on the value sub-score while the price is below its 200-day average AND lags
-    the benchmark over 6 months. False on any missing input, and when neither FCF yield nor
-    P/E-vs-history is present: upside-to-target rises as the price falls while targets lag."""
-    return (bool(blk) and _present(val) and val >= blk["min_value_score"]
-            and (m.fcf_yield is not None or m.pe_vs_history() is not None)
+def _falling_knife(m: StockMetrics, val: Optional[float], bucket: str, config: dict,
+                   blk: Optional[dict]) -> bool:
+    """Cheap while the price is below its 200-day average AND lags SPY over 6 months. Cheap
+    means the value sub-score passes the bar both with and without upside-to-target, which
+    rises as the price falls while analyst targets lag. False on any missing input."""
+    if not (blk and _present(val) and val >= blk["min_value_score"]
             and _present(m.price_vs_200dma) and m.price_vs_200dma < blk["max_price_vs_200dma"]
             and _present(m.rel_strength_6m)
-            and m.rel_strength_6m <= blk["max_rel_strength_6m"])
+            and m.rel_strength_6m <= blk["max_rel_strength_6m"]):
+        return False
+    legs = [lg for lg in _value_legs(m, config) if lg.name != "upside_to_target"]
+    ex_upside, _ = _eval_subscore("value", bucket, legs, config["thresholds"], config)
+    return _present(ex_upside) and ex_upside >= blk["min_value_score"]
 
 
 def _subscores(m: StockMetrics, config: dict,
@@ -670,7 +674,8 @@ def score(m: StockMetrics, config: dict, macro=None) -> ScoreCard:
         if pio and not leg_applicable(bucket, "piotroski_f", config):
             abst.append({"field": "piotroski_f", "reason": "inapplicable", "scope": "leg"})
 
-    if _falling_knife(m, val, _flag_block(config.get("flags") or {}, "falling_knife")):
+    if _falling_knife(m, val, bucket, config,
+                      _flag_block(config.get("flags") or {}, "falling_knife")):
         flags.append("falling_knife")
 
     az = _flag_block(config.get("flags") or {}, "altman_distress")
