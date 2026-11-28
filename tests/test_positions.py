@@ -9,7 +9,7 @@ def _store():
 
 
 def test_add_bare_ticker_sets_added_and_null_shares(monkeypatch):
-    monkeypatch.setattr(pos, "_today", lambda: date(2026, 7, 22))
+    monkeypatch.setattr(pos, "utc_today", lambda: date(2026, 7, 22))
     s = _store()
     pos.add_or_update(s, "nvda")            # lowercase in, upper stored
     assert s["positions"]["NVDA"] == {"added": "2026-07-22", "shares": None,

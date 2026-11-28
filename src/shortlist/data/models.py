@@ -3,12 +3,9 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from dataclasses import dataclass, field, fields
-from datetime import datetime, timezone
 from typing import Any, Optional, TypeVar
 
-
-def utcnow_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+from .._util import utcnow_iso
 
 
 def _is_present(v: Any) -> bool:

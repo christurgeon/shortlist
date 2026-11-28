@@ -124,3 +124,30 @@ def test_exact_form_filing_pick_has_one_home():
     assert not offenders, (
         "Use research.filings.exact_form_newest_first for an exact-form, point-in-time pick:\n  "
         + "\n  ".join(offenders))
+
+
+def _is_utc_now(node: ast.AST) -> bool:
+    """`datetime.now(timezone.utc)` / `datetime.now(tz=timezone.utc)` in any spelling."""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "now"):
+        return False
+    args = [*node.args, *(k.value for k in node.keywords)]
+    return any(isinstance(a, ast.Attribute) and a.attr == "utc" for a in args)
+
+
+def test_utc_clock_has_one_home():
+    """UTC today and the seconds-precision UTC timestamp come from `_util`."""
+    offenders = []
+    for module, tree in _modules():
+        if module == "_util.py":
+            continue
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and _is_utc_now(node.func.value)):
+                continue
+            seconds = any(k.arg == "timespec" and getattr(k.value, "value", None) == "seconds"
+                          for k in node.keywords)
+            if node.func.attr == "date" or (node.func.attr == "isoformat" and seconds):
+                offenders.append(f"{module}:{node.lineno}")
+    assert not offenders, (
+        "Use shortlist._util.utc_today / utcnow_iso:\n  " + "\n  ".join(offenders))

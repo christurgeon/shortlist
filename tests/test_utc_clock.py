@@ -1,7 +1,7 @@
 import re
 from datetime import datetime, timezone
 
-from shortlist.data.models import utcnow_iso
+from shortlist._util import utcnow_iso
 
 
 def test_utcnow_iso_is_seconds_precision_utc():

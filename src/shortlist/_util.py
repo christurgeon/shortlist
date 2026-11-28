@@ -3,6 +3,7 @@
 import math
 import os
 import threading
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -33,6 +34,16 @@ def retry_after_seconds(header_value: Optional[str], fallback: float,
         except (TypeError, ValueError):
             pass
     return min(fallback, cap)
+
+
+def utc_today() -> date:
+    """Today's date in UTC. Not the same as ``date.today()``, which uses the local zone."""
+    return datetime.now(timezone.utc).date()
+
+
+def utcnow_iso() -> str:
+    """Now in UTC as ISO 8601 with seconds precision, e.g. ``2026-11-28T09:30:00+00:00``."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def atomic_write_text(path: Path, text: str) -> None:

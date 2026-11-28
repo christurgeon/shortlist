@@ -7,12 +7,13 @@ import json
 import os
 import sys
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
 import httpx
 
+from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..data.store import capture_days
 from ..env import load_env
@@ -524,7 +525,7 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
                 print(f"{flag} must be an ISO date (YYYY-MM-DD); got {value!r}",
                       file=sys.stderr)
                 return 2
-    today = datetime.now(tz=timezone.utc).date().isoformat()
+    today = utc_today().isoformat()
     # 'weights' is read only by the --fit path, which guards its own missing key.
     try:
         config = load_config(args.config, required_keys=("thresholds",))
