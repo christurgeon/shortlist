@@ -1,6 +1,9 @@
 """Tiny dependency-free helpers shared across both stacks (screener + harness)."""
 
 import math
+import os
+import threading
+from pathlib import Path
 from typing import Any, Optional
 
 
@@ -30,6 +33,22 @@ def retry_after_seconds(header_value: Optional[str], fallback: float,
         except (TypeError, ValueError):
             pass
     return min(fallback, cap)
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write ``text`` (UTF-8) to ``path`` so a reader never sees a partial file.
+
+    Creates the parent directory. The temp file is a sibling named
+    ``<name>.<pid>.<thread id>.tmp``, unique per writer thread, and is removed if the write
+    fails. Errors propagate.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def is_finite_number(x: Any) -> bool:

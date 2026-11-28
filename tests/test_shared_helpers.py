@@ -60,3 +60,31 @@ def test_finite_number_check_has_one_home():
     assert not offenders, (
         "Use shortlist._util.finite_number / is_finite_number instead of a local copy:\n  "
         + "\n  ".join(offenders))
+
+
+# Writers that need more than a text write: a gzip stream, and a ZIP that is validated before
+# it is moved into place.
+_OS_REPLACE_ALLOWED = {"data/store.py save", "edgar/dera.py ensure_quarters"}
+
+
+def _os_replace_callers(tree: ast.AST, module: str) -> list[str]:
+    bad = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if f"{module} {fn.name}" in _OS_REPLACE_ALLOWED:
+            continue
+        for node in ast.walk(fn):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "replace" and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "os"):
+                bad.append(f"{module}:{node.lineno} {fn.name}")
+    return bad
+
+
+def test_atomic_text_write_has_one_home():
+    offenders = [hit for module, tree in _modules() if module != "_util.py"
+                 for hit in _os_replace_callers(tree, module)]
+    assert not offenders, (
+        "Use shortlist._util.atomic_write_text instead of a local temp + os.replace:\n  "
+        + "\n  ".join(offenders))

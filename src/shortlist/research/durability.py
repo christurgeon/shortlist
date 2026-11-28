@@ -41,6 +41,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Optional
 
+from .._util import atomic_write_text
 from ..durability import TAX, compact_facts
 from ..durability_profile import (
     BEFORE_REFERENCE,
@@ -271,22 +272,18 @@ def _cache_path(cache_dir: Path, cik: int, today: date) -> Path:
 
 
 def _write_cache(path: Path, record: dict, today: date) -> None:
-    """Best-effort. A unique temp name, then a rename: two share classes of one company can be
-    researched in two threads and would write the same path. Old days are pruned here, for
-    every CIK, or names researched once would stay for ever."""
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    """Best-effort: an OSError is swallowed. Two share classes of one company can be researched
+    in two threads and write the same path. Old days are pruned here, for every CIK, or names
+    researched once would stay for ever."""
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps(record, separators=(",", ":")))
-        os.replace(tmp, path)
+        atomic_write_text(path, json.dumps(record, separators=(",", ":")))
         cutoff = (today - timedelta(days=CACHE_KEEP_DAYS)).isoformat()
         for old in path.parent.glob("CIK*-*.json*"):        # the day files and any orphan temp
             day = _CACHE_DAY.match(old.name)
             if day and day.group(1) < cutoff:
                 old.unlink(missing_ok=True)
     except OSError:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
+        pass
 
 
 def _stream(cik: int, identity: str, deadline_s: float, transport, stop: threading.Event) -> bytes:
