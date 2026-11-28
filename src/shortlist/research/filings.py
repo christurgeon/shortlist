@@ -209,10 +209,9 @@ def _prior_year_sections(ticker: str, company_factory=None, filings=None) -> tup
                 from edgar import Company
                 company_factory = Company
             filings = company_factory(ticker).get_filings(form="10-K")
-        rows = [f for f in filings if str(getattr(f, "form", "")) == "10-K"]
+        rows = exact_form_newest_first(filings, "10-K")
         if len(rows) < 2:
             return "", ""
-        rows.sort(key=lambda f: str(getattr(f, "filing_date", "")), reverse=True)
         current_fy = _fiscal_year(rows[0])
         for f in rows[1:]:
             fy = _fiscal_year(f)
@@ -327,13 +326,9 @@ def _latest_exact_10k(filings: Any) -> Any:
     document the brief cannot be built from: either an abstain with a misleading "no
     10-K", or a partial brief that passes `has_content()`.
 
-    Selects by filing_date, as `_prior_year_sections` and `filing_text_change` do. Cost:
-    a genuine full-restatement amendment is ignored for the superseded original."""
-    rows = [f for f in filings if str(getattr(f, "form", "")) == "10-K"]
-    if not rows:
-        return None
-    rows.sort(key=lambda f: str(getattr(f, "filing_date", "")), reverse=True)
-    return rows[0]
+    Cost: a genuine full-restatement amendment is ignored for the superseded original."""
+    rows = exact_form_newest_first(filings, "10-K")
+    return rows[0] if rows else None
 
 
 def _fetch_10k_parsed(

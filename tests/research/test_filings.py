@@ -573,3 +573,22 @@ def test_fetch_10k_parsed_keeps_a_falsy_10k_instead_of_the_amendment(monkeypatch
     _filing, _tenk, latest, _index = _fetch_10k_parsed("X", "me@x.com")
 
     assert latest is original
+
+
+def test_latest_exact_10k_never_picks_an_undated_row_as_newest():
+    from shortlist.research.filings import _latest_exact_10k
+    undated = _FakeFiling(None, "2026-12-31")
+    dated = _FakeFiling("2025-02-01", "2024-12-31")
+    assert _latest_exact_10k([undated, dated]) is dated
+    assert _latest_exact_10k([undated]) is undated     # nothing better to use
+
+
+def test_prior_year_sections_never_takes_an_undated_row_as_the_current_year():
+    """The current year comes from the newest DATED 10-K. An undated row sorts last."""
+    from shortlist.research.filings import _prior_year_sections
+    undated = _FakeFiling(None, "2027-12-31")
+    rows = [undated, _FakeFiling("2026-02-01", "2025-12-31"),
+            _FakeFiling("2025-02-01", "2024-12-31")]
+    assert _prior_year_sections("A", company_factory=_fake_company(rows)) == (
+        "prior risk text", "prior mda text")
+    assert rows[2].obj_calls == 1 and undated.obj_calls == 0
