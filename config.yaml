@@ -310,8 +310,8 @@ research:
                                # also freezes the macro line: only `macro.regime` is hashed,
                                # but the line prints rate levels that can move without it.
     price_band_pct: 0.03       # regenerate when price/market cap moves this much. 0 drops
-                               # price/market_cap from the digest entirely (price never
-                               # busts the key), NOT "bust on any move".
+                               # price, market_cap and the price-trend inputs from the
+                               # digest (price never busts the key), NOT "bust on any move".
   max_risks: 12
   max_red_flags: 12
   max_conflicts: 6
