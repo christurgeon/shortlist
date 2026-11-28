@@ -684,3 +684,18 @@ def test_a_table_that_cannot_be_read_does_not_cost_the_fingerprint(monkeypatch):
     monkeypatch.setattr(dp, "_TABLE_PATH", Path("/nonexistent/durability_table.json"))
     assert dp.table_source() == "" and dp.load_table() is None
     assert cachekey._prompt_fingerprint() != cachekey._FINGERPRINT_FALLBACK
+
+
+def test_write_cache_swallows_a_failed_replace_and_leaves_no_temp(tmp_path, monkeypatch):
+    import os
+    from datetime import date
+
+    from shortlist.research import durability as dur
+
+    def boom(*args, **kwargs):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    path = tmp_path / "c" / "CIK0000000001-2026-03-14.json"
+    dur._write_cache(path, {"a": 1}, date(2026, 3, 14))
+    assert not path.exists()
+    assert not list(path.parent.glob("*.tmp"))
