@@ -809,6 +809,83 @@ def test_shipped_config_enables_altman_distress_and_masks_its_input():
     assert "altman_distress" in score(_m(altman_z=1.0), cfg).flags
 
 
+# --- falling_knife -------------------------------------------------------------
+
+FK_CFG = {"falling_knife": {"min_value_score": 60, "max_price_vs_200dma": 0.0,
+                            "max_rel_strength_6m": -0.10}}
+
+
+def _knife(**kw):
+    """Cheap (value ~80), high quality, below its 200-day average and 20 points behind
+    the benchmark."""
+    return _value_trap_metrics(**{**_STRONG, "price_vs_200dma": -0.15,
+                                  "rel_strength_6m": -0.20, **kw})
+
+
+def test_falling_knife_fires_on_a_cheap_name_in_an_absolute_and_relative_downtrend():
+    card = score(_knife(), _with(flags={**FK_CFG, **VT_CFG}))
+    assert card.value >= 60
+    assert "falling_knife" in card.flags
+    assert "value_trap" not in card.flags      # quality is strong: price trend only
+
+
+@pytest.mark.parametrize("kw, fires", [
+    ({"price_vs_200dma": 0.0}, False),          # at the 200-day average is not below it
+    ({"price_vs_200dma": 0.05}, False),
+    ({"rel_strength_6m": -0.10}, True),         # exactly 10 points behind
+    ({"rel_strength_6m": -0.09}, False),
+    ({"rel_strength_6m": 0.05}, False),         # falls with the market, not behind it
+])
+def test_falling_knife_needs_both_trend_conditions(kw, fires):
+    assert ("falling_knife" in score(_knife(**kw), _with(flags=FK_CFG)).flags) is fires
+
+
+def test_falling_knife_needs_a_cheap_value_score():
+    card = score(_m(price_vs_200dma=-0.15, rel_strength_6m=-0.20), _with(flags=FK_CFG))
+    assert card.value < 60
+    assert "falling_knife" not in card.flags
+
+
+@pytest.mark.parametrize("kw", [
+    {"price_vs_200dma": None}, {"price_vs_200dma": float("nan")},
+    {"rel_strength_6m": None}, {"rel_strength_6m": float("nan")},
+    {"price": None, "target_median": None, "fcf_yield": None, "pe_ttm": None,
+     "pe_median_5y": None, "peg": None},
+])
+def test_falling_knife_abstains_on_a_missing_input(kw):
+    assert "falling_knife" not in score(_knife(**kw), _with(flags=FK_CFG)).flags
+
+
+def test_falling_knife_needs_a_statement_based_value_leg():
+    """Upside-to-target rises as the price falls while targets lag, so it alone must not
+    make a falling name look cheap."""
+    card = score(_knife(fcf_yield=None, pe_ttm=None, pe_median_5y=None), _with(flags=FK_CFG))
+    assert card.value >= 60
+    assert "falling_knife" not in card.flags
+
+
+@pytest.mark.parametrize("cfg", [
+    CONFIG, _with(flags={"falling_knife": {**FK_CFG["falling_knife"], "enabled": False}})])
+def test_falling_knife_off_without_an_enabled_block(cfg):
+    assert "falling_knife" not in score(_knife(), cfg).flags
+
+
+def test_falling_knife_is_advisory_only():
+    base = score(_knife(), CONFIG)
+    flagged = score(_knife(), _with(flags=FK_CFG))
+    assert "falling_knife" in flagged.flags
+    assert (flagged.passed, flagged.composite, flagged.scored, flagged.gates) == \
+        (base.passed, base.composite, base.scored, base.gates)
+
+
+def test_shipped_config_enables_falling_knife():
+    cfg = _shipped()
+    assert cfg["flags"]["falling_knife"] == FK_CFG["falling_knife"]
+    card = score(_knife(), cfg)
+    assert card.value >= 60
+    assert "falling_knife" in card.flags
+
+
 # --- risk sub-score -----------------------------------------------------------
 
 _RISK_T = {"realized_vol": [0.45, 0.15], "max_drawdown": [-0.50, -0.10]}

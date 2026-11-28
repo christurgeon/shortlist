@@ -157,6 +157,13 @@ flags:
     #                       # suppression removes a risk flag, so it needs the F4-F6 trend legs.
     #   confirm_at:  0.40   # cheap + fraction <= this -> trap even if quality/growth are ok
     #   min_legs:    4      # abstain when fewer of the 6 tests are evaluable
+  # Looks cheap while the price trend is down. Complements value_trap, which tests quality
+  # and growth, not price. The relative test keeps a broad sell-off from firing it on every
+  # name.
+  falling_knife:
+    min_value_score:     60      # same bar as value_trap
+    max_price_vs_200dma: 0.0     # below the 200-day average (strictly)
+    max_rel_strength_6m: -0.10   # 6m return at least 10 points behind the benchmark
   # Altman (1968) Z below this. 1.81 is the top of Altman's distress zone; the model was
   # fitted on manufacturers, so it misreads captive-finance arms and utilities.
   altman_distress:

@@ -7,7 +7,7 @@ import sys
 import time
 from typing import Callable, Optional
 
-from .._util import utcnow_iso
+from .._util import is_finite_number, utcnow_iso
 from ..env import redact_secrets
 from . import analyst_revision as analyst_revision_ctx
 from . import claude_cli, reverse_dcf
@@ -678,6 +678,19 @@ def _fcf_col(series) -> list:
     return [row.get("free_cash_flow") for row in (series or [])]
 
 
+def _price_trend_line(m) -> str:
+    """The price against its 200-day average and the benchmark, in signed whole percent, or
+    "" when neither is present. The falling_knife flag fires on these two inputs."""
+    parts = []
+    p200 = getattr(m, "price_vs_200dma", None)
+    if is_finite_number(p200):
+        parts.append(f"price vs 200-day average {p200 * 100:+.0f}%")
+    rs = getattr(m, "rel_strength_6m", None)
+    if is_finite_number(rs):
+        parts.append(f"6-month return vs benchmark {rs * 100:+.0f} points")
+    return "Price trend: " + ", ".join(parts) + "." if parts else ""
+
+
 def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — one optional prompt line per branch; splitting only moves the branches
                    lbcfg=None, ecfg=None, invcfg=None, arcfg=None) -> str:
     """The screener's quant verdict, for reconciliation. Card-resident only; omits
@@ -724,6 +737,9 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
             val_parts.insert(1, f"market_cap={_fmt_mcap(mcap)}")
         if val_parts:
             lines.append("Valuation: " + ", ".join(val_parts) + ".")
+        trend = _price_trend_line(m)
+        if trend:
+            lines.append(trend)
         if m.short_pct_outstanding is not None and m.days_to_cover is not None:
             trend = "rising" if m.short_interest_rising else "not rising"
             lines.append(f"Short interest: {m.short_pct_outstanding * 100:.1f}% of "

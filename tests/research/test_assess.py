@@ -820,3 +820,26 @@ def test_assess_records_stub_sections_from_the_10k():
     a = assess(card=None, bundle=_wrap(ft), config=CONFIG,
                runner=_runner_returning(json.dumps(GOOD)))
     assert a.stub_sections == ["Item 7 (MD&A)"]
+
+
+def test_quant_context_prints_the_price_trend_that_falling_knife_reads():
+    from shortlist.models import ScoreCard, StockMetrics
+    from shortlist.research.assess import _price_trend_line, _quant_context
+    m = StockMetrics(ticker="NFLX", price_vs_200dma=-0.254, rel_strength_6m=-0.267)
+    card = ScoreCard(ticker="NFLX", composite=60.0, quality=95.0, moat=None, growth=91.0,
+                     momentum=17.0, value=86.0, opportunity=86.0, insider=None,
+                     metrics=m, flags=["falling_knife"])
+    line = ("Price trend: price vs 200-day average -25%, "
+            "6-month return vs benchmark -27 points.")
+    assert _price_trend_line(m) == line
+    assert line in _quant_context(card)
+    assert _price_trend_line(StockMetrics(ticker="X", price_vs_200dma=0.031)) == \
+        "Price trend: price vs 200-day average +3%."
+
+
+def test_price_trend_line_is_empty_without_finite_inputs():
+    from shortlist.models import StockMetrics
+    from shortlist.research.assess import _price_trend_line
+    assert _price_trend_line(StockMetrics(ticker="X")) == ""
+    assert _price_trend_line(StockMetrics(
+        ticker="X", price_vs_200dma=float("nan"), rel_strength_6m=float("inf"))) == ""

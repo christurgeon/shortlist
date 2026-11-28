@@ -20,7 +20,8 @@ KNOWN_GATES = frozenset({
 KNOWN_FLAGS = frozenset({
     "crowded_short", "insider_cluster_buy", "planned_sale", "dilution",
     "cash_burn", "social_hype", "news_spike", "filing_text_change",
-    "value_trap", "risk_off_regime", "altman_distress", *_FILING_STREAM_FLAGS})
+    "value_trap", "falling_knife", "risk_off_regime", "altman_distress",
+    *_FILING_STREAM_FLAGS})
 
 # SUE defaults: fallbacks for the momentum.sue knobs and the backtest-only sue_score.
 _SUE_DECAY_TRADING_DAYS = 60
@@ -571,6 +572,17 @@ def check_flags(m: StockMetrics, f: dict) -> list[str]:
 _COMPONENTS = ("quality", "moat", "growth", "momentum", "value", "insider")
 
 
+def _falling_knife(m: StockMetrics, val: Optional[float], blk: Optional[dict]) -> bool:
+    """Cheap on the value sub-score while the price is below its 200-day average AND lags
+    the benchmark over 6 months. False on any missing input, and when neither FCF yield nor
+    P/E-vs-history is present: upside-to-target rises as the price falls while targets lag."""
+    return (bool(blk) and _present(val) and val >= blk["min_value_score"]
+            and (m.fcf_yield is not None or m.pe_vs_history() is not None)
+            and _present(m.price_vs_200dma) and m.price_vs_200dma < blk["max_price_vs_200dma"]
+            and _present(m.rel_strength_6m)
+            and m.rel_strength_6m <= blk["max_rel_strength_6m"])
+
+
 def _subscores(m: StockMetrics, config: dict,
                bucket: str) -> tuple[dict[str, Optional[float]], list[dict[str, str]]]:
     """({component or "risk": unrounded sub-score or None}, abstentions) as score() sees
@@ -657,6 +669,9 @@ def score(m: StockMetrics, config: dict, macro=None) -> ScoreCard:
             flags.append("value_trap")
         if pio and not leg_applicable(bucket, "piotroski_f", config):
             abst.append({"field": "piotroski_f", "reason": "inapplicable", "scope": "leg"})
+
+    if _falling_knife(m, val, _flag_block(config.get("flags") or {}, "falling_knife")):
+        flags.append("falling_knife")
 
     az = _flag_block(config.get("flags") or {}, "altman_distress")
     if (az and _present(m.altman_z) and m.altman_z < az["max_z"]

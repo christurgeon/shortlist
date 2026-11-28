@@ -331,3 +331,15 @@ def test_every_context_line_module_is_hashed():
     assert not missing, (
         f"context-line modules missing from _PROMPT_MODULES: {sorted(missing)}. "
         "Their wording could change without busting the brief cache.")
+
+
+def test_digest_follows_the_rendered_price_trend_line():
+    """The key changes when the printed whole-percent trend changes, and only then."""
+    base = _key(_Card(metrics=_M(price_vs_200dma=-0.181, rel_strength_6m=-0.25)))
+    assert _key(_Card(metrics=_M(price_vs_200dma=-0.184, rel_strength_6m=-0.25))) == base
+    assert _key(_Card(metrics=_M(price_vs_200dma=-0.20, rel_strength_6m=-0.25))) != base
+    assert _key(_Card(metrics=_M(price_vs_200dma=-0.181, rel_strength_6m=-0.10))) != base
+
+
+def test_digest_tolerates_a_card_without_trend_inputs():
+    assert _key(_Card(metrics=_M())) == _key(_Card(metrics=_M()))
