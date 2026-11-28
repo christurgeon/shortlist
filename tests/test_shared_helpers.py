@@ -104,10 +104,7 @@ def _is_form_compare(node: ast.AST) -> bool:
             and isinstance(inner.args[1], ast.Constant) and inner.args[1].value == "form")
 
 
-# These sort on str(filing_date), which orders a None date first; see the convergence notes.
-_FORM_FILTER_ALLOWED = {"research/filings.py exact_form_newest_first",
-                        "research/filings.py _prior_year_sections",
-                        "research/filings.py _latest_exact_10k"}
+_FORM_FILTER_ALLOWED = {"research/filings.py exact_form_newest_first"}
 
 
 def test_exact_form_filing_pick_has_one_home():
