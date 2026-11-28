@@ -238,11 +238,21 @@ def _filing_sections(obj: Any, form: str, ticker: str = "") -> tuple[str, str]:
     return risk, mda
 
 
-def _acceptance_date(filing: Any) -> str:
+def acceptance_date(filing: Any) -> str:
     """Sortable point-in-time date for a filing: its acceptance/filing date as a
     'YYYY-MM-DD' string. Uses filing_date (the date the filing became public);
     a string compare orders ISO dates correctly. "" if unknown (sorts first)."""
     return str(getattr(filing, "filing_date", "") or "")
+
+
+def exact_form_newest_first(filings: Any, form: str, as_of: Optional[str] = None) -> list:
+    """The filings whose form is exactly `form`, newest first. With `as_of` ('YYYY-MM-DD'),
+    only filings dated on or before it: the look-ahead guard. Undated filings then drop out."""
+    rows = [f for f in filings if str(getattr(f, "form", "")) == form]
+    if as_of is not None:
+        rows = [f for f in rows if acceptance_date(f) and acceptance_date(f) <= as_of]
+    rows.sort(key=acceptance_date, reverse=True)
+    return rows
 
 
 def require_identity(identity: Optional[str] = None) -> None:
@@ -288,14 +298,9 @@ def filing_text_change(
 
     require_identity(identity)
     try:
-        filings = Company(ticker).get_filings(form=form)
-        # Exact-form only, then filing_date <= as_of: the point-in-time cut.
-        rows = [f for f in filings if str(getattr(f, "form", "")) == form]
-        if as_of is not None:
-            rows = [f for f in rows if _acceptance_date(f) and _acceptance_date(f) <= as_of]
+        rows = exact_form_newest_first(Company(ticker).get_filings(form=form), form, as_of)
         if len(rows) < 2:
             return None
-        rows.sort(key=_acceptance_date, reverse=True)
         current, prior = rows[0], rows[1]
         cur_risk, cur_mda = _filing_sections(current.obj(), form, ticker)
         pri_risk, pri_mda = _filing_sections(prior.obj(), form, ticker)
@@ -306,8 +311,8 @@ def filing_text_change(
             "similarity": sim,
             "current_accession": str(getattr(current, "accession_no", "") or ""),
             "prior_accession": str(getattr(prior, "accession_no", "") or ""),
-            "current_date": _acceptance_date(current),
-            "prior_date": _acceptance_date(prior),
+            "current_date": acceptance_date(current),
+            "prior_date": acceptance_date(prior),
         }
     except Exception as e:
         # Abstain to None, but log why so a systematic failure is visible.

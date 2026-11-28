@@ -88,3 +88,39 @@ def test_atomic_text_write_has_one_home():
     assert not offenders, (
         "Use shortlist._util.atomic_write_text instead of a local temp + os.replace:\n  "
         + "\n  ".join(offenders))
+
+
+def _is_form_compare(node: ast.AST) -> bool:
+    """`str(getattr(f, "form", ...)) == X`."""
+    if not (isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.Eq)):
+        return False
+    call = node.left
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+            and call.func.id == "str" and call.args):
+        return False
+    inner = call.args[0]
+    return (isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name)
+            and inner.func.id == "getattr" and len(inner.args) >= 2
+            and isinstance(inner.args[1], ast.Constant) and inner.args[1].value == "form")
+
+
+# These sort on str(filing_date), which orders a None date first; see the convergence notes.
+_FORM_FILTER_ALLOWED = {"research/filings.py exact_form_newest_first",
+                        "research/filings.py _prior_year_sections",
+                        "research/filings.py _latest_exact_10k"}
+
+
+def test_exact_form_filing_pick_has_one_home():
+    offenders = []
+    for module, tree in _modules():
+        for fn in ast.walk(tree):
+            if (not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    or f"{module} {fn.name}" in _FORM_FILTER_ALLOWED):
+                continue
+            for comp in ast.walk(fn):
+                if isinstance(comp, ast.ListComp) and any(
+                        _is_form_compare(cond) for gen in comp.generators for cond in gen.ifs):
+                    offenders.append(f"{module}:{comp.lineno} {fn.name}")
+    assert not offenders, (
+        "Use research.filings.exact_form_newest_first for an exact-form, point-in-time pick:\n  "
+        + "\n  ".join(offenders))
