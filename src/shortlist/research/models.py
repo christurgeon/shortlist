@@ -35,7 +35,7 @@ def call_disclaimer(config: dict | None = None) -> str:
 
 
 # Reconciliation `signal` taxonomy: card sub-score axes + two
-# synthetic/derived tokens, plus namespaced gate:/flag: tokens. The four event
+# synthetic/derived tokens, plus namespaced gate:/flag: tokens. The event
 # flags (activist_13d…) are presence-based and harness-only — NOT config-derived,
 # so they must be hardcoded here, not assembled from config.
 _AXIS_SIGNALS = ("quality", "moat", "growth", "momentum", "value", "insider",
