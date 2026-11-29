@@ -96,3 +96,24 @@ statements. Options: drop `--max-tickers` to ~18; remove `fmp` from the accumula
 The free window is **not calendar-UTC-day aligned** (measured 2026-07-31: still "Limit Reach"
 42 min after UTC midnight, drained by our own 21:30 accumulate timer). Retry probes in the
 **mid-day UTC window**.
+
+---
+
+# 6. Flag threshold checks (recurring)
+
+Run `uv run python docs/audits/scripts/flag_firing_rates.py` (offline; it reads the snapshot
+store). A flag that fires on almost every name, or on none, needs a look. Before you retune a
+threshold, check that a 0% is not a data gap (the source never populated the input). After each
+check, move the date forward. Do not delete this section.
+
+- **Every 6 months — next 2027-05.** Market-regime thresholds: `social_hype.min_mentions`,
+  `news_spike.min_count_7d`, `crowded_short`, `risk_off_regime` leverage limits. Retail
+  attention, news volume, short interest and rates drift. `risk_off_regime` needs the macro
+  overlay, so the script always shows it at 0.
+- **Once a year, after the 10-K season — next 2027-04.** Published model cutoffs:
+  `altman_distress.max_z` and `beneish_manipulation.min_m`. Do not tune these to a firing
+  rate; a changed cutoff is no longer the published model. If more than 30% of covered names
+  fire, find the cause (extraction or sector mix) first.
+- **No calendar.** Revisit `value_trap` and `falling_knife` score bars when the scoring weights
+  or normalization change. Revisit `dilution`, `insider_cluster_buy` and staleness guards only
+  when their data source changes.
