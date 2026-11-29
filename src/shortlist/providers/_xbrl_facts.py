@@ -36,8 +36,10 @@ from ..stats import (
     shareholder_yield,
 )
 from ._gaap_tags import (
+    COGS_TAGS,
     DEBT_ISSUANCE_TAGS,
     DEBT_REPAYMENT_TAGS,
+    DEP_AMORT_TAGS,
     DILUTED_SHARES_TAG,
     DIVIDEND_TAGS,
     REPURCHASE_TAGS,
@@ -163,14 +165,13 @@ CAPEX = ["PaymentsToAcquirePropertyPlantAndEquipment",
          "PaymentsToAcquireProductiveAssets"]
 DILUTED_EPS = ["EarningsPerShareDiluted"]
 GROSS_PROFIT = ["GrossProfit"]
-COGS = ["CostOfGoodsAndServicesSold", "CostOfRevenue", "CostOfGoodsSold"]
+COGS = list(COGS_TAGS)
 EQUITY = ["StockholdersEquity"]
 LT_DEBT = ["LongTermDebtNoncurrent", "LongTermDebt"]
 CUR_DEBT = ["LongTermDebtCurrent", "DebtCurrent"]
 OP_INCOME = ["OperatingIncomeLoss"]
 INTEREST = ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"]
-DEP_AMORT = ["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet",
-             "DepreciationAndAmortization"]
+DEP_AMORT = list(DEP_AMORT_TAGS)
 CASH = ["CashAndCashEquivalentsAtCarryingValue",
         "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"]
 PRETAX = ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",

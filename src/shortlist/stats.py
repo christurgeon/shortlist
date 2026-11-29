@@ -5,6 +5,8 @@ from datetime import date
 from statistics import mean, median, pstdev
 from typing import Optional
 
+from ._util import is_finite_number
+
 # Consecutive-fiscal-end spacing window for the asset-growth / accruals signals.
 # Admits 52/53-week years; excludes gap-spanning ratios (a missing year would put
 # the prior end ~2yr back) and transition/stub-period annuals. SINGLE SOURCE for
@@ -262,6 +264,67 @@ def altman_z(*, current_assets: Optional[float], current_liabilities: Optional[f
          + 0.6 * market_cap / total_liabilities
          + 1.0 * revenue / total_assets)
     return z if math.isfinite(z) else None
+
+
+# Beneish (1999) 8-variable probit, the published coefficients.
+BENEISH_INTERCEPT = -4.84
+BENEISH_COEFFICIENTS = {"DSRI": 0.920, "GMI": 0.528, "AQI": 0.404, "SGI": 0.892,
+                        "DEPI": 0.115, "SGAI": -0.172, "TATA": 4.679, "LVGI": -0.327}
+_BENEISH_POSITIVE = ("sales", "gross_profit", "receivables", "ppe", "total_assets",
+                     "depreciation", "sga")
+_BENEISH_NONNEGATIVE = ("current_assets", "current_liabilities", "long_term_debt")
+
+
+def beneish_indices(cur: dict, prior: dict) -> Optional[dict[str, float]]:
+    """The eight Beneish (1999) indices from one filer's latest (`cur`) and prior fiscal
+    year. Each year maps sales, gross_profit, receivables, current_assets, ppe,
+    total_assets, depreciation, sga, current_liabilities and long_term_debt to positive
+    magnitudes; `cur` also carries net_income and cfo, signed as reported. TATA is the
+    cash-flow form, (net_income - cfo) / total_assets. None when an input is missing or
+    out of range, a denominator is not positive, or an index is not finite."""
+    years = (cur, prior)
+    if not all(is_finite_number(y.get(k)) and y[k] > 0
+               for y in years for k in _BENEISH_POSITIVE):
+        return None
+    if not all(is_finite_number(y.get(k)) and y[k] >= 0
+               for y in years for k in _BENEISH_NONNEGATIVE):
+        return None
+    if not (is_finite_number(cur.get("net_income")) and is_finite_number(cur.get("cfo"))):
+        return None
+
+    def aq(y):    # the share of assets that is neither current nor PP&E
+        return 1.0 - (y["current_assets"] + y["ppe"]) / y["total_assets"]
+
+    def dep_rate(y):
+        return y["depreciation"] / (y["depreciation"] + y["ppe"])
+
+    def lev(y):
+        return (y["current_liabilities"] + y["long_term_debt"]) / y["total_assets"]
+
+    def per_sale(y, k):
+        return y[k] / y["sales"]
+
+    if aq(cur) <= 0 or aq(prior) <= 0 or lev(prior) <= 0:
+        return None
+    idx = {
+        "DSRI": per_sale(cur, "receivables") / per_sale(prior, "receivables"),
+        "GMI": per_sale(prior, "gross_profit") / per_sale(cur, "gross_profit"),
+        "AQI": aq(cur) / aq(prior),
+        "SGI": cur["sales"] / prior["sales"],
+        "DEPI": dep_rate(prior) / dep_rate(cur),
+        "SGAI": per_sale(cur, "sga") / per_sale(prior, "sga"),
+        "LVGI": lev(cur) / lev(prior),
+        "TATA": (cur["net_income"] - cur["cfo"]) / cur["total_assets"],
+    }
+    return idx if all(is_finite_number(v) for v in idx.values()) else None
+
+
+def beneish_m(indices: Optional[dict]) -> Optional[float]:
+    """Beneish M from `beneish_indices` output. Higher = more like the manipulators in
+    Beneish's sample. None when any index is missing or not finite."""
+    if not indices or not all(is_finite_number(indices.get(k)) for k in BENEISH_COEFFICIENTS):
+        return None
+    return BENEISH_INTERCEPT + sum(c * indices[k] for k, c in BENEISH_COEFFICIENTS.items())
 
 
 def shareholder_yield(dividends: Optional[float], repurchases: Optional[float],

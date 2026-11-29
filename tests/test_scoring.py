@@ -809,6 +809,51 @@ def test_shipped_config_enables_altman_distress_and_masks_its_input():
     assert "altman_distress" in score(_m(altman_z=1.0), cfg).flags
 
 
+# --- beneish_manipulation ------------------------------------------------------
+
+BM_CFG = {"beneish_manipulation": {"min_m": -1.78}}
+_BANK_SECTORS = {"buckets": [{"name": "financials", "sic_ranges": [[6020, 6099]]}],
+                 "masked_legs": ["beneish_m"]}
+
+
+def test_beneish_fires_above_min_m_not_at_it():
+    assert "beneish_manipulation" in score(_m(beneish_m=-1.5), _with(flags=BM_CFG)).flags
+    assert "beneish_manipulation" not in score(_m(beneish_m=-1.78), _with(flags=BM_CFG)).flags
+    assert "beneish_manipulation" not in score(_m(beneish_m=-2.6), _with(flags=BM_CFG)).flags
+
+
+@pytest.mark.parametrize("bm", [None, float("nan")])
+def test_beneish_no_op_without_an_m(bm):
+    assert "beneish_manipulation" not in score(_m(beneish_m=bm), _with(flags=BM_CFG)).flags
+
+
+def test_beneish_masked_bucket_abstains():
+    cfg = _with(flags=BM_CFG, sectors=_BANK_SECTORS)
+    assert "beneish_manipulation" not in score(_m(beneish_m=0.0, sic="6021"), cfg).flags
+    assert "beneish_manipulation" in score(_m(beneish_m=0.0, sic="2800"), cfg).flags
+
+
+@pytest.mark.parametrize("cfg", [
+    CONFIG, _with(flags={"beneish_manipulation": {"min_m": -1.78, "enabled": False}})])
+def test_beneish_off_without_an_enabled_block(cfg):
+    assert "beneish_manipulation" not in score(_m(beneish_m=0.0), cfg).flags
+
+
+def test_beneish_is_advisory_only():
+    base = score(_m(beneish_m=0.0), CONFIG)
+    flagged = score(_m(beneish_m=0.0), _with(flags=BM_CFG))
+    assert "beneish_manipulation" in flagged.flags
+    assert (flagged.passed, flagged.composite, flagged.scored, flagged.gates) == \
+        (base.passed, base.composite, base.scored, base.gates)
+
+
+def test_shipped_config_enables_beneish_and_masks_its_input():
+    cfg = _shipped()
+    assert cfg["flags"]["beneish_manipulation"]["min_m"] == -1.78
+    assert "beneish_m" in cfg["sectors"]["masked_legs"]
+    assert "beneish_manipulation" in score(_m(beneish_m=-1.0), cfg).flags
+
+
 # --- falling_knife -------------------------------------------------------------
 
 FK_CFG = {"falling_knife": {"min_value_score": 60, "max_price_vs_200dma": 0.0,
