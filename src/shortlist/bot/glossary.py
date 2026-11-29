@@ -61,7 +61,7 @@ GLOSSARY: list[Entry] = [
           "Each event has an item number. On average 8-K news skews "
           "NEGATIVE and the filing-day pop often reverses, so a fresh 8-K "
           "means 'read it', not 'buy it'. Here: the recent_8k flag notes "
-          "one, and select items (item 4.02 restatements, going-concern "
+          "one with a material-event item, and select items (item 4.02 restatements, going-concern "
           "language, defaults) surface as substance in the /deep brief."),
     Entry("Form 4", "SEC filings", ("insider filing",),
           "Insider trade disclosure — officers, directors, and 10% owners "
@@ -73,9 +73,9 @@ GLOSSARY: list[Entry] = [
     Entry("Form 144", "SEC filings", ("144", "rule 144"),
           "Notice of INTENT to sell restricted stock (typically insider "
           "shares). Mildly negative to neutral — often routine "
-          "diversification, and the sale may never execute. Here: the "
-          "planned_insider_sale_144 flag notes a fresh one — context, not "
-          "a signal."),
+          "diversification, and the sale may never execute. Here: not a "
+          "flag, because most names file one in any 90-day window. Fresh "
+          "ones appear in the /deep filing list."),
     Entry("10-K", "SEC filings", ("10k", "annual report"),
           "The audited annual report — the bedrock disclosure: full "
           "financial statements, risk factors, MD&A. The most reliable "
@@ -114,7 +114,7 @@ GLOSSARY: list[Entry] = [
         text=("A clean-negative 8-K is a current report announcing an unambiguously bad, "
               "dated event: bankruptcy (item 1.03), a lender calling debt due early (2.04), "
               "or that past financial statements can no longer be relied on — a restatement "
-              "(4.02). Here: the generic recent_8k flag notes any fresh 8-K on a held "
+              "(4.02). Here: the recent_8k flag notes a fresh material-item 8-K on a held "
               "position (see recent_8k); a targeted alert specifically for these clean-"
               "negative items is not currently wired up. It is screening triage, not "
               "advice, and never a recommendation to sell."),
@@ -275,9 +275,13 @@ GLOSSARY: list[Entry] = [
           "drawdowns hit hardest when the tide goes out. Regime-dependent "
           "context, not a verdict on the business. Advisory only."),
     Entry("recent_8k", "Gates & flags", (),
-          "FLAG: a fresh 8-K material-event filing exists. Presence-based "
-          "— it says 'something happened, go read it', not whether it was "
-          "good. The average 8-K skews negative, so treat it as homework, "
+          "FLAG: a fresh 8-K with a material-event item exists: a material "
+          "agreement or its end, an acquisition or sale of assets, new debt "
+          "or a debt default, a restructuring, an impairment, a bankruptcy, "
+          "a cyber incident, an unregistered share sale, a change to holder "
+          "rights, or a change of control. Earnings, officer-change and "
+          "Reg FD 8-Ks do not count; every name files those. It says "
+          "'something happened, go read it', not whether it was good. The average 8-K skews negative, so treat it as homework, "
           "not endorsement. Advisory only. See 8-K."),
     Entry("activist_13d", "Gates & flags", ("activist",),
           "FLAG: a fresh activist 13D stake exists on this name — an "
@@ -288,11 +292,6 @@ GLOSSARY: list[Entry] = [
           "FLAG: a fresh passive 5% stake (13G) exists. A large holder "
           "wants exposure — mild validation, no catalyst, since passive "
           "holders don't force change. Advisory only. See 13G."),
-    Entry("planned_insider_sale_144", "Gates & flags", (),
-          "FLAG: a fresh Form 144 — an insider filed INTENT to sell "
-          "restricted stock. Usually routine diversification and the sale "
-          "may never execute; worth a glance, not alarm. Advisory only. "
-          "See Form 144."),
     Entry("restatement_8k", "Gates & flags", ("non-reliance", "4.02"),
           "FLAG: an 8-K Item 4.02 — management said previously issued "
           "financial statements should NO LONGER BE RELIED ON. The single "

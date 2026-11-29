@@ -70,6 +70,7 @@ def _edgar_semaphore() -> asyncio.Semaphore:
 _EVENT_FORM_PREFIXES = (
     ("SC 13D", "activist_13d"), ("SCHEDULE 13D", "activist_13d"),
     ("SC 13G", "passive_13g"), ("SCHEDULE 13G", "passive_13g"),
+    # An 8-K is kept for /deep, but recent_8k is set only by a material item below.
     ("8-K", "recent_8k"),
     ("144", "planned_insider_sale_144"),
     # Prefix matching is a trap: a prefix that starts another form silently reclassifies
@@ -82,11 +83,15 @@ _EVENT_FORM_PREFIXES = (
 )
 
 # 8-K item codes worth a flag, read from the filings index `items` column at no extra
-# request. Narrow on purpose: items 2.02 and 5.02 fire on most names and would be noise.
+# request. Narrow on purpose: 2.02 (earnings), 5.02 (officers), 7.01, 8.01 and 9.01 are
+# on most names in any 90-day window, so they set no flag.
+_MATERIAL_8K_ITEMS = ("1.01", "1.02", "1.03", "1.05", "2.01", "2.03", "2.04", "2.05",
+                      "2.06", "3.02", "3.03", "5.01")
 _EIGHTK_ITEM_FLAGS = (
     ("4.02", "restatement_8k"),
     ("4.01", "auditor_change"),
     ("3.01", "listing_deficiency"),
+    *((code, "recent_8k") for code in _MATERIAL_8K_ITEMS),
 )
 
 # Form 25 / 25-NSE are excluded on purpose: most are filed for a matured note or warrant,
@@ -124,14 +129,14 @@ def classify_event_items(items: Any) -> list[str]:
         return []
     raw = items if isinstance(items, (list, tuple)) else str(items).split(",")
     codes = {str(c).strip() for c in raw}
-    return [attr for code, attr in _EIGHTK_ITEM_FLAGS if code in codes]
+    return list(dict.fromkeys(attr for code, attr in _EIGHTK_ITEM_FLAGS if code in codes))
 
 
 def build_events_section(records: list[dict], lookback_days: int,
                          today: date) -> Optional[Events]:
     """Pure: filter records to the lookback window, classify, and build an Events.
-    Returns None when there is nothing, never an all-falsy Events (the merge's
-    _has_data check relies on it). The latest exact-form 10-Q/10-K filed date is
+    Returns None when nothing is in the window and no report anchor exists, never an
+    empty Events (the merge's _has_data check relies on it). The latest exact-form 10-Q/10-K filed date is
     carried as `last_report_filed` (the bridge's SUE decay anchor). Exact forms only:
     a 10-Q/A can land months after the print and would freshen the anchor."""
     cutoff = today - timedelta(days=lookback_days)
@@ -164,7 +169,8 @@ def build_events_section(records: list[dict], lookback_days: int,
     kept.sort(key=lambda p: p[1].filed, reverse=True)   # newest-first
     ev = Events(recent=[fe for _, fe in kept], last_report_filed=report_filed)
     for attr, _ in kept:
-        setattr(ev, attr, True)
+        if attr != "recent_8k":
+            setattr(ev, attr, True)
     for attr in item_attrs:
         setattr(ev, attr, True)
     return ev

@@ -135,7 +135,7 @@ e.g. a recent spin-off, degrades statements to `None` without affecting the rest
    8-K, `SC 13D`, `SC 13G`, Form 144 and the distress/dilution/accounting-integrity forms.
    13D/13G and Form 144 that the company filed as holder or seller of another issuer's stock
    are excluded (their submissions-index row has no file number). They surface as advisory
-   flags only (`scoring.py:_FILING_STREAM_FLAGS`). The section also carries
+   flags only (`scoring.py:_FILING_STREAM_FLAGS`); Form 144 sets no flag. The section also carries
    `last_report_filed`, the latest exact-form 10-Q/10-K date and the bridge's SUE decay
    anchor (an amendment must never freshen it). Window and form list: `config.yaml:
    edgar_events`.

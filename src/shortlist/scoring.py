@@ -10,8 +10,10 @@ from .stats import sue as _stats_sue
 
 # Declarative only: emit sites keep their string literals. CI AST-scans them against
 # these sets, so a new gate/flag must be declared here AND in bot/glossary.py.
+# Form 144 is not a flag: it is on most names in any 90-day window. It stays in the
+# /deep filing list.
 _FILING_STREAM_FLAGS = ("activist_13d", "recent_8k", "passive_13g",
-                        "planned_insider_sale_144", "late_filing", "shelf_offering",
+                        "late_filing", "shelf_offering",
                         "sec_comment_letter", "restatement_8k", "auditor_change",
                         "listing_deficiency")
 KNOWN_GATES = frozenset({

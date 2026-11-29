@@ -6,7 +6,7 @@ from ..models import rank_key
 # Routine presence-based filing advisories — informative but high-frequency, so they're
 # kept OUT of the at-a-glance caption (they still show in the HTML Flags column). Every
 # other (discretionary) advisory — social_hype, crowded_short, value_trap, … — surfaces.
-_CAPTION_SUPPRESS_FLAGS = frozenset({"recent_8k", "passive_13g", "planned_insider_sale_144"})
+_CAPTION_SUPPRESS_FLAGS = frozenset({"recent_8k", "passive_13g"})
 
 
 def _caption(session, cards, top_n: int = 3) -> str:
