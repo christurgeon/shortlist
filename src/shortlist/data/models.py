@@ -93,6 +93,9 @@ class Statements:
     current_liabilities: Optional[float] = None
     total_liabilities: Optional[float] = None
     retained_earnings: Optional[float] = None
+    # stats.beneish_indices for the latest fiscal year, or None (never {}: {} reads as
+    # present). The bridge computes M from it.
+    beneish_indices: Optional[dict] = None
 
     def gross_margins(self) -> list[float]:
         # FMP can carry revenue with a None gross profit, so guard both sides.
@@ -331,6 +334,8 @@ _NON_SIGNAL_FIELDS = ("recent", "diluted_eps", "diluted_shares", "fiscal_period_
                       # Altman Z balance inputs.
                       "balance_sheet_end", "current_assets", "current_liabilities",
                       "total_liabilities", "retained_earnings",
+                      # Beneish M inputs.
+                      "beneish_indices",
                       # Backtest measurement axes.
                       "pct_to_52w_high", "max_daily_return", "vol_scaled_momentum")
 
@@ -536,7 +541,7 @@ _STATEMENTS_LATEST_FY_SCALARS = (
     "asset_growth", "accruals", "dividends_paid", "repurchases",
     "debt_repayments", "debt_issuance",
     "balance_sheet_end", "current_assets", "current_liabilities",
-    "total_liabilities", "retained_earnings",
+    "total_liabilities", "retained_earnings", "beneish_indices",
 )
 
 

@@ -59,7 +59,7 @@ _PROMPT_MODULES = ("assess", "models", "reverse_dcf", "coverage_caveat", "proxy"
                    "gov_contracts", "lobbying", "earnings", "inventory", "riskdiff",
                    "analyst_revision", "options", "earnings_moves", "controls",
                    "filings", "textsim", "eightk", "notes", "durability", "news",
-                   "peers")
+                   "peers", "beneish")
 
 # Excluded from the config hash: output_root is a filesystem path, not prompt
 # content; cache's own values already move the key mechanically.
@@ -159,12 +159,13 @@ def _s(v: Any) -> str:
 
 def _aux_lines(m, config: Optional[dict]) -> list[str]:
     """The auxiliary context lines (gov-contract / lobbying / earnings / inventory /
-    analyst-revision), RENDERED, so a field added inside a line is covered automatically.
+    analyst-revision / Beneish), RENDERED, so a field added inside a line is covered automatically.
     All are pure and network-free. Any failure degrades to "" and never raises."""
     rcfg = (config or {}).get("research") or {}
     out = []
     try:
         from . import analyst_revision as analyst_revision_ctx
+        from . import beneish as beneish_ctx
         from . import earnings as earnings_ctx
         from . import gov_contracts as gov_contracts_ctx
         from . import inventory as inventory_ctx
@@ -173,7 +174,8 @@ def _aux_lines(m, config: Optional[dict]) -> list[str]:
                          (lobbying_ctx, "lobbying"),
                          (earnings_ctx, "earnings"),
                          (inventory_ctx, "inventory"),
-                         (analyst_revision_ctx, "analyst_revision")):
+                         (analyst_revision_ctx, "analyst_revision"),
+                         (beneish_ctx, "beneish")):
             try:
                 out.append(_s(mod.context_line(m, rcfg.get(key))))
             except Exception:

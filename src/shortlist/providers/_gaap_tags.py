@@ -21,6 +21,21 @@ DILUTED_SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
 # docs/design/PLAN_INVENTORY_DECOMPOSITION.md §0.1.
 INVENTORY_BALANCE_TAG = "InventoryNet"
 
+# Beneish M-score inputs. Each family is tried in order, and one concept must cover both
+# fiscal years, so a filer's definition cannot change between the two years of a ratio.
+RECEIVABLES_TAGS = ("AccountsReceivableNetCurrent", "ReceivablesNetCurrent",
+                    "AccountsNotesAndLoansReceivableNetCurrent")
+PPE_NET_TAGS = ("PropertyPlantAndEquipmentNet",
+                "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization")
+LONG_TERM_DEBT_NONCURRENT_TAGS = ("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations")
+GROSS_PROFIT_TAG = "GrossProfit"
+COGS_TAGS = ("CostOfGoodsAndServicesSold", "CostOfRevenue", "CostOfGoodsSold")
+SGA_TAG = "SellingGeneralAndAdministrativeExpense"
+SGA_PART_TAGS = ("SellingAndMarketingExpense", "GeneralAndAdministrativeExpense")
+DEP_AMORT_TAGS = ("DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet",
+                  "DepreciationAndAmortization")
+CONTINUING_INCOME_TAG = "IncomeLossFromContinuingOperations"
+
 # PaymentsOfDividendsMinorityInterest is deliberately absent: distributions to
 # noncontrolling interests are not paid to the parent's shareholders. The two totals
 # (PaymentsOfDividends, PaymentsOfOrdinaryDividends) may still include them by definition.

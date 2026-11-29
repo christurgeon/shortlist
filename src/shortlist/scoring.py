@@ -21,7 +21,7 @@ KNOWN_FLAGS = frozenset({
     "crowded_short", "insider_cluster_buy", "planned_sale", "dilution",
     "cash_burn", "social_hype", "news_spike", "filing_text_change",
     "value_trap", "falling_knife", "risk_off_regime", "altman_distress",
-    *_FILING_STREAM_FLAGS})
+    "beneish_manipulation", *_FILING_STREAM_FLAGS})
 
 # SUE defaults: fallbacks for the momentum.sue knobs and the backtest-only sue_score.
 _SUE_DECAY_TRADING_DAYS = 60
@@ -682,6 +682,11 @@ def score(m: StockMetrics, config: dict, macro=None) -> ScoreCard:
     if (az and _present(m.altman_z) and m.altman_z < az["max_z"]
             and leg_applicable(bucket, "altman_z", config)):
         flags.append("altman_distress")
+
+    bm = _flag_block(config.get("flags") or {}, "beneish_manipulation")
+    if (bm and _present(m.beneish_m) and m.beneish_m > bm["min_m"]
+            and leg_applicable(bucket, "beneish_m", config)):
+        flags.append("beneish_manipulation")
 
     # risk_off_regime: risk-off macro AND an exposed (leveraged or cyclical) name. Not
     # validatable by the XBRL backtest, which passes no macro/SIC.

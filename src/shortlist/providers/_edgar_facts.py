@@ -17,14 +17,23 @@ from typing import Callable, Optional
 
 import pandas as pd
 
-from ..stats import accruals, asset_growth
+from ..stats import _consecutive_ends, accruals, asset_growth, beneish_indices
 from ._gaap_tags import (
+    COGS_TAGS,
+    CONTINUING_INCOME_TAG,
     CURRENT_ASSETS_TAG,
     CURRENT_LIABILITIES_TAG,
+    DEP_AMORT_TAGS,
     DILUTED_SHARES_TAG,
+    GROSS_PROFIT_TAG,
     INVENTORY_BALANCE_TAG,
     LIABILITIES_TAG,
+    LONG_TERM_DEBT_NONCURRENT_TAGS,
+    PPE_NET_TAGS,
+    RECEIVABLES_TAGS,
     RETAINED_EARNINGS_TAG,
+    SGA_PART_TAGS,
+    SGA_TAG,
     combine_family,
     magnitude_sum,
     related,
@@ -85,6 +94,8 @@ class EdgarFinancials:
     current_liabilities: Optional[float] = None
     total_liabilities: Optional[float] = None
     retained_earnings: Optional[float] = None
+    # stats.beneish_indices over the two newest fiscal years, or None.
+    beneish_indices: Optional[dict] = None
 
 
 def _matching_columns(df: pd.DataFrame, pattern: re.Pattern) -> list[tuple[str, str]]:
@@ -500,6 +511,92 @@ def _altman_balance(df: pd.DataFrame, col: str,
     return ca, cl, tl, re_
 
 
+_Pair = tuple[float, float]
+
+
+def _concept_pair(df: pd.DataFrame, concepts: tuple[str, ...],
+                  cols: tuple[str, str]) -> Optional[_Pair]:
+    """(latest, prior) from the first raw concept in `concepts` that has a value in both
+    columns. One concept covers both years, so a ratio never mixes two definitions."""
+    for c in concepts:
+        a, b = (_instant_value(df, f"us-gaap_{c}", col) for col in cols)
+        if a is not None and b is not None:
+            return a, b
+    return None
+
+
+def _cell(row: Optional[pd.Series], col: str) -> Optional[float]:
+    return _value(row, col) if row is not None else None
+
+
+def _row_pair(row: Optional[pd.Series], cols: tuple[str, str]) -> Optional[_Pair]:
+    a, b = (_cell(row, col) for col in cols)
+    return (a, b) if a is not None and b is not None else None
+
+
+def _abs_pair(p: Optional[_Pair]) -> Optional[_Pair]:
+    """Expense magnitudes: edgartools negates some filers' expense rows."""
+    return (abs(p[0]), abs(p[1])) if p is not None else None
+
+
+def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.DataFrame,
+             inc_fy: list[tuple[str, str]], cf_fy: list[tuple[str, str]],
+             bal_inst: list[tuple[str, str]], long_term_row: Optional[pd.Series]
+             ) -> Optional[dict]:
+    """Beneish indices for the two newest income-statement fiscal years. None unless the
+    balance sheet and cash-flow statement carry the same two ends, about a year apart,
+    and every input resolves."""
+    if len(inc_fy) < 2:
+        return None
+    ends = (inc_fy[0][0], inc_fy[1][0])
+    if _consecutive_ends(dict.fromkeys(ends, 0.0)) != ends:
+        return None
+    inc, cf, bal = dict(inc_fy), dict(cf_fy), dict(bal_inst)
+    if not all(e in cf and e in bal for e in ends):
+        return None
+    ic, cc, bc = (tuple(m[e] for e in ends) for m in (inc, cf, bal))
+    # Rows are picked on the two years M uses, so a gap in an older year does not abstain.
+    inc2, cf2 = [(e, inc[e]) for e in ends], [(e, cf[e]) for e in ends]
+
+    sales = _row_pair(_row_by_concept_or_bucket(income_df, _REVENUE_CONCEPTS, "Revenue", inc2), ic)
+    gross = _concept_pair(income_df, (GROSS_PROFIT_TAG,), ic)
+    if gross is None and sales is not None:
+        cogs = _abs_pair(_concept_pair(income_df, COGS_TAGS, ic))
+        gross = (sales[0] - cogs[0], sales[1] - cogs[1]) if cogs else None
+    sga = _abs_pair(_concept_pair(income_df, (SGA_TAG,), ic))
+    if sga is None:
+        parts = [_concept_pair(income_df, (t,), ic) for t in SGA_PART_TAGS]
+        if None not in parts:
+            sga = tuple(abs(magnitude_sum([p[i] for p in parts])) for i in (0, 1))
+    dep = _abs_pair(_concept_pair(cashflow_df, DEP_AMORT_TAGS, cc)
+                    or _row_pair(_row_by_standard_concept(cashflow_df, "DepreciationExpense"), cc))
+    ltd = (_concept_pair(balance_df, LONG_TERM_DEBT_NONCURRENT_TAGS, bc)
+           or _row_pair(long_term_row, bc))
+    pairs = {
+        "sales": sales, "gross_profit": gross, "sga": sga, "depreciation": dep,
+        "long_term_debt": ltd,
+        "receivables": _concept_pair(balance_df, RECEIVABLES_TAGS, bc),
+        "current_assets": _concept_pair(balance_df, (CURRENT_ASSETS_TAG,), bc),
+        "current_liabilities": _concept_pair(balance_df, (CURRENT_LIABILITIES_TAG,), bc),
+        "ppe": _concept_pair(balance_df, PPE_NET_TAGS, bc),
+        "total_assets": _row_pair(_row_by_standard_concept(balance_df, "Assets"), bc),
+    }
+    if any(p is None for p in pairs.values()):
+        return None
+    cur = {k: p[0] for k, p in pairs.items()}
+    prior = {k: p[1] for k, p in pairs.items()}
+
+    # TATA: continuing operations on both sides when the filer tags both, else the totals.
+    ni = _instant_value(income_df, f"us-gaap_{CONTINUING_INCOME_TAG}", ic[0])
+    cfo = _instant_value(cashflow_df, _OPERATING_CASH_FLOW_CONCEPTS[0], cc[0])
+    if ni is None or cfo is None:
+        ni = _cell(_row_net_income(income_df), ic[0])
+        cfo = _cell(_row_by_concept_or_bucket(
+            cashflow_df, (_OCF_TOTAL,), "NetCashFromOperatingActivities", cf2), cc[0])
+    cur["net_income"], cur["cfo"] = ni, cfo
+    return beneish_indices(cur, prior)
+
+
 def extract_financials(
     income_df: pd.DataFrame,
     cashflow_df: pd.DataFrame,
@@ -595,6 +692,8 @@ def extract_financials(
             (fin.current_assets, fin.current_liabilities,
              fin.total_liabilities, fin.retained_earnings) = altman
     fin.accruals = accruals(ni_by_end, cfo_by_end, assets_by_end)
+    fin.beneish_indices = _beneish(income_df, cashflow_df, balance_df, inc_fy, cf_fy,
+                                   bal_inst, long_term)
 
     # Read from the raw `concept` column; standard_concept mislabels these rows.
     fin.dividends_paid = _concept_family_latest(cashflow_df, _DIVIDEND_TAGS, cf_fy)

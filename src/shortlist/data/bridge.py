@@ -7,6 +7,7 @@ from typing import Optional
 from ..models import StockMetrics
 from ..stats import (
     altman_z,
+    beneish_m,
     cagr,
     compute_ebit_ev_yield,
     gross_margin_stability,
@@ -218,6 +219,8 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:  # noqa: C901 —
         # Pre-computed at extraction; copied through. None when the source did not supply them.
         m.asset_growth = st.asset_growth
         m.accruals = st.accruals
+        m.beneish_indices = st.beneish_indices
+        m.beneish_m = beneish_m(st.beneish_indices)
         # Gap-filling only: a supplied roic always wins. Computed here, not in a source,
         # so it works whichever source chain was gated.
         # docs/audits/2026-08-10-roic-proxy-and-edgar-equity-design.md

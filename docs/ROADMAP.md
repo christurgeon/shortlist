@@ -22,10 +22,6 @@ to help a human judge the name.
   upside predicts returns negatively; the *revision* predicts. The leg is the scorer's one
   opt-out block (`scoring.py:_upside_to_target_on`), so the leg-off counterfactual is a config
   run. Nobody has run it.
-- **A manipulation flag.** Beneish M is derivable from XBRL and would be an advisory flag
-  (Altman Z shipped as `altman_distress`). Accruals were measured and disabled
-  (`audits/2026-07-12-accruals-leg-disable.md`); going-concern language could not be validated
-  (0 of 228 names).
 - **The full Piotroski score.** `stats.piotroski_f` implements 6 of the 9 tests; the omitted
   ones (current ratio, new shares, asset turnover, ROA) need inputs added to both stacks.
 - **A gate-impact backtest.** The stage-aware `negative_fcf` excuse and the leverage thresholds
@@ -77,6 +73,8 @@ Not otherwise recorded in the register.
 - **Reverse-DCF as a scored leg.** It has free parameters and no clean backtest; it ships as a
   `/deep` line instead.
 - **Estimate dispersion** (Diether, Malloy & Scherbina 2002). No free per-analyst forecast data.
+- **A going-concern language flag.** It could not be validated: 0 of 228 names carried the
+  language.
 
 ## Literature behind the optional legs
 

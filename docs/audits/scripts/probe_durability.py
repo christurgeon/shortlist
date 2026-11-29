@@ -68,7 +68,8 @@ CODE = ("docs/audits/scripts/probe_durability.py", "src/shortlist/durability.py"
         "src/shortlist/backtest/durability_data.py", "src/shortlist/backtest/durability_study.py",
         "src/shortlist/backtest/_ols.py", "src/shortlist/providers/_xbrl_facts.py",
         "src/shortlist/providers/_gaap_tags.py", "src/shortlist/stats.py",
-        "src/shortlist/sectors.py", "src/shortlist/config.py", "config.yaml")
+        "src/shortlist/sectors.py", "src/shortlist/config.py", "src/shortlist/_util.py",
+        "config.yaml")
 COMPACT = CACHE / "companyfacts-10k.jsonl.gz"
 FACTS_ZIP = CACHE / "companyfacts.zip"
 SUBS_ZIP = CACHE / "submissions.zip"

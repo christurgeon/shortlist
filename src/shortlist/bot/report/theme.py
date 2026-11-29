@@ -22,6 +22,7 @@ FLAG_DESCRIPTIONS = {
     "value_trap":              "Looks cheap, but quality or growth is weak.",
     "falling_knife":           "Looks cheap, but the price is below its 200-day average and trails SPY over 6 months.",
     "altman_distress":         "Altman Z-score in the distress zone.",
+    "beneish_manipulation":    "Beneish M-score above -1.78: check receivables and accruals.",
     "cash_burn":               "Free cash flow is negative (advisory, any magnitude).",
     "dilution":                "Persistent net share issuance (roughly +3%/yr or more).",
     "social_hype":             "Elevated and rising Reddit/WSB mention volume.",

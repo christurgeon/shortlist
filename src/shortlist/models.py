@@ -47,6 +47,10 @@ class StockMetrics:
     shareholder_yield: Optional[float] = None
     # Altman (1968) Z on the latest fiscal year, with today's market cap. Lower = closer to distress.
     altman_z: Optional[float] = None
+    # Beneish (1999) M on the latest two fiscal years, and the eight indices it came from.
+    # Higher = more like Beneish's manipulators. Advisory flag and /deep only.
+    beneish_m: Optional[float] = None
+    beneish_indices: Optional[dict] = None
 
     # Absolute USD. net_debt_to_ebitda is SIGNED (net cash < 0) and read raw by the
     # over_leveraged gate; any display floor is serializer-only.

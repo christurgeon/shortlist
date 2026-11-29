@@ -10,6 +10,7 @@ from typing import Callable, Optional
 from .._util import is_finite_number, utcnow_iso
 from ..env import redact_secrets
 from . import analyst_revision as analyst_revision_ctx
+from . import beneish as beneish_ctx
 from . import claude_cli, reverse_dcf
 from . import controls as controls_mod
 from . import earnings as earnings_ctx
@@ -514,7 +515,7 @@ def _build_user_prompt(bundle: FilingBundle, config: dict, card=None,
     quant = _quant_context(card, gaps_line, rcfg.get("reverse_dcf"),
                            rcfg.get("gov_contracts"), rcfg.get("lobbying"),
                            rcfg.get("earnings"), rcfg.get("inventory"),
-                           rcfg.get("analyst_revision"))
+                           rcfg.get("analyst_revision"), rcfg.get("beneish"))
     events_line = ""
     if filing_events:
         # Item codes come free from the filings index; Item 4.02 (non-reliance) matters most.
@@ -692,7 +693,7 @@ def _price_trend_line(m) -> str:
 
 
 def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — one optional prompt line per branch; splitting only moves the branches
-                   lbcfg=None, ecfg=None, invcfg=None, arcfg=None) -> str:
+                   lbcfg=None, ecfg=None, invcfg=None, arcfg=None, bmcfg=None) -> str:
     """The screener's quant verdict, for reconciliation. Card-resident only; omits
     None scalars (which also keeps the screener engine's null legs out)."""
     if card is None:
@@ -768,6 +769,9 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
         ar_line = analyst_revision_ctx.context_line(m, arcfg)
         if ar_line:
             lines.append(ar_line)
+        bm_line = beneish_ctx.context_line(m, bmcfg)
+        if bm_line:
+            lines.append(bm_line)
     if card.gates:
         lines.append("Tripped gates: " + ", ".join(card.gates) + ".")
     if card.flags:

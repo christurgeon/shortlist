@@ -98,6 +98,7 @@ def _edgar_st(newest: int = 2025) -> Statements:
         current_liabilities=700.0,
         total_liabilities=1800.0,
         retained_earnings=-50.0,
+        beneish_indices={"SGI": 1.1},
     )
 
 
@@ -131,6 +132,7 @@ def test_latest_fy_scalars_copy_when_newest_years_agree():
     assert (st.balance_sheet_end, st.current_assets, st.current_liabilities,
             st.total_liabilities, st.retained_earnings) == ("2025-09-28", 900.0, 700.0,
                                                             1800.0, -50.0)
+    assert st.beneish_indices == {"SGI": 1.1}
 
 
 def test_latest_fy_scalars_abstain_when_the_donor_vintage_is_older():
@@ -145,6 +147,7 @@ def test_latest_fy_scalars_abstain_when_the_donor_vintage_is_older():
     assert st.accruals is None
     assert st.repurchases is None
     assert st.balance_sheet_end is None and st.retained_earnings is None
+    assert st.beneish_indices is None
     # ...but the LIST fields still backfill on their matching years.
     assert st.diluted_shares == [None, 1102.5, 1050.0, 1000.0, None]
 

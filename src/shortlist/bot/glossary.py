@@ -237,6 +237,15 @@ GLOSSARY: list[Entry] = [
           "built on manufacturers, so it is unreliable for a company with "
           "a captive-finance arm and for utilities; the flag abstains for "
           "banks, insurers and REITs. Advisory only."),
+    Entry("beneish_manipulation", "Gates & flags", ("beneish", "m-score", "beneish m"),
+          "FLAG: the Beneish (1999) M-score is above -1.78. M weighs eight changes "
+          "between the last two fiscal years: receivables against sales, gross "
+          "margin, non-current non-PP&E assets, sales growth, depreciation rate, "
+          "SG&A against sales, leverage, and accruals (net income minus operating "
+          "cash flow). Are the earnings real? Check receivables, accruals and margins "
+          "first; /deep shows which terms push M up. Fast growth and acquisitions "
+          "also raise M, so most firms that fire it are not manipulators. Abstains "
+          "for banks, insurers and REITs. Advisory only."),
     Entry("dilution", "Gates & flags",
           ("share issuance", "share count cagr", "buybacks", "buyback"),
           "FLAG + concept: persistent net share issuance — the share count "

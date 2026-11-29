@@ -318,6 +318,7 @@ class EdgarSource(Source):
                 current_liabilities=ef.current_liabilities,
                 total_liabilities=ef.total_liabilities,
                 retained_earnings=ef.retained_earnings,
+                beneish_indices=ef.beneish_indices,
             )
         # `gross_profit` is not in EdgarFinancials; _merge_statements year-joins it from
         # FMP (docs/design/STATEMENTS_MERGE.md). `total_equity` is extracted directly
