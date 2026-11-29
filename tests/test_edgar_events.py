@@ -55,7 +55,7 @@ def test_classify_covers_all_families_and_variants():
 def test_build_filters_by_lookback_and_sets_flags():
     today = date(2026, 6, 1)
     recs = [
-        _rec("8-K", "2026-05-20"),
+        {**_rec("8-K", "2026-05-20"), "items": "1.01,9.01"},
         _rec("SC 13D", "2026-04-01"),
         _rec("10-K", "2026-05-15"),          # not an event form -> dropped
         _rec("144", "2026-01-01"),           # outside 90d window -> dropped
@@ -116,13 +116,14 @@ def test_default_event_forms_include_10q_10k(monkeypatch):
     assert "10-Q" in edgar._event_forms and "10-K" in edgar._event_forms
 
 
-def test_build_never_returns_all_falsy_events():
+def test_build_never_returns_an_empty_events():
+    """A routine 8-K sets no flag, but it is in `recent`, so the merge sees data."""
+    from shortlist.data.models import _has_data
     today = date(2026, 6, 1)
     ev = build_events_section([_rec("8-K", "2026-05-30")], 90, today)
     assert ev is not None
-    assert any([ev.recent_8k, ev.activist_13d, ev.passive_13g,
-                ev.planned_insider_sale_144])
-    assert ev.recent  # and recent is non-empty
+    assert ev.recent_8k is False
+    assert ev.recent and _has_data(ev)
 
 
 from shortlist.data.models import SourceResult, merge_snapshots
@@ -156,8 +157,9 @@ from shortlist.data.sources import EdgarSource
 
 class _FakeFiling:
     """edgartools EntityFiling-like (has .form, so the normalizer treats it as single)."""
-    def __init__(self, form, d, file_number="001-00001"):
+    def __init__(self, form, d, file_number="001-00001", items=None):
         self.form = form
+        self.items = items
         self.filing_date = d           # a datetime.date (has .isoformat)
         self.accession_no = "acc"
         self.url = "https://sec.gov/x"
@@ -200,7 +202,7 @@ def test_events_failure_does_not_drop_insider():
 
 
 def test_events_populate_from_index():
-    src = _StubEdgar(raw=[_FakeFiling("8-K", utc_today())])  # today => always in-window
+    src = _StubEdgar(raw=[_FakeFiling("8-K", utc_today(), items="1.01")])  # always in-window
     res = src._fetch_sync("AAPL")
     assert res.partial.events is not None
     assert res.partial.events.recent_8k is True
@@ -264,7 +266,6 @@ def test_other_issuer_13d_does_not_set_activist_flag():
     ])
     ev = src._build_events_from_records(src._fetch_filings_index("AAPL"))
     assert ev.activist_13d is False
-    assert ev.recent_8k is True
     assert [e.form for e in ev.recent] == ["8-K"]
 
 
@@ -519,8 +520,44 @@ def test_build_events_sets_item_derived_flags():
         [{"form": "8-K", "filed": "2026-08-01", "accession": "a", "items": "4.02,9.01"}],
         lookback_days=90, today=date(2026, 8, 23))
     assert ev is not None
-    assert ev.recent_8k is True and ev.restatement_8k is True
+    assert ev.restatement_8k is True
+    assert ev.recent_8k is False                   # 4.02 has its own flag
     assert ev.auditor_change is False and ev.listing_deficiency is False
+
+
+def test_routine_8k_is_listed_but_sets_no_recent_8k():
+    """Earnings, officer, Reg FD, other-event and exhibit 8-Ks are on nearly every name
+    in 90 days. They stay in the /deep filing list but set no flag. No items: no flag."""
+    ev = build_events_section(
+        [{"form": "8-K", "filed": "2026-08-01", "accession": "a",
+          "items": "2.02,5.02,7.01,8.01,9.01"},
+         {"form": "8-K/A", "filed": "2026-07-01", "accession": "b"}],
+        lookback_days=90, today=date(2026, 8, 23))
+    assert ev is not None
+    assert ev.recent_8k is False
+    assert [e.accession for e in ev.recent] == ["a", "b"]
+
+
+def test_every_material_item_sets_recent_8k():
+    from shortlist.data.sources.edgar import _MATERIAL_8K_ITEMS
+    for code in _MATERIAL_8K_ITEMS:
+        ev = build_events_section(
+            [{"form": "8-K", "filed": "2026-08-01", "accession": "a", "items": f"9.01,{code}"}],
+            lookback_days=90, today=date(2026, 8, 23))
+        assert ev.recent_8k is True, code
+
+
+def test_material_item_on_an_amendment_counts():
+    ev = build_events_section(
+        [{"form": "8-K/A", "filed": "2026-08-01", "accession": "a", "items": "2.01"}],
+        lookback_days=90, today=date(2026, 8, 23))
+    assert ev.recent_8k is True
+
+
+def test_form_144_sets_no_scorecard_flag():
+    m = StockMetrics(ticker="AAPL")
+    m.planned_insider_sale_144 = True
+    assert "planned_insider_sale_144" not in check_flags(m, {})
 
 
 def test_item_flags_come_only_from_8ks_in_the_window():
