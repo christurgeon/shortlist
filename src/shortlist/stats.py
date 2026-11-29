@@ -277,9 +277,10 @@ _BENEISH_NONNEGATIVE = ("current_assets", "current_liabilities", "long_term_debt
 
 def beneish_indices(cur: dict, prior: dict) -> Optional[dict[str, float]]:
     """The eight Beneish (1999) indices from one filer's latest (`cur`) and prior fiscal
-    year. Each year maps sales, gross_profit, receivables, current_assets, ppe,
-    total_assets, depreciation, sga, current_liabilities and long_term_debt to positive
-    magnitudes; `cur` also carries net_income and cfo, signed as reported. TATA is the
+    year. Each year maps sales, gross_profit, receivables, ppe, total_assets, depreciation
+    and sga to positive magnitudes, and current_assets, current_liabilities and
+    long_term_debt to non-negative ones; `cur` also carries net_income and cfo, signed as
+    reported. TATA is the
     cash-flow form, (net_income - cfo) / total_assets. None when an input is missing or
     out of range, a denominator is not positive, or an index is not finite."""
     years = (cur, prior)

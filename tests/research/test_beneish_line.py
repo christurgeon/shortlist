@@ -65,3 +65,9 @@ def test_the_line_reaches_the_quant_context_not_the_filing_text():
     card = _card(dataclasses.replace(_m({**FLAT, "DSRI": 1.5})))
     q = _quant_context(card, bmcfg=ON)
     assert "Beneish M-score:" in q and "QUANT CONTEXT" in q
+
+
+def test_negative_coefficient_terms_are_named_for_their_fall():
+    line = beneish.context_line(_m({**FLAT, "LVGI": 0.5, "SGAI": 0.5}), ON)
+    assert "falling leverage (LVGI 0.50) +0.16" in line
+    assert "falling SG&A vs sales (SGAI 0.50) +0.09" in line

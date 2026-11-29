@@ -541,8 +541,8 @@ def _abs_pair(p: Optional[_Pair]) -> Optional[_Pair]:
 
 def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.DataFrame,
              inc_fy: list[tuple[str, str]], cf_fy: list[tuple[str, str]],
-             bal_inst: list[tuple[str, str]], revenue_row: Optional[pd.Series],
-             long_term_row: Optional[pd.Series]) -> Optional[dict]:
+             bal_inst: list[tuple[str, str]], long_term_row: Optional[pd.Series]
+             ) -> Optional[dict]:
     """Beneish indices for the two newest income-statement fiscal years. None unless the
     balance sheet and cash-flow statement carry the same two ends, about a year apart,
     and every input resolves."""
@@ -555,8 +555,10 @@ def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.
     if not all(e in cf and e in bal for e in ends):
         return None
     ic, cc, bc = (tuple(m[e] for e in ends) for m in (inc, cf, bal))
+    # Rows are picked on the two years M uses, so a gap in an older year does not abstain.
+    inc2, cf2 = [(e, inc[e]) for e in ends], [(e, cf[e]) for e in ends]
 
-    sales = _row_pair(revenue_row, ic)
+    sales = _row_pair(_row_by_concept_or_bucket(income_df, _REVENUE_CONCEPTS, "Revenue", inc2), ic)
     gross = _concept_pair(income_df, (GROSS_PROFIT_TAG,), ic)
     if gross is None and sales is not None:
         cogs = _abs_pair(_concept_pair(income_df, COGS_TAGS, ic))
@@ -590,7 +592,7 @@ def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.
     if ni is None or cfo is None:
         ni = _cell(_row_net_income(income_df), ic[0])
         cfo = _cell(_row_by_concept_or_bucket(
-            cashflow_df, (_OCF_TOTAL,), "NetCashFromOperatingActivities", cf_fy), cc[0])
+            cashflow_df, (_OCF_TOTAL,), "NetCashFromOperatingActivities", cf2), cc[0])
     cur["net_income"], cur["cfo"] = ni, cfo
     return beneish_indices(cur, prior)
 
@@ -621,8 +623,8 @@ def extract_financials(
     if fin.operating_cash_flow and capex and len(fin.operating_cash_flow) == len(capex):
         fin.free_cash_flow = [ocf + cx for ocf, cx in zip(fin.operating_cash_flow, capex, strict=True)]
 
-    revenue_row = _row_by_concept_or_bucket(income_df, _REVENUE_CONCEPTS, "Revenue", inc_fy)
-    fin.revenue = _series(revenue_row, inc_fy)
+    fin.revenue = _series(
+        _row_by_concept_or_bucket(income_df, _REVENUE_CONCEPTS, "Revenue", inc_fy), inc_fy)
     fin.net_income = _series(_row_net_income(income_df), inc_fy)
 
     eps = _series_by_concept_or_label(income_df, _DILUTED_EPS_CONCEPTS, _row_diluted_eps, inc_fy)
@@ -691,7 +693,7 @@ def extract_financials(
              fin.total_liabilities, fin.retained_earnings) = altman
     fin.accruals = accruals(ni_by_end, cfo_by_end, assets_by_end)
     fin.beneish_indices = _beneish(income_df, cashflow_df, balance_df, inc_fy, cf_fy,
-                                   bal_inst, revenue_row, long_term)
+                                   bal_inst, long_term)
 
     # Read from the raw `concept` column; standard_concept mislabels these rows.
     fin.dividends_paid = _concept_family_latest(cashflow_df, _DIVIDEND_TAGS, cf_fy)

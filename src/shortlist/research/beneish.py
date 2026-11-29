@@ -7,9 +7,11 @@ from typing import Optional
 from .._util import is_finite_number
 from ..stats import BENEISH_COEFFICIENTS
 
+# SGAI and LVGI have negative coefficients, so they push M up only when they fall.
 _TERMS = {"DSRI": "receivables vs sales", "GMI": "gross-margin decline",
           "AQI": "soft assets", "SGI": "sales growth", "DEPI": "slower depreciation",
-          "SGAI": "SG&A vs sales", "LVGI": "leverage", "TATA": "accruals"}
+          "SGAI": "falling SG&A vs sales", "LVGI": "falling leverage",
+          "TATA": "accruals"}
 
 
 def _push(name: str, value: float) -> float:

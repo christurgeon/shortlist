@@ -153,3 +153,31 @@ def test_abstains_on_a_stub_prior_year():
 def test_none_when_statements_are_empty():
     fin = extract_financials(pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), None)
     assert fin.beneish_indices is None
+
+
+def test_a_gap_in_an_older_year_does_not_abstain():
+    inc = _income(Revenues=_row("Revenues", [1200.0, 1000.0, None], FY, "Revenue", level=1))
+    cf = _cashflow(OCF=_row("NetCashProvidedByUsedInOperatingActivities", [40.0, 80.0, None],
+                            FY, "NetCashFromOperatingActivities", level=1))
+    assert _indices(inc=inc, cf=cf) == _approx(_expected())
+
+
+def test_abstains_when_the_cash_flow_ends_differ_from_the_income_years():
+    shifted = {FY[0]: "2025-09-30 (FY)", FY[1]: "2024-09-30 (FY)"}
+    assert _indices(cf=_cashflow().rename(columns=shifted)) is None
+
+
+def test_one_sided_continuing_operations_falls_back_to_both_totals():
+    inc = _income(Cont=_row("IncomeLossFromContinuingOperations", [60.0, 80.0, 70.0], FY))
+    assert _indices(inc=inc)["TATA"] == pytest.approx((90 - 40) / 1100)
+
+
+def test_gross_profit_for_one_year_only_uses_revenue_minus_cost_for_both():
+    inc = _income(GP=_row("GrossProfit", [500.0, None, None], FY))
+    assert _indices(inc=inc)["GMI"] == pytest.approx(_expected()["GMI"])
+
+
+def test_depreciation_falls_back_to_the_bucket_row():
+    cf = _cashflow(DA=_row("DepreciationAndAmortizationCustom", [18.0, 20.0, 19.0], FY,
+                           "DepreciationExpense"))
+    assert _indices(cf=cf) == _approx(_expected())
