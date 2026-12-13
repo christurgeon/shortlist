@@ -1,8 +1,14 @@
 from shortlist._util import utc_today
 import asyncio
 import tempfile
+from datetime import timedelta
 import httpx
 from shortlist.data.sources import GovContractsSource
+
+# Action dates are relative to the clock: the source windows on utc_today().
+RECENT = (utc_today() - timedelta(days=30)).isoformat()
+RECENT_NEXT = (utc_today() - timedelta(days=29)).isoformat()
+PRIOR = (utc_today() - timedelta(days=500)).isoformat()
 
 
 def _run(coro):
@@ -34,11 +40,11 @@ def test_aggregates_window_scoped_transactions():
             return httpx.Response(200, json={"results": {"contracts": 2}})
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "LOCKHEED MARTIN CORPORATION",
-             "Action Date": "2025-12-01", "Transaction Amount": 9e9},
+             "Action Date": RECENT, "Transaction Amount": 9e9},
             {"Recipient Name": "ZETA ASSOCIATES INC",  # below match -> dropped
-             "Action Date": "2025-12-01", "Transaction Amount": 5e8},
+             "Action Date": RECENT, "Transaction Amount": 5e8},
             {"Recipient Name": "LOCKHEED MARTIN CORP",
-             "Action Date": "2024-06-01", "Transaction Amount": 8e9},  # prior window
+             "Action Date": PRIOR, "Transaction Amount": 8e9},  # prior window
         ], "page_metadata": {"hasNext": False}})
     src = _source_with(handler)
     res = _run(src.fetch("LMT"))
@@ -49,7 +55,7 @@ def test_aggregates_window_scoped_transactions():
     assert gc.award_count_ttm == 1
     assert gc.match_confidence >= 0.9
     assert gc.recipient_count == 2        # two distinct matched LMT recipient names
-    assert gc.latest_action == "2025-12-01"
+    assert gc.latest_action == RECENT
     _run(src.aclose())
 
 
@@ -59,9 +65,9 @@ def test_negative_deobligation_nets_into_sum():
             return httpx.Response(200, json={"results": {"contracts": 2}})
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "LOCKHEED MARTIN CORPORATION",
-             "Action Date": "2025-12-01", "Transaction Amount": 9e9},
+             "Action Date": RECENT, "Transaction Amount": 9e9},
             {"Recipient Name": "LOCKHEED MARTIN CORPORATION",
-             "Action Date": "2025-12-02", "Transaction Amount": -1e9},  # de-obligation
+             "Action Date": RECENT_NEXT, "Transaction Amount": -1e9},  # de-obligation
         ], "page_metadata": {"hasNext": False}})
     src = _source_with(handler)
     gc = _run(src.fetch("LMT")).partial.gov_contracts
@@ -78,9 +84,9 @@ def test_primary_recipient_is_largest_action_by_dollars():
             return httpx.Response(200, json={"results": {"contracts": 2}})
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "LOCKHEED MARTIN CORP",            # tiny, first in page
-             "Action Date": "2025-12-01", "Transaction Amount": 1e6},
+             "Action Date": RECENT, "Transaction Amount": 1e6},
             {"Recipient Name": "LOCKHEED MARTIN CORPORATION",     # huge
-             "Action Date": "2025-12-01", "Transaction Amount": 9e9},
+             "Action Date": RECENT, "Transaction Amount": 9e9},
         ], "page_metadata": {"hasNext": False}})
     src = _source_with(handler)
     gc = _run(src.fetch("LMT")).partial.gov_contracts
@@ -94,7 +100,6 @@ def test_date_bucketing_boundary():
     # before goes to prior. Use a far-future "today" via the live cutoff: instead,
     # assert the >= boundary with dates straddling a known cutoff by mocking around
     # the source's own cutoff computation through a wide window.
-    from datetime import timedelta
     cutoff = (utc_today() - timedelta(days=365)).isoformat()
     before = (utc_today() - timedelta(days=366)).isoformat()
 
@@ -131,7 +136,7 @@ def test_truncation_flag_set_when_capped():
         # always hasNext -> paging stops at max_pages=2
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "LOCKHEED MARTIN CORPORATION",
-             "Action Date": "2025-12-01", "Transaction Amount": 1e6}],
+             "Action Date": RECENT, "Transaction Amount": 1e6}],
             "page_metadata": {"hasNext": True}})
     src = _source_with(handler)
     res = _run(src.fetch("LMT"))
@@ -147,7 +152,7 @@ def _lmt_handler(calls):
             return httpx.Response(200, json={"results": {"contracts": 1}})
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "LOCKHEED MARTIN CORPORATION",
-             "Action Date": "2025-12-01", "Transaction Amount": 7e9}],
+             "Action Date": RECENT, "Transaction Amount": 7e9}],
             "page_metadata": {"hasNext": False}})
     return handler
 
@@ -189,7 +194,7 @@ def test_same_day_rerun_uses_cache():
             return httpx.Response(200, json={"results": {"contracts": 1}})
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "LOCKHEED MARTIN CORPORATION",
-             "Action Date": "2025-12-01", "Transaction Amount": 7e9}],
+             "Action Date": RECENT, "Transaction Amount": 7e9}],
             "page_metadata": {"hasNext": False}})
     src = _source_with(handler)
     first = _run(src.fetch("LMT")).partial.gov_contracts
@@ -211,7 +216,7 @@ def test_queries_and_matches_on_the_title_without_sec_qualifiers():
             return httpx.Response(200, json={"results": {"contracts": 1}})
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "NORTHROP GRUMMAN CORP",
-             "Action Date": "2025-12-01", "Transaction Amount": 1e9},
+             "Action Date": RECENT, "Transaction Amount": 1e9},
         ], "page_metadata": {"hasNext": False}})
     src = _source_with(handler, name_map={"NOC": "NORTHROP GRUMMAN CORP /DE/"})
     res = _run(src.fetch("NOC"))
@@ -251,10 +256,10 @@ def test_aliases_join_the_title_in_one_ored_search():
         if req.url.path.endswith("count/"):
             return httpx.Response(200, json={"results": {"contracts": 12}})
         return httpx.Response(200, json={"results": [
-            {"Recipient Name": "GOOGLE LLC", "Action Date": "2025-12-01",
+            {"Recipient Name": "GOOGLE LLC", "Action Date": RECENT,
              "Transaction Amount": 2e6},
             {"Recipient Name": "GOOGLE PUBLIC SECTOR PARTNERS LLC",   # not the alias
-             "Action Date": "2025-12-01", "Transaction Amount": 9e6},
+             "Action Date": RECENT, "Transaction Amount": 9e6},
         ], "page_metadata": {"hasNext": False}})
     src = _source_with(handler, name_map={"GOOGL": "Alphabet Inc."},
                        aliases={"GOOGL": ["Google LLC"]})
@@ -273,9 +278,9 @@ def test_a_seeded_subsidiary_matches_its_parent():
             return httpx.Response(200, json={"results": {"contracts": 2}})
         return httpx.Response(200, json={"results": [
             {"Recipient Name": "OPTUMSERVE HEALTH SERVICES, INC.",
-             "Action Date": "2025-12-01", "Transaction Amount": 4e9},
+             "Action Date": RECENT, "Transaction Amount": 4e9},
             {"Recipient Name": "PLUS ONE HOLDINGS, INC.",
-             "Action Date": "2025-12-01", "Transaction Amount": 1e6},
+             "Action Date": RECENT, "Transaction Amount": 1e6},
         ], "page_metadata": {"hasNext": False}})
     src = _source_with(handler, name_map={"UNH": "UNITEDHEALTH GROUP INC"})
     gc = _run(src.fetch("UNH")).partial.gov_contracts
