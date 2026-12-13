@@ -831,6 +831,7 @@ def apply_guards(assessment, card, config: dict) -> None:
     call.as_of_price = getattr(m, "price", None) if m is not None else None
     # Snapshot the guard INPUT too, so a conviction can be attributed to a rule.
     call.confidence = getattr(card, "confidence", None)
+    call.composite = getattr(card, "composite", None)
 
     orig_conv = call.conviction
     orig_stance = call.stance

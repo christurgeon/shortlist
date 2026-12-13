@@ -87,6 +87,7 @@ max-complexity = 20
 shortlist = "shortlist.screen:main"
 shortlist-harness = "shortlist.data.cli:main"
 shortlist-backtest = "shortlist.backtest.cli:main"
+shortlist-calls = "shortlist.backtest.calls:main"
 shortlist-accumulate = "shortlist.data.accumulate:main"
 shortlist-bot = "shortlist.bot.telegram:main"
 

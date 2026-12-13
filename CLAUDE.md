@@ -84,6 +84,7 @@ Everything else orchestrates that pipeline; none of it adds scoring logic:
 | Screener CLI | `shortlist` | `README.md` |
 | Raw snapshots | `shortlist-harness` | `HARNESS.md` |
 | Backtest (rank IC, quantile spreads, `--fit`) | `shortlist-backtest` | `docs/BACKTEST.md` |
+| `/deep` call scorecard (forward excess return by stance) | `shortlist-calls` | `docs/BACKTEST.md` → Scoring `/deep` calls |
 | Point-in-time capture (scheduling ships OFF) | `shortlist-accumulate` | `docs/BACKTEST.md` → Feeding the snapshot path |
 | Telegram bot — `/screen`, `/deep`, portfolio | `shortlist-bot` | `docs/TELEGRAM.md` (held-name alerting does not exist) |
 

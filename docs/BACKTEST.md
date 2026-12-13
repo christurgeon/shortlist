@@ -106,6 +106,38 @@ uv run shortlist-backtest --source xbrl --universe largecap --horizons 3,6,12 --
 Results below the trust floor (≥ 24 periods, ≥ 30 names/date) are labelled **EXPLORATORY**.
 All results are survivorship-biased directional evidence, not fitted predictions.
 
+## Scoring `/deep` calls (`shortlist-calls`)
+
+`shortlist-calls` scores each past `/deep` screening call against the forward return of
+its stock. It reads the JSON records under `research.output_root`. It fetches Yahoo
+prices for those tickers and SPY.
+
+```bash
+uv run shortlist-calls                        # table, horizons 1,3,6,12
+uv run shortlist-calls --horizons 3,6 --json
+uv run shortlist-calls --since 2026-12-01 --prompt deadbeef
+```
+
+- **Entry** is the first close strictly after the call's `as_of` date. **Exit** is the
+  last close on or before entry + h months. **Excess** is the stock return minus SPY.
+- **One call per ticker per h-month window.** A name re-run every day counts once.
+- **Every call has a status:** `matured`, `delisted` (the series stopped, so the call
+  exits at the last close), `pending`, or `no_history`. `lost_share` is the
+  `no_history` share of resolved calls.
+- **Rows:** `all` (the selection baseline), each stance, `bullish`, `non-bullish`,
+  `bearish`, `bullish` by conviction, and `clamped-from-bullish`. Rows with n < 30 are
+  EXPLORATORY.
+- **`bullish minus rest`** is the stance test. It compares the two groups month by month.
+- **t is clustered by entry month.** The per-call `t iid` is optimistic.
+- **Rank IC** of the stance and of the composite against excess return. Briefs store the
+  composite (`ScreeningCall.composite`), so older briefs have none.
+- **To date** marks each ticker's latest call to the latest close. Holding periods
+  differ, so it is a progress view, not a horizon result.
+
+Only a forward test can measure the stance. A historical replay is contaminated by the
+model's training data. The pass rules and the evaluation point are in
+`docs/audits/2026-12-13-deep-call-scorecard-prereg.md`.
+
 ## Fitting fundamental weights (`--fit`)
 
 `--fit` (with `--source xbrl`) runs the walk-forward fitter (`backtest/fit.py`): coordinate

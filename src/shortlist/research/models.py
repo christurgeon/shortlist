@@ -325,6 +325,9 @@ class ScreeningCall:
     # ScoreCard.confidence at decision time; it drives two conviction guards, so a
     # retrospective can attribute a conviction (docs/audits/2026-08-04-deep-brief-assessment.md D4).
     confidence: Optional[float] = None
+    # ScoreCard.composite at decision time: the baseline the stance must beat in
+    # `shortlist-calls`. None on older briefs and on unscored cards.
+    composite: Optional[float] = None
     # What the MODEL said before apply_guards overwrote `stance`/`conviction`. Python-owned,
     # never parsed from the payload. `clamp_note` names only the gates, so these tell
     # "the gate agreed" from "the gate overruled a Buy". None means the guard did not fire
