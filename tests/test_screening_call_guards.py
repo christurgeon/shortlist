@@ -111,6 +111,12 @@ def test_as_of_price_captured():
     assert a.screening_call.as_of_price == 123.45
 
 
+def test_composite_captured():
+    a = _assess(ScreeningCall(stance="HOLD", conviction="LOW"))
+    apply_guards(a, _card(composite=61.5), CFG)
+    assert a.screening_call.composite == 61.5
+
+
 def test_none_call_is_noop():
     a = _assess(None)
     apply_guards(a, _card(gates=["negative_fcf"]), CFG)  # must not raise
