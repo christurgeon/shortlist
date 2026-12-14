@@ -471,3 +471,9 @@ def test_not_shown_prints_its_reason():
 def test_text_lines_show_changes_and_the_read():
     text = "\n".join(industry.text_lines(_shown()))
     assert "Credit Karma revenue" in text and "CUT" in text and "Demand is uneven." in text
+
+
+def test_missing_own_filings_are_not_reported_as_filings_without_guidance():
+    points = [_point(), _point("HUBS", quote="HubSpot customers: " + DEMAND.lower())]
+    assert industry.NO_OWN_TEXT in _build(points=points, own=[]).context
+    assert industry.NO_GUIDANCE_TEXT in _build(points=points).context

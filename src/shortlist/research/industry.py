@@ -16,6 +16,7 @@ from .models import ELISION, EightKText
 SHOWN, NOT_SHOWN, UNAVAILABLE = "shown", "not_shown", "unavailable"
 HEADING = "Industry and expectations — from filings and vendor data, not a forecast"
 TOPICS = ("demand", "pricing", "costs", "share", "outlook")
+NO_OWN_TEXT = "No recent 8-K text of this company was found, so its guidance is not known."
 NO_GUIDANCE_TEXT = "The recent 8-K text gives no guidance that could be checked."
 NOTHING_TEXT = "Not shown: no statement in the recent 8-K filings passed the checks."
 
@@ -286,7 +287,7 @@ def build(payload: Any, own: list[EightKText], others: dict[str, list[EightKText
     current.sort(key=_rank)
     s.guidance, s.hidden_rows = current[:limit], max(0, len(current) - limit)
     if not s.guidance:
-        s.context.append(NO_GUIDANCE_TEXT)
+        s.context.append(NO_GUIDANCE_TEXT if own else NO_OWN_TEXT)
     if not s.points and not s.guidance:
         s.status, s.text = NOT_SHOWN, NOTHING_TEXT
     return s
