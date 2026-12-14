@@ -87,21 +87,19 @@ def announcement_dates(ticker: str, quarters: int = _DEFAULT_QUARTERS,
                        identity: Optional[str] = None) -> list:
     """8-K Item 2.02 filing dates for `ticker`, newest first. Raises only if
     SEC_IDENTITY is unset (like its filings.py siblings); the caller guards that."""
-    from edgar import Company  # lazy: optional [edgar] extra
-
+    from ..edgar.registrant import registrants
     from .filings import require_identity
 
     require_identity(identity)
-    found: list[datetime.date] = []
-    for filing in Company(ticker).get_filings(form="8-K").head(_INDEX_SCAN):
-        if len(found) >= quarters:
-            break
+    found: set[datetime.date] = set()
+    for filing in (f for company in registrants(ticker)
+                   for f in company.get_filings(form="8-K").head(_INDEX_SCAN)):
         if not is_results_8k(getattr(filing, "items", None)):
             continue
         filed = _as_date(getattr(filing, "filing_date", None))
         if filed is not None:
-            found.append(filed)
-    return found
+            found.add(filed)
+    return sorted(found, reverse=True)[:quarters]
 
 
 def daily_closes(ticker: str, timeout: float = 20.0,

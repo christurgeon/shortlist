@@ -6,6 +6,7 @@ import sys
 from datetime import date
 from typing import Any, Optional
 
+from ..edgar.registrant import company_for
 from ..env import redact_secrets
 from . import riskdiff, textsim
 from .models import FilingBundle, FilingText
@@ -346,10 +347,9 @@ def _fetch_10k_parsed(
 
     The 4th element is the raw 10-K filings index, returned so `fetch_bundle` can pass it
     to `_prior_year_sections` and avoid a second fetch."""
-    from edgar import Company  # lazy: optional [edgar] extra
 
     require_identity(identity)
-    filings = Company(ticker).get_filings(form="10-K")
+    filings = company_for(ticker, "10-K").get_filings(form="10-K")
     # `is None`, not truthiness: a falsy row must not fall through to an amendment.
     latest = _latest_exact_10k(filings)
     if latest is None:
@@ -437,7 +437,6 @@ def fetch_bundle(ticker: str, identity: Optional[str] = None,
     latest 10-Q MD&A unless the 10-K supersedes it, and the YoY added-risk diff.
     Returns None ONLY when the current 10-K is unusable (matches fetch_10k's contract);
     the 10-Q and diff degrade to "" on any failure (failure isolation)."""
-    from edgar import Company  # lazy: optional [edgar] extra
 
     # Sets identity; raises if SEC_IDENTITY is unset. Keeps the parsed object for the notes.
     tenk, tenk_obj, tenk_filing, tenk_filings = _fetch_10k_parsed(ticker, identity)
@@ -455,7 +454,7 @@ def fetch_bundle(ticker: str, identity: Optional[str] = None,
 
     tenq_mda, tenq_acc, tenq_added = "", "", ""
     try:
-        latest_q = Company(ticker).get_filings(form="10-Q").latest(1)
+        latest_q = company_for(ticker, "10-Q").get_filings(form="10-Q").latest(1)
         if latest_q is not None and str(getattr(latest_q, "form", "")) != "10-Q":
             latest_q = None
         stale = _superseded_by_10k(latest_q, tenk_filing) if latest_q is not None else None

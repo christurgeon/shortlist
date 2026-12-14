@@ -262,9 +262,11 @@ def fetch_eightks(ticker: str, config: Optional[dict] = None,
         return []
     try:
         if company_factory is None:
-            from edgar import Company
-            company_factory = Company
-        selected = select(company_factory(ticker).get_filings(form="8-K"), cfg, today)
+            from ..edgar.registrant import company_for
+            company = company_for(ticker, "8-K")
+        else:
+            company = company_factory(ticker)
+        selected = select(company.get_filings(form="8-K"), cfg, today)
     except Exception as e:
         log_abstain("8-K index fetch failed", ticker, e)
         return []

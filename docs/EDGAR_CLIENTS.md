@@ -47,6 +47,16 @@ requests/second fair-access limit. Every sec.gov client here passes a consumer l
 cached ticker map up to 7 days old. The built map is memoised per day
 (`reset_resolver_cache()` clears it).
 
+## One ticker, two registrants (`edgar/registrant.py`)
+
+After a reorganisation, one ticker can have two SEC company numbers. The old one keeps the annual
+history, and the new one files the later 10-Qs, 8-Ks and Form 4s. The edgartools ticker table can
+still name the old one. SEC's live table names the new one, which can be a shell at first.
+`company_for(ticker, form)` takes the registrant with the newest filing of that form, and keeps the
+first one when that is not clear. `registrants(ticker)` gives both, for a history that spans the
+change. Use these, not `Company(ticker)`, to read recent filings. The company facts for `/deep` ROIC
+persistence stay on the old registrant, because they need the long history.
+
 ## Daily index and Schedule 13D (`edgar/index.py`)
 
 - The modern form label is **`SCHEDULE 13D`**; the legacy `SC 13D` is still accepted.

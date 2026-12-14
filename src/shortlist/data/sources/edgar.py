@@ -212,14 +212,13 @@ class EdgarSource(Source):
     def _fetch_insider(self, ticker: str) -> SourceResult:
         """Fetch Form 4 insider data. Always returns a SourceResult with a
         non-None res.partial (on all branches, including the except branch)."""
-        from edgar import Company
-
+        from ...edgar.registrant import company_for
         from ...providers._form4 import aggregate_form4
 
         res = SourceResult(source=self.name)
         cutoff = utc_today() - timedelta(days=self.lookback_days)
         try:
-            company = Company(ticker)
+            company = company_for(ticker, "4")
             # head, not latest: latest returns a bare filing for one row and None for none.
             in_window = company.get_filings(
                 form="4", filing_date=f"{cutoff.isoformat()}:",
@@ -256,8 +255,8 @@ class EdgarSource(Source):
 
     def _fetch_financials_object(self, ticker: str) -> Any:
         """Seam for mocking: returns an edgartools Financials (or raises)."""
-        from edgar import Company
-        return Company(ticker).get_financials()
+        from ...edgar.registrant import company_for
+        return company_for(ticker, "10-K").get_financials()
 
     def _build_financials_snapshot(
         self, ticker: str, fin: Any, errors: Optional[list[str]] = None,
@@ -375,12 +374,12 @@ class EdgarSource(Source):
         Any other failure is appended to `errors` when given, so a systemic break
         (blocked UA, changed URL) stays visible.
 
-        Resolves the CIK with edgartools `Company(ticker)`, not the raw
-        `company_tickers.json` first-occurrence map, which can pick a shell CIK."""
-        from edgar import Company
+        The CIK is that of the registrant whose 10-K gave the statements
+        (edgar/registrant.py); SEC's ticker table alone can name a shell."""
+        from ...edgar.registrant import company_for
 
         try:
-            cik = int(Company(ticker).cik)
+            cik = int(company_for(ticker, "10-K").cik)
         except Exception as e:
             if errors is not None:
                 errors.append(f"edgar-diluted-shares-concept: {redact_secrets(e)}")
@@ -404,8 +403,8 @@ class EdgarSource(Source):
 
     def _raw_filings(self, ticker: str) -> Any:
         """Network seam (mockable): the filtered edgartools filings object."""
-        from edgar import Company
-        return Company(ticker).get_filings(form=self._event_forms)
+        from ...edgar.registrant import company_for
+        return company_for(ticker, self._event_forms).get_filings(form=self._event_forms)
 
     def _fetch_filings_index(self, ticker: str) -> list[dict]:
         """Normalize the edgartools result (None | single EntityFiling | collection)
