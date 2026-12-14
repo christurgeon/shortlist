@@ -333,7 +333,7 @@ A used-up quota is never alerted.
 
 ### The industry and expectations section — other companies' filings and this company's guidance
 
-Off by default (`research.industry.enabled`). The section **"Industry and expectations — from
+Set by `research.industry.enabled`. The section **"Industry and expectations — from
 filings and vendor data, not a forecast"** answers three questions: what do other companies in
 the industry report, how did this company's guidance change, and is the change shared?
 

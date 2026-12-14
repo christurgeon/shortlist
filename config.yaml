@@ -477,7 +477,7 @@ research:
   industry:                    # "Industry and expectations" section (research/industry_fetch.py):
                                # two more claude calls read the 8-Ks of this company and of
                                # others in its industry, DISPLAY ONLY, after the brief is written.
-    enabled: false
+    enabled: true
     model: claude-opus-5-5
     choose_model: claude-sonnet-5-5
     max_companies: 6
