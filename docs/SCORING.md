@@ -27,8 +27,9 @@ band in `config.yaml`, so tuning never requires a code change.
 Notes that matter:
 
 - **`roic` is a `moat` leg only** — it is not part of quality.
-- **`eps_revision` is a momentum leg with no data source.** No source supplies an EPS
-  estimate trend, so the leg is always empty and its weight goes to the other legs.
+- **`eps_revision` is a momentum leg with no scored source.** The leg is always empty and its
+  weight goes to the other legs. Alpha Vantage estimates feed only a `/deep` display section;
+  a scored leg needs a pre-registered cross-universe test first.
 - **PEG scores only with a positive PEG and a positive P/E.** Shrinking earnings make PEG ≤ 0,
   which the inverted band would clamp to 100; a loss-maker with shrinking losses makes a
   positive PEG out of two negatives. Either way the leg abstains.

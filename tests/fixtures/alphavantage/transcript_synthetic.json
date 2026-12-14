@@ -1,0 +1,36 @@
+{
+ "symbol": "TEST",
+ "quarter": "2027Q1",
+ "transcript": [
+  {
+   "speaker": "Operator",
+   "title": "Operator",
+   "content": "Welcome to the fiscal year 2027 first quarter earnings call. All lines are muted.",
+   "sentiment": "0.1"
+  },
+  {
+   "speaker": "Amy Hood",
+   "title": "Chief Financial Officer (CFO)",
+   "content": "Revenue grew sixteen percent in the quarter and we expect cloud revenue growth of twenty five to twenty six percent next quarter in constant currency.",
+   "sentiment": "0.1"
+  },
+  {
+   "speaker": "Satya Nadella",
+   "title": "Chairman & Chief Executive Officer (CEO)",
+   "content": "Demand for our AI infrastructure continues to exceed available capacity and we will keep investing to close that gap through the fiscal year.",
+   "sentiment": "0.1"
+  },
+  {
+   "speaker": "Keith Weiss",
+   "title": "Analyst, Morgan Stanley",
+   "content": "How should we think about operating margins as capital expenditures keep rising?",
+   "sentiment": "0.1"
+  },
+  {
+   "speaker": "Amy Hood",
+   "title": "Chief Financial Officer (CFO)",
+   "content": "We now expect operating margins to be down slightly year over year as depreciation from our capital investments increases.",
+   "sentiment": "0.1"
+  }
+ ]
+}

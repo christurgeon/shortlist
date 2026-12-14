@@ -268,6 +268,69 @@ really covers. Decisions and rejected options:
   "unavailable", never an empty section, so an outage cannot read as "no news". A cached
   brief keeps the news as of its own generation and prints that time.
 
+### The consensus section — vendor estimates, not seen by the model
+
+On by default (`research.consensus.enabled`, with `alphavantage.enabled` and
+`ALPHAVANTAGE_API_KEY`). The section **"Consensus estimates — vendor data (Alpha Vantage)"**
+shows the next fiscal quarter, the current fiscal year and the next one
+(`research/consensus.py`). Each row gives the mean EPS estimate and the analyst count, the
+range, the change against the means 30 and 90 days ago, the 30-day up and down revision counts,
+and the mean revenue estimate. A change against a base under 0.05 is shown in dollars, not as a
+percentage.
+
+- **What it is not.** Not filing text, not a score, gate or flag. It is not the `eps_revision`
+  leg, which stays empty: a scored revision leg needs a pre-registered cross-universe test
+  (`docs/SCORING.md`).
+- **Where it is computed.** `_enrich_card`, after `assess()` returns, like the news section.
+  The prompt and the screening call are byte-identical with the section on or off.
+- **Failure.** "No key", "daily request limit used up" or "unavailable (reason)" are each
+  stated. An outage never reads as "no estimates".
+
+### The earnings-call section — a vendor transcript, summarized
+
+On by default (`research.transcript.enabled`, with `alphavantage.enabled`). The section
+**"Earnings call — vendor transcript (Alpha Vantage)"** summarizes the latest call in up to
+`max_points` points (`research/transcript.py`).
+
+- **Which call.** The vendor names calls by **fiscal** quarter, and a fiscal year by the
+  calendar year it ends in (MSFT's July–September 2026 call is `2027Q1`). The fiscal year-end
+  month comes from the newest fiscal-year row of the consensus feed. A period end in the first
+  week of a month counts as the month before, for 52/53-week years. An issuer that names its
+  year by the year it starts gets "no transcript". The newest quarter that ended
+  before today is asked first. If it ended at most 100 days ago and has no transcript yet, the
+  quarter before it is asked. Without the estimate rows there is no calendar, and the section
+  abstains without a request and gives the estimates feed's reason.
+- **The summary.** A second `claude` call, after the brief's own call, with no tools. Each
+  point must carry a quote of at least six words that is found in one transcript turn after
+  the same normalization as quote verification. A point whose quote is not found is dropped,
+  and the section says how many. The speaker shown is that of a turn where the quote was found:
+  the model's attribution only when that turn matches it, else a turn not by an analyst. The
+  check covers the quote, not the point's sentence. The vendor's per-turn sentiment scores are not used.
+- **What it is not.** Not filing text. The transcript never enters the brief's grounding
+  haystack, and neither the brief's model call nor the screening call sees it.
+- **Failure and cost.** One or two vendor requests and one model call per brief, whose cost is
+  added to the brief's. A transient CLI failure or an unparseable answer is tried again, up to
+  `max_attempts` calls in total. Each failure is stated with its reason.
+
+### Alpha Vantage requests, budget and health
+
+`shortlist/alphavantage.py`. The free key allows 25 requests a day for the whole account, and
+about one request a second. The client counts requests in `alphavantage.budget_path` (under
+`~/.cache/shortlist/`, outside any checkout) under a file lock, so the bot and every checkout
+share one budget. It spaces requests 1.2 s apart, retries once after a burst notice, and stops
+for the day at `daily_budget` or at the vendor's quota notice. A request is made only on a
+brief cache miss and an HTTP-cache miss (`cache.py`: estimates for 1 day, transcripts for 30
+days). Only a valid, non-empty answer is cached; an empty answer is remembered until the next
+UTC day, so a repeat costs nothing. The section toggles are not in the brief cache key.
+
+The vendor answers most failures with HTTP 200: a quota or premium notice is a JSON body with
+an `Information`, `Note` or `Error Message` key, an unknown symbol is `{}`, and a quarter with
+no call is an empty `transcript` list. Each real request is recorded in the health ledger
+(`shortlist/source_health.py`, `alphavantage.health_path`). After each command the bot sends
+one Telegram message for each source that is refused (key or premium), returns an unexpected
+shape, or fails three times in a row (network, HTTP or "Invalid API call"), at most once per UTC day, and one more when it recovers.
+A used-up quota is never alerted.
+
 ### The peer-comparison section — vendor data
 
 On by default (`research.peers.enabled`). Every brief carries a section **"Peer comparison —

@@ -62,8 +62,9 @@ _PROMPT_MODULES = ("assess", "models", "reverse_dcf", "coverage_caveat", "proxy"
                    "peers", "beneish")
 
 # Excluded from the config hash: output_root is a filesystem path, not prompt
-# content; cache's own values already move the key mechanically.
-_CONFIG_SKIP = ("output_root", "cache")
+# content; cache's own values already move the key mechanically; consensus and transcript
+# are display-only sections computed after the model call.
+_CONFIG_SKIP = ("output_root", "cache", "consensus", "transcript")
 
 
 def _sha8(text: str) -> str:
