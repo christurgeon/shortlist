@@ -122,7 +122,8 @@ def _twice(tmp_path, stage, second, first=_shown, **second_cfg):
 
 @pytest.mark.parametrize("first", [
     lambda: IndustrySection(industry.UNAVAILABLE, fetch.UNAVAILABLE_TEXT),
-    lambda: IndustrySection(industry.NOT_SHOWN, fetch.NO_TIME_TEXT)])
+    lambda: IndustrySection(industry.NOT_SHOWN, fetch.NO_TIME_TEXT, retry=True),
+    lambda: IndustrySection(industry.NOT_SHOWN, fetch.NO_TEXT_TEXT, retry=True)])
 def test_failed_sidecar_is_retried_on_a_cached_brief(tmp_path, stage, first):
     r = _twice(tmp_path, stage, _shown, first=first)
     md = Path(r.brief_path).read_text()
@@ -145,11 +146,20 @@ def test_changed_fingerprint_runs_again_and_replaces_the_md_block(tmp_path, stag
     assert md.count(industry.HEADING) == 1 and "5% to 6%" in md and "8% to 9%" not in md
 
 
-def test_a_failed_rerun_keeps_the_good_section(tmp_path, stage):
-    r = _twice(tmp_path, stage, lambda: IndustrySection(industry.UNAVAILABLE, "x"),
-               max_companies=3)
+@pytest.mark.parametrize("second", [
+    lambda: IndustrySection(industry.UNAVAILABLE, "x"),
+    lambda: IndustrySection(industry.NOT_SHOWN, fetch.NO_TEXT_TEXT, retry=True),
+    lambda: _shown("1% to 2%", retry=True)])
+def test_a_failed_rerun_keeps_the_good_section(tmp_path, stage, second):
+    r = _twice(tmp_path, stage, second, max_companies=3)
     assert len(stage.runs) == 2 and _sidecar(r)["status"] == industry.SHOWN
     assert "8% to 9%" in Path(r.brief_path).read_text()
+
+
+def test_a_section_without_its_companies_is_tried_again(tmp_path, stage):
+    r = _twice(tmp_path, stage, lambda: _shown("5% to 6%"), first=lambda: _shown(retry=True))
+    assert len(stage.runs) == 2 and not _sidecar(r)["retry"]
+    assert "5% to 6%" in Path(r.brief_path).read_text()
 
 
 def test_refresh_runs_the_stage_again(tmp_path, stage):

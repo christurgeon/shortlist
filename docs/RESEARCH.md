@@ -341,13 +341,16 @@ the industry report, how did this company's guidance change, and is the change s
   `research/industry_fetch.py:ensure`. One call chooses up to `max_companies` US filers from the
   10-K business text. `eightk.fetch_eightks` reads their recent 8-Ks. A second call returns
   points, guidance rows and quotes. Neither call sees the price, the score or the brief.
-- **What code checks** (`research/industry.py`). A quote must be five or more words from one
-  document of that company. Every figure in a guidance row must be printed in the document that
-  holds the quote. An earlier value is shown only when an own filing supports it, else it reads
-  "not found". Code computes "raised" or "cut" from the two values. Without an earlier value, the
-  quote itself must say it, else the row reads "unknown". Fewer than two other companies with a
-  checked point means no industry read. Dropped items are counted in the section. The model's own
-  sentences are not checked, and the section says so.
+- **What code checks** (`research/industry.py`, `research/guidance_text.py`). A quote must be five or
+  more words from one document of that company. A guidance value must be printed at its quote,
+  with the same sign and scale, for the same metric and fiscal period. An earlier value is shown
+  only when an own filing gives it as guidance for that metric and period, else it reads "not
+  found". Code computes "raised" or "cut" from the two values, and answers "unknown" when the
+  wording is not plain. Without an earlier value, the quote must say that guidance changed. A row
+  is dropped when a newer filing withdraws guidance or gives another value. When the newest
+  earnings release does not repeat a value, the row shows "as of" and its filing date. Fewer than
+  two other companies with a checked point means no industry read. Dropped items are counted in the
+  section. The model's own sentences are not checked, and the section says so.
 - **What code adds** (`research/expectations.py`). The Alpha Vantage consensus for the same fiscal
   period, with no gap computed, because the two can be on different bases. Finnhub forward P/E
   against the same companies, and the company's own P/E and ROIC range. A base rate: what revenue
@@ -360,8 +363,8 @@ the industry report, how did this company's guidance change, and is the change s
 - **Storage.** A `<key>.industry.json` file beside the brief, with its own fingerprint, and a
   marked block in the `.md`. The brief's JSON record does not change. A cached brief gets the
   section again when the file is missing, failed or has another fingerprint.
-- **Failure.** "Unavailable" and "too little time was left" are stated, and the next `/deep` tries
-  again. A failed run never replaces a good section.
+- **Failure.** "Unavailable", "too little time was left" and "filings could not be read" are stated,
+  and the next `/deep` tries again. An incomplete run never replaces a good section.
 - **Cost.** Two model calls per name per brief.
 
 ### The peer-comparison section — vendor data

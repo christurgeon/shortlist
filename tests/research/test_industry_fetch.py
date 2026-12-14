@@ -181,10 +181,18 @@ def test_never_raises_when_fetch_explodes():
     assert industry_fetch.fetch_section(None, None, None).status == industry.UNAVAILABLE
 
 
+def test_an_outage_of_every_company_is_not_final():
+    """fetch_eightks returns [] for an SEC failure, so an empty answer proves nothing."""
+    s = _section(_runner(_peers("BILL", "HUBS"), ANSWER), fetch_8k=lambda t, c=None: [])
+    assert s.status == industry.SHOWN and s.retry and len(s.guidance) == 1
+    assert "could not be read" in "\n".join(industry.markdown_lines(s))
+    assert not _section(_runner(_peers("BILL", "HUBS"), ANSWER)).retry
+
+
 def test_no_filing_text_at_all_is_not_shown_without_the_second_call():
     run = _runner(_peers("PAYX"), ANSWER)
     s = _section(run, bundle=_bundle([]))
-    assert s.status == industry.NOT_SHOWN and len(run.calls) == 1 and s.text
+    assert s.status == industry.NOT_SHOWN and len(run.calls) == 1 and s.text and s.retry
 
 
 def test_guidance_survives_without_a_business_section():

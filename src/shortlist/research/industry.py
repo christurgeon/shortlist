@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field, fields
 from typing import Any, NamedTuple, Optional
 
+from . import guidance_text as gt
 from .assess import _locate, _norm
 from .models import ELISION, EightKText
 
@@ -20,13 +21,8 @@ NOTHING_TEXT = "Not shown: no statement in the recent 8-K filings passed the che
 
 _QUOTE_MIN_WORDS = 5
 _MIN_COMPANIES = 2
-# All figures of one value must sit this close together in the filing. It stops a range from
-# being assembled out of unrelated numbers.
-_FIGURE_SPAN_CHARS = 600
-_STALE_SPAN_CHARS = 200
-# Two dollar means further apart than this do not have the same scale ("$23,081" in a table
-# of millions against "$23.3 billion").
-_MAX_SCALE_RATIO = 20.0
+_QUOTE_SPAN_CHARS = 600          # how far from its quote a value can be printed
+_RESULTS_ITEM = "2.02"           # the 8-K item of an earnings release
 
 
 @dataclass
@@ -46,11 +42,12 @@ class GuidanceRow:
     period_type: str             # quarter | year | ""
     current: str
     previous: str
-    change: str                  # raised | cut | reaffirmed | new | unknown
+    change: str                  # raised | cut | reaffirmed | midpoint unchanged | new | unknown
     basis: str
     quote: str
     consensus: str = ""
-    filed: str = ""              # filing date of the document that holds `current`
+    filed: str = ""              # filing date of the newest document that gives `current`
+    stale_since: str = ""        # `filed`, when a newer earnings release does not repeat it
 
 
 @dataclass
@@ -70,147 +67,25 @@ class IndustrySection:
     model: str = ""
     cost_usd: float = 0.0
     fingerprint: str = ""
-
-
-# ---------------------------------------------------------------- figures
-
-class Figure(NamedTuple):
-    value: float                 # as printed, with an explicit sign or parentheses applied
-    kind: str                    # "%" | "bps" | "$" | ""
-    scale: float                 # 1.0 when the text states none
-    start: int
-    end: int
-    linked: bool                 # the second end of a range that starts at the previous figure
-
-
-_FIGURE_RE = re.compile(
-    r"(?<![\w.])(?P<open>\$?\()?(?P<usd>\$)?\s?(?P<n>\d+(?:,\d{3})*(?:\.\d+)?)"
-    r"(?P<p1>\s?(?:%|percent))?(?P<close>\))?(?P<p2>\s?(?:%|percent))?"
-    r"(?:\s?(?P<unit>trillion|billion|million|thousand|bps|basis points|bn|mm|[bmk](?!\w)))?"
-    r"|\bflat\b")
-_SCALES = {"trillion": 1e12, "billion": 1e9, "bn": 1e9, "b": 1e9, "million": 1e6, "mm": 1e6,
-           "m": 1e6, "thousand": 1e3, "k": 1e3}
-_RANGE_GAP_RE = re.compile(r"\s*(?:to|-|and|through)\s*")
-# A dash after a figure separates a range; anywhere else it is a minus sign.
-_RANGE_DASH_RE = re.compile(r"(?:[\d%)]|\d\s?[bmk]|illion|percent)\s*-$")
-
-
-def figures(text: str) -> list[Figure]:
-    """Every figure in `text`, which must already be `_norm`alized. The two ends of a range
-    share a unit that is printed only once."""
-    out: list[Figure] = []
-    for m in _FIGURE_RE.finditer(text):
-        if m.group("n") is None:
-            out.append(Figure(0.0, "%", 1.0, m.start(), m.end(), False))
-            continue
-        value = float(m.group("n").replace(",", ""))
-        before = text[:m.start()]
-        minus = before.endswith("-") and not _RANGE_DASH_RE.search(before[-12:])
-        if minus or (m.group("open") and m.group("close")):
-            value = -value
-        unit = m.group("unit") or ""
-        kind = ("%" if m.group("p1") or m.group("p2") else
-                "bps" if unit in ("bps", "basis points") else
-                "$" if m.group("usd") or (m.group("open") or "").startswith("$") or unit else "")
-        linked = bool(out) and bool(_RANGE_GAP_RE.fullmatch(text[out[-1].end:m.start()]))
-        fig = Figure(value, kind, _SCALES.get(unit, 1.0), m.start(), m.end(), linked)
-        if linked:
-            prev = out[-1]
-            if not prev.kind or not fig.kind:
-                shared = prev.kind or fig.kind
-                prev, fig = prev._replace(kind=shared), fig._replace(kind=shared)
-            if prev.kind == fig.kind and prev.scale == 1.0:
-                prev = prev._replace(scale=fig.scale)
-            out[-1] = prev
-        out.append(fig)
-    return out
-
-
-def _holds(doc: list[Figure], wanted: list[Figure]) -> bool:
-    """True when `doc` prints every wanted figure, close together. A percentage matches only
-    a percentage."""
-    def same(a: Figure, b: Figure) -> bool:
-        return a.value == b.value and (a.kind == "%") == (b.kind == "%")
-
-    if not wanted:
-        return False
-    return any(all(any(same(d, w) and abs(d.start - anchor.start) <= _FIGURE_SPAN_CHARS
-                       for d in doc) for w in wanted)
-               for anchor in doc if same(anchor, wanted[0]))
-
-
-_NEGATIVE_RE = re.compile(
-    r"\b(?:down|declin\w*|decreas\w*|negative|loss(?:es)?(?! ratio| adjustment| expense))\b")
-_NEGATIVE_AFTER_RE = re.compile(r"\s*(?:year-over-year |yoy )?(?:declin|decreas)\w*")
-
-
-def _first_ranges(text: str, metric: str) -> dict[str, tuple[float, bool]]:
-    """Per unit: (mean of the first range, whether a scale is stated). A figure that the words
-    call a decline or a loss is negative."""
-    figs = figures(text)
-    out: dict[str, tuple[float, bool]] = {}
-    for i, f in enumerate(figs):
-        if f.kind in out:
-            continue
-        ends = [f]
-        if i + 1 < len(figs) and figs[i + 1].linked and figs[i + 1].kind == f.kind:
-            ends.append(figs[i + 1])
-        mean = sum(e.value * e.scale for e in ends) / len(ends)
-        lead = text[figs[i - 1].end if i else 0:f.start]
-        words = (_NEGATIVE_RE.search(lead) or _NEGATIVE_RE.search(metric)
-                 or _NEGATIVE_AFTER_RE.match(text[ends[-1].end:]))
-        if words and all(e.value >= 0 for e in ends):
-            mean = -mean
-        out[f.kind] = (mean, f.scale != 1.0)
-    return out
-
-
-def _direction(current: str, previous: str, metric: str) -> str:
-    """raised | cut | reaffirmed, or "" when the two values cannot be compared."""
-    metric = _norm(metric)
-    now, before = _first_ranges(_norm(current), metric), _first_ranges(_norm(previous), metric)
-    signs = set()
-    for kind in now.keys() & before.keys():
-        (a, a_scaled), (b, b_scaled) = now[kind], before[kind]
-        if a_scaled != b_scaled and a and b:
-            ratio = abs(a / b)
-            if not 1 / _MAX_SCALE_RATIO < ratio < _MAX_SCALE_RATIO:
-                return ""
-        gap = a - b
-        signs.add(0 if abs(gap) <= 1e-9 * max(abs(a), abs(b), 1.0) else 1 if gap > 0 else -1)
-    if not signs or signs >= {1, -1}:
-        return ""
-    return "raised" if 1 in signs else "cut" if -1 in signs else "reaffirmed"
-
-
-_OUTLOOK_RE = re.compile(r"guidance|outlook|forecast|expectation|target|range")
-_SAYS = {"raised": re.compile(r"\brais(?:e|es|ed|ing)\b"),
-         "reaffirmed": re.compile(r"\b(?:reaffirm|reiterat|maintain)")}
-# These words are also used for the business itself ("revenue increased"), so they count only
-# beside a word for guidance.
-_SAYS_OF_OUTLOOK = {"raised": re.compile(r"\bincreas(?:e|es|ed|ing)\b"),
-                    "cut": re.compile(r"\b(?:lower(?:s|ed|ing)|reduc(?:e|es|ed|ing)|cut(?:s|ting)?"
-                                      r"|decreas(?:e|es|ed|ing))\b")}
-
-
-def _stated(change: str, quote: str) -> str:
-    """The model's `change` when the quote itself says it, else "unknown"."""
-    if change == "new":
-        return "new"
-    q = _norm(quote)
-    if change in _SAYS and _SAYS[change].search(q):
-        return change
-    if change in _SAYS_OF_OUTLOOK and _SAYS_OF_OUTLOOK[change].search(q) and _OUTLOOK_RE.search(q):
-        return change
-    return "unknown"
+    retry: bool = False          # something could not be read; the next /deep tries again
 
 
 # ---------------------------------------------------------------- the checks
 
 class _Doc(NamedTuple):
     filed: str
+    items: str
     text: str
-    figures: list[Figure]
+    figures: list[gt.Figure]
+
+
+class _Value(NamedTuple):
+    text: str
+    figures: list[gt.Figure]
+
+
+def _value(text: str) -> _Value:
+    return _Value(_norm(text), gt.figures(_norm(text)))
 
 
 def _clean(v: Any) -> str:
@@ -228,27 +103,63 @@ def _in(quote: str, doc: _Doc) -> bool:
 
 def _docs(texts: list[EightKText]) -> list[_Doc]:
     """Newest first. Text was omitted at each ELISION, so no quote may cross one."""
-    docs = [_Doc(t.filed, n, figures(n))
+    docs = [_Doc(t.filed, t.items, n, gt.figures(n))
             for t in texts for piece in t.text.split(ELISION) for n in [_norm(piece)]]
     return sorted(docs, key=lambda d: d.filed, reverse=True)
 
 
 _TOTAL_REVENUE_RE = re.compile(
     r"(?:(?:total|net|consolidated|company|gaap) )*(?:revenues?|net sales|sales)(?: growth)?")
-_EPS_RE = re.compile(r"\beps\b|per (?:diluted |common )?share|earnings per")
+_QUALIFIER_RE = re.compile(r"\s*\((?:year[- ](?:over|on)[- ]year|yoy|gaap|reported|total|company"
+                           r"|consolidated)\)")
 
 
 def _kind(metric: str, claimed: str) -> str:
     """The model's `kind`, corrected where the metric's own name settles it. A segment's
     revenue must never be compared with consensus for the company."""
-    name = re.sub(r"\s*\([^)]*\)", "", _norm(metric)).strip()
+    name = _QUALIFIER_RE.sub("", _norm(metric)).strip()
     if _TOTAL_REVENUE_RE.fullmatch(name):
         return "revenue"
-    if not _EPS_RE.search(name) or claimed not in ("eps_gaap", "eps_adjusted"):
+    if not gt.EPS_RE.search(name) or claimed not in ("eps_gaap", "eps_adjusted"):
         return "other"
     if re.search(r"non-gaap|adjusted|core", name):
         return "eps_adjusted"
     return "eps_gaap" if "gaap" in name else claimed
+
+
+def _around(doc: _Doc, span: tuple[int, int]) -> str:
+    """The text that names the metric of a value: a label is before it, or just after."""
+    return doc.text[max(0, span[0] - 250):span[1] + 80]
+
+
+def _places(doc: _Doc, value: _Value, metric: str, period: Optional[gt.Period], *,
+            strict: bool) -> list[tuple[int, int]]:
+    """Where `doc` prints the value for this metric and this fiscal period."""
+    return [span for span in gt.find_value(doc.text, doc.figures, value.text, value.figures)
+            if gt.period_fits(doc.text, span, period, strict=strict)
+            and gt.names_metric(metric, _around(doc, span))]
+
+
+def _quoted_value(doc: _Doc, quote: str, value: _Value, metric: str,
+                  period: Optional[gt.Period]) -> bool:
+    """True when the value is printed at the quote. A quote that has figures of its own must
+    contain the value, or it supports another number."""
+    q = _norm(quote)
+    at = [m.start() for m in re.finditer(re.escape(q), doc.text)]
+    if not value.figures:
+        return value.text in doc.text
+    own = [f for f in gt.figures(q) if f.kind]
+    printed = {(abs(f.value), f.kind == "%") for f in own}
+    units = {f.kind == "%" for f in value.figures}
+    if own and not any(all((abs(f.value), u) in printed for f in value.figures
+                           if (f.kind == "%") == u) for u in units):
+        return False
+    return any(s <= i + len(q) + _QUOTE_SPAN_CHARS and e >= i - _QUOTE_SPAN_CHARS
+               for s, e in _places(doc, value, metric, period, strict=False) for i in at)
+
+
+def _row_period(row: GuidanceRow) -> Optional[gt.Period]:
+    return gt.period_of(_norm(row.period), row.period_type)
 
 
 def _row(raw: Any, docs: list[_Doc]) -> Optional[GuidanceRow]:
@@ -260,81 +171,71 @@ def _row(raw: Any, docs: list[_Doc]) -> Optional[GuidanceRow]:
     quote = _quote(raw.get("quote"))
     if not g["metric"] or not g["period"] or not g["current"]:
         return None
-    wanted = figures(_norm(g["current"]))
-    for doc in docs:
-        if _in(quote, doc) and (_holds(doc.figures, wanted) if wanted
-                                else _norm(g["current"]) in doc.text):
-            break
-    else:
-        return None
     end = g["period_end"] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", g["period_end"]) else ""
-    return GuidanceRow(
+    row = GuidanceRow(
         metric=g["metric"], kind=_kind(g["metric"], g["kind"].lower()), period=g["period"],
         period_end=end, period_type=g["period_type"] if g["period_type"] in ("quarter", "year")
         else "", current=g["current"], previous=g["previous"], change=g["change"].lower(),
-        basis=g["basis"], quote=quote, filed=_newest_filed(docs, wanted) or doc.filed)
+        basis=g["basis"], quote=quote)
+    metric, period, value = _norm(row.metric), _row_period(row), _value(row.current)
+    source = next((d for d in docs if _in(quote, d)
+                   and _quoted_value(d, quote, value, metric, period)), None)
+    if source is None:
+        return None
+    # A newer document that repeats the value as current guidance makes it current.
+    row.filed = next((d.filed for d in docs if d.filed > source.filed and any(
+        not gt.is_earlier_guidance(d.text, span)
+        for span in _places(d, value, metric, period, strict=True))), source.filed)
+    return row
 
 
-def _newest_filed(docs: list[_Doc], wanted: list[Figure]) -> str:
-    """The date of the newest document that repeats the value, or "" when its figures are too
-    common to identify it."""
-    if len(wanted) < 3 and not any(len(f"{abs(f.value):g}".replace(".", "")) >= 3 for f in wanted):
-        return ""
-    return next((d.filed for d in docs if _holds(d.figures, wanted)), "")
-
-
-_WEAK_WORDS = {"gaap", "non", "growth", "total", "full", "year", "the", "of", "in"}
-
-
-def _is_stale(row: GuidanceRow, docs: list[_Doc]) -> bool:
-    """True when a later document guides the same metric and period without this value."""
-    words = set(re.findall(r"[a-z]+", _norm(row.metric))) - _WEAK_WORDS
-    years = re.findall(r"20\d\d", row.period)
-    if not words or not years:
-        return False
-    wanted = figures(_norm(row.current))
-    for doc in docs:
-        if doc.filed <= row.filed or _holds(doc.figures, wanted):
-            continue
-        for m in re.finditer("|".join(f"{y}|fy ?{y[2:]}" for y in years), doc.text):
-            lo, hi = max(0, m.start() - _STALE_SPAN_CHARS), m.end() + _STALE_SPAN_CHARS
-            near = doc.text[lo:hi]
-            if (all(w in near for w in words) and re.search(r"expect|guidance|outlook", near)
-                    and any(lo <= f.start < hi and f.kind for f in doc.figures)):
+def _is_replaced(row: GuidanceRow, docs: list[_Doc]) -> bool:
+    """True when a later document withdraws guidance, or gives another value for the same
+    metric and fiscal period."""
+    metric, period = _norm(row.metric), _row_period(row)
+    rates = {f.kind == "%" for f in gt.figures(_norm(row.current)) if f.kind}
+    for doc in (d for d in docs if d.filed > row.filed):
+        if gt.WITHDRAWN_RE.search(doc.text):
+            return True
+        for f in doc.figures:
+            span = (f.start, f.end)
+            if (f.kind and (f.kind == "%") in rates
+                    and gt.names_metric(metric, _around(doc, span), every=True)
+                    and gt.period_fits(doc.text, span, period, strict=True)
+                    and not gt.is_earlier_guidance(doc.text, span)):
                 return True
     return False
 
 
 def _merge(rows: list[GuidanceRow]) -> list[GuidanceRow]:
-    """One row per metric and period: the newest filing's value, with the older one as
+    """One row per metric and period: the newest filing's value, with the one before it as
     `previous`."""
     out: dict[tuple, GuidanceRow] = {}
-    for i, row in enumerate(rows):
-        key = (_norm(row.metric), _norm(row.period))
+    for i, row in enumerate(sorted(rows, key=lambda r: r.filed)):
+        key = (_norm(row.metric), _row_period(row) or _norm(row.period))
         other = out.get(key)
-        if other is None:
-            out[key] = row
-        elif other.filed == row.filed:
-            out[(*key, i)] = row
-        else:
-            new, old = (row, other) if row.filed > other.filed else (other, row)
-            new.previous = old.current
-            out[key] = new
+        if other is not None and other.filed == row.filed:
+            key = (*key, i)
+        elif other is not None:
+            row.previous = other.current
+        out[key] = row
     return list(out.values())
 
 
 def _check_previous(row: GuidanceRow, docs: list[_Doc]) -> None:
-    """Blank `previous` unless a document supports it, then set `change`."""
-    wanted = figures(_norm(row.previous))
-    # The current value repeated as `previous` is in the current document by definition, so
-    # only an older document can support it.
-    same = [(f.value, f.kind) for f in wanted] == [
-        (f.value, f.kind) for f in figures(_norm(row.current))]
-    usable = [d for d in docs if d.filed < row.filed or (d.filed == row.filed and not same)]
-    if not any(_holds(d.figures, wanted) for d in usable):
+    """Blank `previous` unless an own document gives it as guidance for the same metric and
+    period, then set `change`."""
+    metric, period, value = _norm(row.metric), _row_period(row), _value(row.previous)
+    supported = any(
+        doc.filed < row.filed or gt.is_earlier_guidance(doc.text, span)
+        for doc in docs if doc.filed <= row.filed
+        for span in _places(doc, value, metric, period, strict=True))
+    if not supported:
         row.previous = ""
-    computed = _direction(row.current, row.previous, row.metric) if row.previous else ""
-    row.change = computed or _stated(row.change, row.quote)
+    computed = gt.direction(_norm(row.current), value.text, metric) if row.previous else ""
+    stated = gt.stated_change(_norm(row.quote), metric)
+    row.change = computed or (stated if stated == row.change else
+                              "new" if row.change == "new" else "unknown")
 
 
 def _rank(row: GuidanceRow) -> int:
@@ -375,10 +276,12 @@ def build(payload: Any, own: list[EightKText], others: dict[str, list[EightKText
     docs = _docs(own)
     checked = [r for raw in raw_rows if (r := _row(raw, docs)) is not None]
     merged = _merge(checked)
-    current = [r for r in merged if not _is_stale(r, docs)]
+    current = [r for r in merged if not _is_replaced(r, docs)]
     s.dropped_rows = len(raw_rows) - len(checked) + len(merged) - len(current)
+    results = max((d.filed for d in docs if _RESULTS_ITEM in d.items), default="")
     for r in current:
         _check_previous(r, docs)
+        r.stale_since = r.filed if r.filed < results else ""
     limit = max(1, int(cfg["max_guidance_rows"]))
     current.sort(key=_rank)
     s.guidance, s.hidden_rows = current[:limit], max(0, len(current) - limit)
@@ -394,6 +297,7 @@ def build(payload: Any, own: list[EightKText], others: dict[str, list[EightKText
 READ_NOTE = ("The model wrote these sentences from the quotes below. Code checked the quotes and "
              "the guidance figures, not the sentences.")
 NO_READ_TEXT = "No industry read: fewer than two other companies had a statement that passed the checks."
+NOT_READ_TEXT = "No industry read: the 8-K filings of the chosen companies could not be read."
 TABLE_HEAD = ("Metric", "Period", "Now", "Before", "Change", "Consensus")
 NOT_FOUND = "not found"
 
@@ -401,14 +305,16 @@ NOT_FOUND = "not found"
 def table_row(g: GuidanceRow) -> tuple[str, ...]:
     """The cells under `TABLE_HEAD`."""
     change = g.change.upper() if g.change in ("raised", "cut") else g.change
-    return (g.metric, g.period, g.current, g.previous or NOT_FOUND, change, g.consensus or "—")
+    current = f"{g.current} (as of {g.stale_since})" if g.stale_since else g.current
+    return (g.metric, g.period, current, g.previous or NOT_FOUND, change, g.consensus or "—")
 
 
-def row_note(g: GuidanceRow, s: IndustrySection) -> str:
-    """The basis, and the filing date when a newer filing exists in the section."""
-    newest = max((r.filed for r in s.guidance), default="")
-    older = f" From the older 8-K filed {g.filed}." if g.filed and g.filed < newest else ""
-    return f"Basis: {(g.basis or 'not stated').rstrip('.')}.{older}"
+def row_note(g: GuidanceRow) -> str:
+    return f"Basis: {(g.basis or 'not stated').rstrip('.')}."
+
+
+def no_read_text(s: IndustrySection) -> str:
+    return NOT_READ_TEXT if s.retry else NO_READ_TEXT
 
 
 def closing_notes(s: IndustrySection) -> list[str]:
@@ -438,13 +344,13 @@ def markdown_lines(s: Optional[IndustrySection]) -> list[str]:
         for p in s.points:
             lines += [f"- **{p.ticker}** ({p.topic}): {p.point}", f"  > {p.quote}"]
     else:
-        lines.append(f"_{NO_READ_TEXT}_")
+        lines.append(f"_{no_read_text(s)}_")
     if s.guidance:
         lines += ["", f"| {' | '.join(TABLE_HEAD)} |", "|---" * len(TABLE_HEAD) + "|"]
         lines += [f"| {' | '.join(_cell(c) for c in table_row(g))} |" for g in s.guidance]
         lines.append("")
         for g in s.guidance:
-            lines += [f"- {g.metric}, {g.period}. {row_note(g, s)}", f"  > {g.quote}"]
+            lines += [f"- {g.metric}, {g.period}. {row_note(g)}", f"  > {g.quote}"]
     if s.company_vs_industry:
         lines += ["", f"**Shared with the industry?** {s.company_vs_industry}"]
     if s.context:
@@ -491,7 +397,7 @@ def from_record(rec: Any) -> Optional[IndustrySection]:
                                              "company_vs_industry", "model", "fingerprint")}
     counts = {k: _num(rec.get(k), int) for k in ("dropped_points", "dropped_rows", "hidden_rows")}
     return IndustrySection(
-        **texts, **counts, cost_usd=_num(rec.get("cost_usd"), float),
+        **texts, **counts, retry=rec.get("retry") is True, cost_usd=_num(rec.get("cost_usd"), float),
         points=_load(IndustryPoint, rec.get("points")),
         guidance=_load(GuidanceRow, rec.get("guidance")),
         companies=_strings(rec.get("companies")), context=_strings(rec.get("context")))

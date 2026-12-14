@@ -467,7 +467,7 @@ def _industry_html(h, s) -> str:
     parts = [h.tag("b", industry.HEADING)]
     if s.status != industry.SHOWN:
         return h.raw("div", "".join(parts) + h.tag("p", s.text), _class="block")
-    parts.append(h.tag("p", s.read if s.points else industry.NO_READ_TEXT))
+    parts.append(h.tag("p", s.read if s.points else industry.no_read_text(s)))
     if s.guidance:
         head = "".join(h.tag("th", x) for x in industry.TABLE_HEAD)
         rows = "".join(h.raw("tr", "".join(h.tag("td", c) for c in industry.table_row(g)))
@@ -480,7 +480,7 @@ def _industry_html(h, s) -> str:
     if s.context:
         parts.append(h.raw("ul", "".join(h.tag("li", c) for c in s.context)))
     evidence = [(f"{p.ticker} ({p.topic}): {p.point}", p.quote) for p in s.points]
-    evidence += [(f"{g.metric}, {g.period}. {industry.row_note(g, s)}", g.quote)
+    evidence += [(f"{g.metric}, {g.period}. {industry.row_note(g)}", g.quote)
                  for g in s.guidance]
     fold = h.tag("p", f"As of {s.as_of or '?'}. {industry.READ_NOTE}", _class="muted")
     fold += h.raw("ul", "".join(h.raw("li", h.esc(claim) + h.tag("div", f'"{quote}"', _class="muted"))
