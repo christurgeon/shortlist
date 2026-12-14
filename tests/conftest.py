@@ -51,3 +51,10 @@ def _isolate_alphavantage_state(tmp_path, monkeypatch):
                 "health_path": str(tmp_path / "source_health.json")}
 
     monkeypatch.setattr(alphavantage, "config_block", isolated)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_ticker_table(monkeypatch):
+    """A SEC_IDENTITY in the environment would make each ticker lookup read SEC's table."""
+    from shortlist.edgar import registrant
+    monkeypatch.setattr(registrant, "_table", dict)

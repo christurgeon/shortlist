@@ -286,11 +286,11 @@ def fetch_proxy(ticker: str, as_of: Optional[str] = None,
     no XBRL, or nothing extractable). Never raises FROM THE edgartools fetch; it does
     raise if SEC_IDENTITY is unset (like its filings.py siblings) — assess() guards that.
     """
-    from edgar import Company  # lazy: optional [edgar] extra
+    from ..edgar.registrant import company_for
 
     require_identity(identity)
     try:
-        latest = _pick_latest(Company(ticker).get_filings(form="DEF 14A"), as_of)
+        latest = _pick_latest(company_for(ticker, "DEF 14A").get_filings(form="DEF 14A"), as_of)
         if latest is None:
             return None
         facts = _facts_from_proxy(
