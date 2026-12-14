@@ -203,7 +203,7 @@ step with the code.
 
 - **The weights are a starting assumption, not a fitted result.** Only some inputs are
   validated against later returns. See [docs/BACKTEST.md](docs/BACKTEST.md).
-- **It is a triage tool, not a return-prediction model.** Validation runs on a few hundred
+- **The composite is not yet proven to predict returns.** Validation runs on a few hundred
   currently-listed stocks on free data. At that size most factor effects cannot be told
   apart from noise, and the survivor bias makes results look better than they are.
 - **Sector handling skips metrics; it does not re-tune them.** Treat composites that compare

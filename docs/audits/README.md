@@ -348,8 +348,9 @@ restated something already recorded. One has since been settled by measurement.
   measurement itself is still open and not scheduled: nobody has scored the leg-off
   universe against forward returns point-in-time, and the default stays on until someone does.
 - **"Label the composite heuristic until a survivorship-free, delisting-adjusted, walk-forward,
-  multiple-testing-controlled validation exists."** That is already `CLAUDE.md`'s design premise
-  verbatim. No action; do not open a work item that restates it.
+  multiple-testing-controlled validation exists."** `CLAUDE.md`'s design premise covers this: the
+  buy verdict earns trust only from pre-registered forward-return tests. No action; do not open
+  a work item that restates it.
 - **Transcripts / estimate-revision history / 13F / news sentiment** are all already triaged in
   `docs/ROADMAP.md` (transcripts + estimates paid or no free point-in-time
   source; 13F a Phase-2 candidate; social/news as trigger not valuation). The one live free item

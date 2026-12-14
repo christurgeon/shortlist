@@ -14,25 +14,42 @@ disagree, the authority file wins and this one is stale — fix it.
 
 ## What this is
 
-A quantitative stock pre-screen: pull fundamentals, score quality / moat / growth /
-value / momentum / insider / risk, rank a shortlist for a human deep dive. Config-driven
+A quantitative stock screen for names the user supplies: pull fundamentals, score quality /
+moat / growth / value / momentum / insider / risk, and rank them.
+`/deep` adds a buy/hold/avoid screening call per name. Config-driven
 via `config.yaml` (thresholds, weights, gates) — tuning should never need a code change.
 
 ## Design premise — read before adding a signal
 
-This is a **triage funnel for a human deep dive, NOT a return-predicting alpha model.**
+The user supplies candidate names. For each name, shortlist answers two questions. **Is the
+business sound? Is the stock a buy at this price?** The second answer is a forecast. The goal
+is that it predicts forward returns, and we measure whether it does.
 
-- We validate on ~80–238 free-tier, survivorship-biased, currently-listed names, not
-  CRSP/Compustat. At that scale most factor legs are indistinguishable from noise — a
-  single-universe `t≈2` is usually noise (buyback, leverage tilt and accruals all failed to
-  replicate). **New scoring legs and gates need reproducible cross-universe rank IC.**
-  Advisory flags and `/deep` display lines need no edge; they need to help a human judge
-  the name.
+- **Two verdicts, two standards.** Business quality, in `/deep` prose and display lines, is a
+  judgement on the filings. It must be accurate and grounded, but it needs no measured edge.
+  The buy verdict is a forecast: the composite and every sub-score that feeds it, plus the
+  `/deep` screening call. It earns trust only from forward returns under pre-registered rules.
+  `shortlist-backtest` measures the composite and `shortlist-calls` measures the screening call.
+- **Priority.** Work that measures the buy verdict ranks first. Next is work that makes a
+  supplied name easier to judge. A change to the buy verdict needs a pre-registered
+  cross-universe test. **Do not tune the prompt, the guards or the weights on interim
+  `shortlist-calls` output or on EXPLORATORY results.** A higher in-sample number is not an
+  improvement.
+- **Validation is hard at this scale.** We validate on ~80–238 free-tier,
+  survivorship-biased, currently-listed names, not CRSP/Compustat. Most factor legs are
+  indistinguishable from noise here. A single-universe `t≈2` is usually noise: buyback,
+  leverage tilt and accruals all failed to replicate. **New scoring legs and gates need
+  reproducible cross-universe rank IC.** Rank IC measures relative order, not an absolute buy.
+- **Data: free first.** New data is in scope when it makes a test possible. Paid data only per
+  `docs/ROADMAP.md` → Paid sources to consider later.
+- **The screening call can only be tested forward.** The LLM's training data includes later
+  prices, so a historical replay of a `/deep` call is contaminated. Do not use one as evidence.
+- **"Screening triage" disclaimers stay.** They appear in the `/deep` prompt, the brief and the
+  glossary. The prompt text is in the cache key, so an edit regenerates every brief.
 - **Discovery is the user's own research** (`/prospect`, then `/screen` and `/deep`). The
   automated event-driven originators (13D/13F/insider/buyback/8-K) are retired: every one
   that was measured failed (`docs/audits/2026-08-11-scout-retirement.md`). Do not rebuild
-  one without new evidence. Work that makes a supplied name easier to judge outranks work
-  on forward returns.
+  one without new evidence.
 - **Measure first, kill on evidence, commit the evidence.** Every enabled signal that moves
   live scores needs a reproducible verdict under the tracked `docs/audits/` tree — **not**
   the gitignored `docs/superpowers/specs/` (two enablement artifacts already evaporated

@@ -4,9 +4,10 @@ How a `TickerSnapshot` becomes a ranked `ScoreCard`. See [`../README.md`](../REA
 the overview, [`BACKTEST.md`](BACKTEST.md) for how a leg is validated and
 [`ROADMAP.md`](ROADMAP.md) for ideas not yet built.
 
-> **Design premise.** This is a triage funnel for a human deep dive, **not** a return-predicting
-> alpha model. New scoring legs are gated hard on reproducible cross-universe rank IC — not
-> added on hope. Disabling a leg that can't earn its slot is a win, not a regression.
+> **Design premise.** The composite is part of the buy verdict, so it must earn its weights
+> on forward returns (`CLAUDE.md` → Design premise). New scoring legs are gated hard on
+> reproducible cross-universe rank IC — not added on hope. Disabling a leg that can't earn
+> its slot is a win, not a regression.
 
 ## The seven axes
 
