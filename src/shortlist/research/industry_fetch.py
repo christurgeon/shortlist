@@ -1,21 +1,29 @@
 """I/O for the "Industry and expectations" section: choose companies, read their 8-Ks, ask the
-model. research/industry.py checks the answer. `fetch_section` never raises.
+model, keep the result beside the brief. research/industry.py checks the answer.
+
+`ensure` runs AFTER the brief is on disk and never touches its JSON record or its cache key.
+Neither function raises.
 """
 from __future__ import annotations
 
+import hashlib
+import inspect
+import json
 import os
 import re
 import sys
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .._util import atomic_write_text
 from ..env import redact_secrets
-from . import claude_cli, eightk, industry
+from . import claude_cli, eightk, expectations, industry
 from .assess import _parse_payload
 from .filings import log_abstain
-from .industry import NOT_SHOWN, UNAVAILABLE, IndustrySection
+from .industry import NOT_SHOWN, SHOWN, UNAVAILABLE, IndustrySection
 from .models import EightKText
 
 NO_TIME_TEXT = "Not shown: too little time was left."
@@ -201,3 +209,69 @@ def fetch_section(card: Any, bundle: Any, config: Optional[dict], *,
     except Exception as e:  # noqa: BLE001 — never-raises contract
         log_abstain("industry section failed", ticker or "?", e)
     return IndustrySection(UNAVAILABLE, UNAVAILABLE_TEXT, as_of, cost_usd=model.cost)
+
+
+# ---------------------------------------------------------------- the sidecar
+
+_START, _END = "<!-- industry:start -->", "<!-- industry:end -->"
+
+
+def sidecar_path(brief_path: Any) -> Path:
+    return Path(brief_path).with_suffix(".industry.json")
+
+
+def read_sidecar(brief_path: Any) -> Optional[IndustrySection]:
+    """The stored section, or None when there is none or it cannot be read."""
+    try:
+        return industry.from_record(json.loads(sidecar_path(brief_path).read_text("utf-8")))
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def fingerprint(config: Optional[dict]) -> str:
+    """A hash of the section's code, prompts and config. A change makes the section run again
+    beside the same brief."""
+    src = "".join(inspect.getsource(m) for m in (industry, sys.modules[__name__], expectations))
+    return hashlib.sha1((src + repr(sorted(config_block(config).items()))).encode()).hexdigest()[:8]
+
+
+def _is_final(s: Optional[IndustrySection], mark: str) -> bool:
+    return (s is not None and s.fingerprint == mark
+            and (s.status == SHOWN or (s.status == NOT_SHOWN and s.text != NO_TIME_TEXT)))
+
+
+def _sync_brief(path: Path, section: IndustrySection) -> None:
+    """Put the rendered section in the Markdown brief, in place of an earlier one."""
+    text = path.read_text("utf-8")
+    block = f"{_START}{chr(10).join(industry.markdown_lines(section))}\n{_END}\n"
+    start, end = text.find(_START), text.find(_END)
+    new = (text[:start] + block + text[end + len(_END):].lstrip("\n")
+           if 0 <= start < end else f"{text.rstrip()}\n\n{block}")
+    if new != text:
+        atomic_write_text(path, new)
+
+
+def ensure(card: Any, bundle: Any, config: Optional[dict], brief_path: Any, *,
+           deadline: Optional[float] = None, refresh: bool = False,
+           estimates: Callable[[], list] = list) -> float:
+    """Make sure the brief has its section, and return what that cost. `estimates` gives the
+    vendor's consensus rows and is called only when the stage runs. Never raises."""
+    try:
+        if not config_block(config)["enabled"]:
+            return 0.0
+        path, mark = Path(brief_path), fingerprint(config)
+        section, cost = read_sidecar(path), 0.0
+        if refresh or not _is_final(section, mark):
+            new = fetch_section(card, bundle, config, deadline=deadline)
+            cost = new.cost_usd
+            if new.status == SHOWN:
+                expectations.add_context(new, card, estimates(), config)
+            # A failed run must not replace a section that a reader can still use.
+            if section is None or section.status != SHOWN or _is_final(new, ""):
+                new.fingerprint, section = mark, new
+                atomic_write_text(sidecar_path(path), json.dumps(asdict(new), indent=2))
+        _sync_brief(path, section)
+        return cost
+    except Exception as e:  # noqa: BLE001 — never-raises contract
+        log_abstain("industry stage failed", str(getattr(card, "ticker", "?")), e)
+        return 0.0

@@ -250,3 +250,39 @@ def test_replay_of_a_recorded_answer():
     assert ck.change == "cut" and "11%" in ck.previous
     assert total.change == "cut" and total.kind == "revenue"
     assert s.dropped_rows == 0 and s.dropped_points == 0
+
+
+# ---- rendering
+
+def _shown(**kw):
+    row = industry.GuidanceRow("Credit Karma revenue", "other", "FY2027", "", "year", "3% to 7%",
+                               "11% to 13%", "cut", "GAAP", "Credit Karma 3% to 7% this year")
+    return industry.IndustrySection(
+        industry.SHOWN, as_of="2026-12-14 09:00 UTC", read="Demand is uneven.",
+        points=[industry.IndustryPoint("BILL", "demand", "Revenue grew.", DEMAND)],
+        guidance=[row, industry.GuidanceRow("Total | revenue", "revenue", "FY2027", "", "year",
+                                            "8% to 9%", "", "new", "not stated", "q", "$23.2B",
+                                            "2026-08-25")],
+        company_vs_industry="Cannot tell.", companies=["BILL", "HUBS"], context=["A context line."],
+        **kw)
+
+
+def test_markdown_shows_cut_with_before_and_now():
+    md = "\n".join(industry.markdown_lines(_shown(dropped_rows=2, hidden_rows=1)))
+    assert "| Credit Karma revenue | FY2027 | 3% to 7% | 11% to 13% | CUT |" in md
+    assert "not found" in md and "$23.2B" in md and "Total \\| revenue" in md
+    for part in ("Demand is uneven.", DEMAND, "Cannot tell.", "A context line.", "GAAP",
+                 "BILL, HUBS", "2 guidance", "1 more"):
+        assert part in md
+
+
+def test_not_shown_prints_its_reason():
+    s = industry.IndustrySection(industry.NOT_SHOWN, "Not shown: a reason.")
+    assert "Not shown: a reason." in "\n".join(industry.markdown_lines(s))
+    assert "Not shown: a reason." in "\n".join(industry.text_lines(s))
+    assert industry.markdown_lines(None) == [] and industry.text_lines(None) == []
+
+
+def test_text_lines_show_changes_and_the_read():
+    text = "\n".join(industry.text_lines(_shown()))
+    assert "Credit Karma revenue" in text and "CUT" in text and "Demand is uneven." in text

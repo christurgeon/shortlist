@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import concurrent.futures
 from dataclasses import dataclass, replace
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from ..env import redact_secrets
 from ..models import rank_key
@@ -43,8 +43,11 @@ def is_available() -> bool:
 
 def _enrich_card(card, config: dict, root: str, refresh: bool,
                  fetch: Callable, assess_fn: Callable,
-                 reason_fn: Callable = _no_10k_reason, macro=None) -> ResearchResult:
-    """Research a single card. Never raises — failures become a skipped result."""
+                 reason_fn: Callable = _no_10k_reason, macro=None,
+                 on_brief: Callable[[ResearchResult], Any] = lambda r: None,
+                 deadline: Optional[float] = None) -> ResearchResult:
+    """Research a single card. Never raises — failures become a skipped result. `on_brief`
+    gets the result as soon as the brief is on disk, before the optional industry stage."""
     try:
         bundle = fetch(card.ticker, config=config)
     except Exception as e:  # network/edgartools/identity errors
@@ -69,7 +72,9 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
         key = bundle.cache_key
     if not refresh and report.is_cached(card.ticker, key, root):
         bp = report.brief_path(card.ticker, key, root)
-        return ResearchResult(card.ticker, brief_path=str(bp), from_cache=True)
+        result = ResearchResult(card.ticker, brief_path=str(bp), from_cache=True)
+        return _industry_stage(result, card, bundle, config, on_brief, deadline,
+                               estimates=lambda: _estimates(card, config))
     # cap_bundle, assess and report.write can raise; isolate them too.
     try:
         rcfg = config.get("research") or {}
@@ -107,20 +112,47 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
                 s.items, s.status, s.as_of, s.covers_from, s.truncated)
         if peers_on:
             assessment.peer_table = peer_table or peers.fetch_section(card, config)
-        _alphavantage_sections(assessment, card, config)
+        estimate_rows = _alphavantage_sections(assessment, card, config)
         from . import capital_allocation
         bp = report.write(assessment, root, config,
                           capital_allocation=capital_allocation.section(card))
     except Exception as e:  # assess/render/write errors
         return ResearchResult(card.ticker, skipped=f"research error: {redact_secrets(e)}")
-    return ResearchResult(
+    result = ResearchResult(
         card.ticker, brief_path=str(bp), cost_usd=assessment.cost_usd or 0.0,
         synthesis=assessment.synthesis)
+    return _industry_stage(result, card, bundle, config, on_brief, deadline, refresh=refresh,
+                           estimates=lambda: estimate_rows)
 
 
-def _alphavantage_sections(assessment, card, config: dict) -> None:
+def _industry_stage(result: ResearchResult, card, bundle, config: dict, on_brief: Callable,
+                    deadline: Optional[float], *, estimates: Callable[[], list],
+                    refresh: bool = False) -> ResearchResult:
+    """Report the brief, then add the industry section (research/industry_fetch.py). Never
+    raises; the result differs only in its cost."""
+    on_brief(result)
+    from . import industry_fetch
+    cost = industry_fetch.ensure(card, bundle, config, result.brief_path, deadline=deadline,
+                                 refresh=refresh, estimates=estimates)
+    return replace(result, cost_usd=result.cost_usd + cost)
+
+
+def _estimates(card, config: dict) -> list:
+    """The vendor's estimate rows for a brief that did not fetch them in this run, or []."""
+    from .. import alphavantage
+    acfg = alphavantage.config_block(config)
+    if not (acfg["enabled"]
+            and ((config.get("research") or {}).get("consensus") or {}).get("enabled", False)):
+        return []
+    from . import consensus
+    return consensus.fetch(card, alphavantage.Client(acfg))[1]
+
+
+def _alphavantage_sections(assessment, card, config: dict) -> list:
     """The consensus and earnings-call sections. Display-only, so they run after assess().
-    Never raises: a section must not drop the brief."""
+    Returns the vendor's estimate rows, [] without any. Never raises: a section must not drop
+    the brief."""
+    rows: list = []
     try:
         rcfg = config.get("research") or {}
         want_c = bool((rcfg.get("consensus") or {}).get("enabled", False))
@@ -128,7 +160,7 @@ def _alphavantage_sections(assessment, card, config: dict) -> None:
         from .. import alphavantage
         acfg = alphavantage.config_block(config)
         if not (acfg["enabled"] and (want_c or want_t)):
-            return
+            return rows
         from . import consensus, transcript
         client = alphavantage.Client(acfg)
         section, rows = consensus.fetch(card, client)
@@ -142,6 +174,7 @@ def _alphavantage_sections(assessment, card, config: dict) -> None:
             assessment.cost_usd = (assessment.cost_usd or 0.0) + (t.cost_usd or 0.0)
     except Exception as e:  # noqa: BLE001
         _log_abstain("alphavantage sections failed", card.ticker, e)
+    return rows
 
 
 def _filtered_reason(card) -> str:
@@ -200,7 +233,8 @@ def enrich(cards, config: dict, *, top_n: int, refresh: bool = False,
             max_workers=min(len(picked), _MAX_ENRICH_WORKERS)) as pool:
         futures = {
             pool.submit(_enrich_card, card, config, root, refresh, fetch, assess_fn,
-                       reason_fn, macro=macro): card.ticker
+                       reason_fn, macro=macro, on_brief=report_result,
+                       deadline=deadline): card.ticker
             for card in ordered if card.ticker in picked}
         for future in concurrent.futures.as_completed(futures):
             results[futures[future]] = report_result(future.result())

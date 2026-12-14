@@ -389,6 +389,84 @@ def build(payload: Any, own: list[EightKText], others: dict[str, list[EightKText
     return s
 
 
+# ---------------------------------------------------------------- rendering
+
+READ_NOTE = ("The model wrote these sentences from the quotes below. Code checked the quotes and "
+             "the guidance figures, not the sentences.")
+NO_READ_TEXT = "No industry read: fewer than two other companies had a statement that passed the checks."
+TABLE_HEAD = ("Metric", "Period", "Now", "Before", "Change", "Consensus")
+NOT_FOUND = "not found"
+
+
+def table_row(g: GuidanceRow) -> tuple[str, ...]:
+    """The cells under `TABLE_HEAD`."""
+    change = g.change.upper() if g.change in ("raised", "cut") else g.change
+    return (g.metric, g.period, g.current, g.previous or NOT_FOUND, change, g.consensus or "—")
+
+
+def row_note(g: GuidanceRow, s: IndustrySection) -> str:
+    """The basis, and the filing date when a newer filing exists in the section."""
+    newest = max((r.filed for r in s.guidance), default="")
+    older = f" From the older 8-K filed {g.filed}." if g.filed and g.filed < newest else ""
+    return f"Basis: {(g.basis or 'not stated').rstrip('.')}.{older}"
+
+
+def closing_notes(s: IndustrySection) -> list[str]:
+    """What the reader does not see, and the companies read."""
+    out = [f"Companies read: {', '.join(s.companies)}."] if s.companies else []
+    if s.hidden_rows:
+        out.append(f"{s.hidden_rows} more guidance row(s) are not shown.")
+    if s.dropped_points or s.dropped_rows:
+        out.append(f"Dropped because the filing text did not support them: {s.dropped_points} "
+                   f"industry point(s), {s.dropped_rows} guidance row(s).")
+    return out
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|")
+
+
+def markdown_lines(s: Optional[IndustrySection]) -> list[str]:
+    if s is None:
+        return []
+    lines = ["", f"## {HEADING}"]
+    if s.status != SHOWN:
+        return lines + [f"_{s.text}_"]
+    lines.append(f"_As of {s.as_of or '?'}. {READ_NOTE}_")
+    if s.points:
+        lines += ["", s.read] if s.read else []
+        for p in s.points:
+            lines += [f"- **{p.ticker}** ({p.topic}): {p.point}", f"  > {p.quote}"]
+    else:
+        lines.append(f"_{NO_READ_TEXT}_")
+    if s.guidance:
+        lines += ["", f"| {' | '.join(TABLE_HEAD)} |", "|---" * len(TABLE_HEAD) + "|"]
+        lines += [f"| {' | '.join(_cell(c) for c in table_row(g))} |" for g in s.guidance]
+        lines.append("")
+        for g in s.guidance:
+            lines += [f"- {g.metric}, {g.period}. {row_note(g, s)}", f"  > {g.quote}"]
+    if s.company_vs_industry:
+        lines += ["", f"**Shared with the industry?** {s.company_vs_industry}"]
+    if s.context:
+        lines += ["", *(f"- {c}" for c in s.context)]
+    return lines + ["", *(f"_{n}_" for n in closing_notes(s))]
+
+
+def text_lines(s: Optional[IndustrySection]) -> list[str]:
+    if s is None:
+        return []
+    if s.status != SHOWN:
+        return [f"   🏭 Industry and expectations: {s.text}"]
+    out = ["   🏭 Industry and expectations (not a forecast):"]
+    if s.read:
+        out.append(f"      {s.read}")
+    for g in s.guidance:
+        metric, period, now, before, change, consensus = table_row(g)
+        out.append(f"      {metric}, {period}: {now}; before: {before}; {change}"
+                   + (f"; consensus {consensus}" if g.consensus else ""))
+    return out
+
+
 # ---------------------------------------------------------------- the record
 
 def _load(cls: type, raw: Any) -> list:

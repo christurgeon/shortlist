@@ -125,12 +125,18 @@ def _collect(results) -> tuple[dict, dict, list, dict]:
 
 
 def _record_json(brief_path) -> dict | None:
-    """The JSON record report.write() saves beside the .md, or None on any failure."""
+    """The JSON record report.write() saves beside the .md, or None on any failure. The
+    industry section, when there is one, is added as `industry` from its own file."""
+    from .industry_fetch import sidecar_path
     try:
         rec = json.loads(Path(brief_path).with_suffix(".json").read_text())
     except Exception:  # noqa: BLE001
         return None
-    return rec if isinstance(rec, dict) else None
+    if not isinstance(rec, dict):
+        return None
+    with contextlib.suppress(OSError, ValueError):
+        rec["industry"] = json.loads(sidecar_path(brief_path).read_text())
+    return rec
 
 
 def _one_line(rec: dict | None) -> str:

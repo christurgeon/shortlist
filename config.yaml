@@ -474,6 +474,18 @@ research:
     max_chars: 120000          # transcript text sent to the summary call
     timeout_s: 300
     max_attempts: 2            # total summary calls; a permanent CLI failure is not retried
+  industry:                    # "Industry and expectations" section (research/industry_fetch.py):
+                               # two more claude calls read the 8-Ks of this company and of
+                               # others in its industry, DISPLAY ONLY, after the brief is written.
+    enabled: false
+    model: claude-opus-5-5
+    choose_model: claude-sonnet-5-5
+    max_companies: 6
+    max_chars_per_company: 7000
+    max_business_chars: 50000  # 10-K business text sent to the call that chooses the companies
+    choose_timeout_s: 120
+    timeout_s: 300             # skipped when less than both timeouts is left of the phase budget
+    max_guidance_rows: 8
   peers:                       # "Peer comparison" section (research/peers.py): Finnhub peer list
                                # and metrics; vendor data, never scored, never a grounding segment.
     enabled: true
