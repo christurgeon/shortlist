@@ -6,6 +6,7 @@ so the test never touches the real research module or spawns claude.
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 from shortlist.research.phase import research_phase as _research_phase
 
@@ -17,7 +18,7 @@ def _make_research_cfg(budget_s: float) -> dict:
 def test_research_phase_times_out_and_returns_note():
     """enrich sleeps longer than the budget -> timeout note returned quickly (no blocking hang)."""
 
-    def slow_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None):
+    def slow_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None, **kw):
         time.sleep(10)  # much longer than the tiny budget
         return []       # pragma: no cover
 
@@ -40,6 +41,48 @@ def test_research_phase_times_out_and_returns_note():
     assert elapsed < 2.0, f"_research_phase blocked for {elapsed:.2f}s (expected < 2.0s)"
 
 
+def test_timeout_returns_the_finished_names():
+    from shortlist.research import ResearchResult
+
+    def enrich(cards, config, *, on_result, deadline, **kw):
+        assert 0 < deadline - time.monotonic() <= 0.2
+        on_result(ResearchResult("AAA", synthesis="done"))
+        time.sleep(10)
+
+    cards = [SimpleNamespace(ticker="AAA"), SimpleNamespace(ticker="BBB")]
+    briefs, _, researched, note, skipped = _research_phase(
+        cards, {}, _make_research_cfg(0.2), top_n=2,
+        _is_available=lambda: True, _enrich=enrich)
+    assert researched == ["AAA"] and briefs == {"AAA": "done"}
+    assert "phase budget" in note and "exceeded" in note
+    assert skipped == {"BBB": "the research time limit was reached"}
+
+
+def test_timeout_names_only_the_selected_cards_in_rank_order():
+    def enrich(cards, config, **kw):
+        time.sleep(10)
+
+    def card(t, c):
+        return SimpleNamespace(ticker=t, composite=c, scored=True, passed=True, gates=[])
+
+    out = _research_phase([card("LOW", 10), card("TOP", 90), card("MID", 50)], {},
+                          _make_research_cfg(0.05), top_n=2,
+                          _is_available=lambda: True, _enrich=enrich)
+    assert list(out[4]) == ["TOP", "MID"]
+
+
+def test_timeout_keeps_a_reported_failure_reason():
+    from shortlist.research import ResearchResult
+
+    def enrich(cards, config, *, on_result, **kw):
+        on_result(ResearchResult("AAA", skipped="assessment failed"))
+        time.sleep(10)
+
+    out = _research_phase([SimpleNamespace(ticker="AAA")], {}, _make_research_cfg(0.1),
+                          _is_available=lambda: True, _enrich=enrich)
+    assert out[2] == [] and out[4] == {"AAA": "assessment failed"}
+
+
 def test_research_phase_completes_within_budget():
     """enrich returns quickly -> briefs populated, no timeout note."""
 
@@ -49,7 +92,7 @@ def test_research_phase_completes_within_budget():
         synthesis = "Strong moat, great FCF."
         brief_path = None
 
-    def fast_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None):
+    def fast_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None, **kw):
         return [_FakeResult()]
 
     briefs, assessments, researched, note, skipped = _research_phase(
@@ -68,7 +111,7 @@ def test_research_phase_kill_switch_env(monkeypatch):
     """SHORTLIST_NO_RESEARCH=1 skips before ever calling enrich."""
     called = []
 
-    def should_not_be_called(cards, config, *, top_n, refresh):
+    def should_not_be_called(cards, config, *, top_n, refresh, **kw):
         called.append(1)
         return []
 
@@ -88,7 +131,7 @@ def test_research_phase_unavailable():
     """is_available() == False -> skipped with a note, no enrich call."""
     called = []
 
-    def should_not_be_called(cards, config, *, top_n, refresh):
+    def should_not_be_called(cards, config, *, top_n, refresh, **kw):
         called.append(1)
         return []
 
@@ -110,7 +153,7 @@ def test_research_phase_forwards_require_passed_and_top_n():
     # The fake mirrors the REAL enrich signature (incl. require_passed) so that when
     # _research_phase calls _enrich(..., require_passed=..., top_n=...) it doesn't
     # TypeError. The red here is "_research_phase has no top_n kwarg", not a fake mismatch.
-    def fake_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None):
+    def fake_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None, **kw):
         captured["top_n"] = top_n
         captured["require_passed"] = require_passed
         return []   # no results -> empty briefs
@@ -130,7 +173,7 @@ def test_research_phase_surfaces_per_ticker_skip_reasons():
     from shortlist.research import ResearchResult
     from shortlist.research.phase import research_phase as _research_phase
 
-    def fake_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None):
+    def fake_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None, **kw):
         return [ResearchResult("NVDA", skipped="assessment failed")]
 
     out = _research_phase([object()], {}, {"research_top_n": 1},
@@ -145,7 +188,7 @@ def test_research_phase_forwards_macro_to_enrich():
     lack the macro line that /deep briefs have (the D8 bug, other code path)."""
     captured = {}
 
-    def fake_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None):
+    def fake_enrich(cards, config, *, top_n, refresh, require_passed=True, macro=None, **kw):
         captured["macro"] = macro
         return []
 

@@ -158,14 +158,19 @@ def _filtered_reason(card) -> str:
 def enrich(cards, config: dict, *, top_n: int, refresh: bool = False,
            require_passed: bool = True,
            fetch: Callable = _fetch_bundle, assess_fn: Callable = _assess,
-           reason_fn: Callable = _no_10k_reason, macro=None) -> list[ResearchResult]:
+           reason_fn: Callable = _no_10k_reason, macro=None,
+           on_result: Optional[Callable[[ResearchResult], None]] = None,
+           deadline: Optional[float] = None) -> list[ResearchResult]:
     """Enrich the top-N cards, sorted by `rank_key`. Only `passed` cards are eligible
     unless `require_passed=False` (the interactive `/deep` command). `fetch` and
     `assess_fn` are injectable for tests. One failure never aborts the batch: each name
     yields a ResearchResult, with `skipped` set on failure.
 
     Gate-filtered names inside the top-N come back as skipped results, so a fully gated
-    selection is not empty. Results are in rank order and may exceed `top_n` in length."""
+    selection is not empty. Results are in rank order and may exceed `top_n` in length.
+
+    `on_result` gets each result when it is ready, from any thread; the last call for a
+    ticker wins. `deadline` is a `time.monotonic()` value that optional work must respect."""
     root = config.get("research", {}).get("output_root", "research")
     ranked = sorted(cards, key=rank_key, reverse=True)
     eligible = ranked if not require_passed else [c for c in ranked if c.passed]
@@ -176,13 +181,21 @@ def enrich(cards, config: dict, *, top_n: int, refresh: bool = False,
     reported = picked | {c.ticker for c in ranked[:top_n]}
     ordered = [card for card in ranked if card.ticker in reported]
 
+    def report_result(r: ResearchResult) -> ResearchResult:
+        try:
+            if on_result is not None:
+                on_result(r)
+        except Exception as e:  # noqa: BLE001 — a listener must not drop a brief
+            _log_abstain("on_result failed", r.ticker, e)
+        return r
+
+    results = {c.ticker: report_result(ResearchResult(c.ticker, skipped=_filtered_reason(c)))
+               for c in ordered if c.ticker not in picked}
     if not picked:
-        return [ResearchResult(card.ticker, skipped=_filtered_reason(card))
-                for card in ordered]
+        return [results[card.ticker] for card in ordered]
 
     # Concurrent: each _enrich_card call is independent and never raises, so
     # future.result() cannot propagate an exception.
-    results: dict[str, ResearchResult] = {}
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=min(len(picked), _MAX_ENRICH_WORKERS)) as pool:
         futures = {
@@ -190,8 +203,6 @@ def enrich(cards, config: dict, *, top_n: int, refresh: bool = False,
                        reason_fn, macro=macro): card.ticker
             for card in ordered if card.ticker in picked}
         for future in concurrent.futures.as_completed(futures):
-            results[futures[future]] = future.result()
+            results[futures[future]] = report_result(future.result())
 
-    return [results[card.ticker] if card.ticker in picked
-            else ResearchResult(card.ticker, skipped=_filtered_reason(card))
-            for card in ordered]
+    return [results[card.ticker] for card in ordered]
