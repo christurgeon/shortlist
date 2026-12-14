@@ -106,6 +106,11 @@ third-party headlines the model never saw, labelled as not verified. The chat te
 under the same heading at `Detail.FULL` only, and says so when the feed was unavailable
 (`docs/RESEARCH.md` → the recent-news section).
 
+With `research.industry.enabled`, the HTML attachment opens the **Industry and expectations**
+section: an industry read and a guidance table, with the quotes in a fold. The chat text carries
+the read and the guidance rows at `Detail.FULL` only (`docs/RESEARCH.md` → the industry and
+expectations section).
+
 With an Alpha Vantage key, the HTML attachment also folds the **Consensus estimates** and
 **Earnings call** sections, and the chat text lists them at `Detail.FULL` only. When a vendor
 source is refused, changes shape or keeps failing, the bot sends one alert message a day until
@@ -119,7 +124,7 @@ N and tells you which tickers were not run — never a silent drop.
 | Setting | Default | Bounds |
 |---|---|---|
 | `bot.max_screen` | 10 | Tickers accepted by one `/screen` |
-| `bot.max_deep` | 3 | Tickers accepted by one `/deep` (each is a Claude call) |
+| `bot.max_deep` | 3 | Tickers accepted by one `/deep` (each is two or more Claude calls) |
 | `bot.research_phase_budget_s` | 2800 | Wall-clock ceiling for the whole research phase |
 | `bot.poll_timeout_s` | 25 | `getUpdates` long-poll seconds |
 

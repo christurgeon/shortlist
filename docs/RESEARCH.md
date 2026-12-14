@@ -331,6 +331,39 @@ one Telegram message for each source that is refused (key or premium), returns a
 shape, or fails three times in a row (network, HTTP or "Invalid API call"), at most once per UTC day, and one more when it recovers.
 A used-up quota is never alerted.
 
+### The industry and expectations section — other companies' filings and this company's guidance
+
+Off by default (`research.industry.enabled`). The section **"Industry and expectations — from
+filings and vendor data, not a forecast"** answers three questions: what do other companies in
+the industry report, how did this company's guidance change, and is the change shared?
+
+- **How it runs.** `_enrich_card` writes the brief first, then calls
+  `research/industry_fetch.py:ensure`. One call chooses up to `max_companies` US filers from the
+  10-K business text. `eightk.fetch_eightks` reads their recent 8-Ks. A second call returns
+  points, guidance rows and quotes. Neither call sees the price, the score or the brief.
+- **What code checks** (`research/industry.py`). A quote must be five or more words from one
+  document of that company. Every figure in a guidance row must be printed in the document that
+  holds the quote. An earlier value is shown only when an own filing supports it, else it reads
+  "not found". Code computes "raised" or "cut" from the two values. Without an earlier value, the
+  quote itself must say it, else the row reads "unknown". Fewer than two other companies with a
+  checked point means no industry read. Dropped items are counted in the section. The model's own
+  sentences are not checked, and the section says so.
+- **What code adds** (`research/expectations.py`). The Alpha Vantage consensus for the same fiscal
+  period, with no gap computed, because the two can be on different bases. Finnhub forward P/E
+  against the same companies, and the company's own P/E and ROIC range. A base rate: what revenue
+  growth did next at companies of a similar size and growth. The base-rate table
+  (`growth_base_rates.json`, built by `docs/audits/scripts/build_growth_base_rates.py`) covers
+  survivors only and excludes banks, insurers and REITs. FRED series show for the few SIC groups
+  that one series describes.
+- **What it is not.** Not a forecast, score, gate or flag. The prompt, the screening call and the
+  brief's cache key are identical with the section on or off.
+- **Storage.** A `<key>.industry.json` file beside the brief, with its own fingerprint, and a
+  marked block in the `.md`. The brief's JSON record does not change. A cached brief gets the
+  section again when the file is missing, failed or has another fingerprint.
+- **Failure.** "Unavailable" and "too little time was left" are stated, and the next `/deep` tries
+  again. A failed run never replaces a good section.
+- **Cost.** Two model calls per name per brief.
+
 ### The peer-comparison section — vendor data
 
 On by default (`research.peers.enabled`). Every brief carries a section **"Peer comparison —

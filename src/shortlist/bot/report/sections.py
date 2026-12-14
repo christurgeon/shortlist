@@ -448,7 +448,9 @@ def _news_text(a) -> list[str]:
 
 def _vendor_html(h, a) -> list[str]:
     """The vendor-data sections the model did not write, in report order."""
-    parts = [_news_html(h, a)] if a.news_status else []
+    parts = [_industry_html(h, a.industry)] if a.industry is not None else []
+    if a.news_status:
+        parts.append(_news_html(h, a))
     if a.consensus is not None:
         parts.append(_consensus_html(h, a.consensus))
     if a.transcript is not None:
@@ -456,6 +458,35 @@ def _vendor_html(h, a) -> list[str]:
     if a.peers is not None:
         parts.append(_peers_html(h, a.peers))
     return parts
+
+
+def _industry_html(h, s) -> str:
+    """The "Industry and expectations" section: the read and the guidance table open, the
+    evidence folded. Every value is escaped."""
+    from ...research import industry
+    parts = [h.tag("b", industry.HEADING)]
+    if s.status != industry.SHOWN:
+        return h.raw("div", "".join(parts) + h.tag("p", s.text), _class="block")
+    parts.append(h.tag("p", s.read if s.points else industry.NO_READ_TEXT))
+    if s.guidance:
+        head = "".join(h.tag("th", x) for x in industry.TABLE_HEAD)
+        rows = "".join(h.raw("tr", "".join(h.tag("td", c) for c in industry.table_row(g)))
+                       for g in s.guidance)
+        table = h.raw("table", h.raw("thead", h.raw("tr", head)) + h.raw("tbody", rows),
+                      _class="peers")
+        parts.append(h.raw("div", table, _class="scroll-x"))
+    if s.company_vs_industry:
+        parts.append(h.raw("p", "<b>Shared with the industry?</b> " + h.esc(s.company_vs_industry)))
+    if s.context:
+        parts.append(h.raw("ul", "".join(h.tag("li", c) for c in s.context)))
+    evidence = [(f"{p.ticker} ({p.topic}): {p.point}", p.quote) for p in s.points]
+    evidence += [(f"{g.metric}, {g.period}. {industry.row_note(g, s)}", g.quote)
+                 for g in s.guidance]
+    fold = h.tag("p", f"As of {s.as_of or '?'}. {industry.READ_NOTE}", _class="muted")
+    fold += h.raw("ul", "".join(h.raw("li", h.esc(claim) + h.tag("div", f'"{quote}"', _class="muted"))
+                                for claim, quote in evidence))
+    fold += "".join(h.tag("p", n, _class="muted") for n in industry.closing_notes(s))
+    return h.raw("div", "".join(parts) + _fold(h, "Quotes and basis", fold), _class="block")
 
 
 def _consensus_html(h, s) -> str:
@@ -653,6 +684,9 @@ class _Research:
                     out.append(_persistence_text(a))
                 if a.capital_allocation_computed:
                     out.append(_capital_allocation_text(a))
+                if a.industry is not None:
+                    from ...research.industry import text_lines as industry_text_lines
+                    out += industry_text_lines(a.industry)
                 if a.news_status:
                     out += _news_text(a)
                 if a.consensus is not None:
