@@ -34,7 +34,9 @@ def _isolate_http_cache(tmp_path, monkeypatch):
 def _no_alphavantage_key(monkeypatch):
     """The shipped config enables Alpha Vantage. Without this, any test that runs the
     research phase with a real key in the environment would spend the shared daily quota."""
-    monkeypatch.delenv("ALPHAVANTAGE_API_KEY", raising=False)
+    # Empty, not deleted: load_env() never overrides a set variable, so an entrypoint that
+    # loads .env cannot bring the real key back.
+    monkeypatch.setenv("ALPHAVANTAGE_API_KEY", "")
 
 
 @pytest.fixture(autouse=True)

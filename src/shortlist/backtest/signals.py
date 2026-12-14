@@ -85,6 +85,50 @@ class MomentumSignalSource:
         return Observation(as_of, ticker.upper(), sig)
 
 
+class SueSignalSource:
+    """Reconstructs the SUE axis at a historical date from Alpha Vantage earnings history
+    (`backtest/earnings_history.py`) through the live bridge and scorer, beside the
+    production momentum sub-score for the `sue~momentum` pair. `earnings` maps a ticker to
+    its cached `quarterlyEarnings` rows.
+    """
+    name = "sue"
+
+    def __init__(self, histories: dict[str, PriceHistory], spy: PriceHistory,
+                 thresholds: dict, earnings: dict[str, list], min_history: int = 200):
+        self.histories = {k.upper(): v for k, v in histories.items()}
+        self.spy = spy
+        self.thresholds = thresholds
+        self.earnings = {k.upper(): v for k, v in earnings.items()}
+        self.min_history = min_history
+
+    def observe(self, ticker: str, as_of: date) -> Optional[Observation]:
+        from .earnings_history import earnings_asof
+        rows = self.earnings.get(ticker.upper())
+        hist = self.histories.get(ticker.upper())
+        if not rows or hist is None:
+            return None
+        e = earnings_asof(rows, as_of)
+        if e is None:
+            return None
+        dates, closes = hist.through(as_of)
+        if len(closes) < self.min_history:
+            return None
+        spy_dates, spy_closes = self.spy.through(as_of)
+        snap = snapshot_from_closes_dated(ticker.upper(), dates, closes, spy_dates, spy_closes)
+        # The bridge ages the report against snap.as_of, which defaults to the wall clock.
+        snap.as_of = as_of.isoformat()
+        snap.earnings = e
+        m = snapshot_to_metrics(snap)
+        sig: dict[str, float] = {}
+        sue = scoring.sue_score(m, self.thresholds)
+        if sue is not None:
+            sig["sue"] = sue
+        mom = scoring.momentum_score(m, self.thresholds)
+        if mom is not None:
+            sig["momentum"] = mom
+        return Observation(as_of, ticker.upper(), sig) if "sue" in sig else None
+
+
 class SnapshotSignalSource:
     """Re-scores stored point-in-time TickerSnapshots via the real scoring engine,
     emitting composite + every sub-score. Valid ONLY for organically-accumulated

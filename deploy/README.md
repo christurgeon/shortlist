@@ -7,6 +7,8 @@ Systemd units for shortlist's two background jobs, plus the installer that wires
 - **`shortlist-accumulate.{service,timer}`** — optional daily snapshot capture for the
   backtest. Samples only, **disabled by default**; the installer generates its own units
   when enabled (see [Snapshot accumulation](#snapshot-accumulation-disabled-by-default)).
+  The installed unit first runs `shortlist-accumulate av-earnings --max-calls 10`, which fills
+  the SUE backtest's Alpha Vantage earnings histories; a failure there does not stop the capture.
 
 ---
 

@@ -212,6 +212,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     run.add_argument("--force", action="store_true",
                      help="re-capture even if today's snapshot already exists")
 
+    av = sub.add_parser("av-earnings",
+                        help="fetch missing Alpha Vantage earnings histories for the SUE "
+                             "backtest, within a per-run request cap")
+    av.add_argument("--universes", default="largecap,smallmid")
+    av.add_argument("--max-calls", dest="max_calls", type=int, default=10,
+                    help="requests this run may spend; the 25/day key is shared with /deep")
+    av.add_argument("--cache-dir", dest="cache_dir", default=".cache/av_earnings")
+    av.add_argument("--config", default=str(Path(__file__).parents[3] / "config.yaml"))
+
     st = sub.add_parser("status", help="progress toward the backtest 24-date threshold")
     st.add_argument("--watchlist", default="default")
     st.add_argument("--tickers")
@@ -220,9 +229,29 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def _av_earnings(args) -> int:
+    """Universes in order, so the first fills first. Exit 0 on a used-up quota: a short day
+    is normal, and vendor failures reach the bot through source_health."""
+    from .. import alphavantage
+    from ..backtest.earnings_history import fetch_missing
+    from ..backtest.universe import load_universe
+    from ..cache import NoOpCache
+    from ..config import load_config
+    config = load_config(args.config)
+    client = alphavantage.Client(alphavantage.config_block(config), cache=NoOpCache())
+    tickers: list[str] = []
+    for u in (x.strip() for x in args.universes.split(",") if x.strip()):
+        tickers += [t for t in load_universe(u) if t not in tickers]
+    rep = fetch_missing(tickers, args.cache_dir, client, args.max_calls)
+    print(rep.summary(len(tickers)))
+    return 0
+
+
 def main(argv=None) -> int:
     load_env()
     args = build_arg_parser().parse_args(argv)
+    if args.cmd == "av-earnings":
+        return _av_earnings(args)
     tickers = load_watchlist(args.tickers or args.watchlist)
 
     if args.cmd == "run":

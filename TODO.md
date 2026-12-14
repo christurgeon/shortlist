@@ -72,8 +72,10 @@ periods, far below the 24-period floor.
 
 ## Waiting on calendar time
 
-- **SUE** is blocked on calendar time only — a verdict with ≥8 non-overlapping blocks is a
-  late-2026-into-2027 proposition. Keep accumulating.
+- **SUE** no longer waits on snapshots: `shortlist-backtest --source sue` rebuilds it from
+  Alpha Vantage earnings history. The accumulate timer fetches 10 histories a day (233
+  tickers, both universes). Evaluate once at 90% coverage per
+  `docs/audits/2026-12-14-sue-alphavantage-prereg.md`.
 
 ---
 

@@ -371,6 +371,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-14 | `2026-12-14-sue-alphavantage-prereg.md` — pass rules for the live SUE leg, rebuilt at past dates from free Alpha Vantage earnings history, fixed before any SUE observation | pre-registration |
 | 2026-12-13 | `2026-12-13-deep-call-scorecard-prereg.md` — pass rules for the `/deep` screening call against forward excess returns, fixed before any result. Forward only: a replay of a model stance is contaminated by training data | design |
 | 2026-10-21 | `2026-10-21-edgar-ocf-and-stray-fy-column.md` — EDGAR OCF and revenue read a reconciling or component row that shared the edgartools bucket (KO, MO, DIS, VZ, IPAR showed negative FCF); now the raw total tag first (continuing operations for OCF), abstaining when it is incomplete. Also raw net-income fallbacks and a trailing empty FY column trimmed. 84 names: OCF 10 -> 0 mismatches, FCF sign flips 5 -> 0; revenue check is near-circular (RBKB undetected) | evidence |
 | 2026-10-20 | `2026-10-20-edgar-concept-404.md` — a filer without the diluted-shares tag (BRK-B and several 20-F/40-F filers) showed as an EDGAR fetch error; SEC's 404 cannot tell absence from a broken URL, so a reference filer decides. Also: coverage matched 402/429 inside CIKs | evidence |
