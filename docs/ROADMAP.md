@@ -32,10 +32,6 @@ to help a human judge the name.
   section only. Its past-quarter rows back to 2017 carry non-zero revision counts, so the vendor
   seems to freeze each row near its report. That could be a revision history, but whether the
   rows are point-in-time is not verified. A scored leg needs that check and a pre-registration.
-- **SUE from Alpha Vantage `EARNINGS`.** Free, with the estimate, actual, report date and
-  pre/post-market timing for each quarter (MSFT and KO back to 1996, ESQ to 2017). This could
-  unblock the `momentum.sue` test that a paid Finnhub tier blocks (`SCORING.md`). Check first
-  whether `estimatedEPS` is the consensus before each report or a later restatement.
 - **Price refinements, all computable from the price history we hold.** 52-week-high proximity
   (George & Hwang 2004), the MAX effect (Bali, Cakici & Whitelaw 2011), vol-scaled momentum
   (Barroso & Santa-Clara 2015). None measured.
@@ -43,6 +39,9 @@ to help a human judge the name.
 
 ### `/deep`
 
+- **Check the earnings-call summary sentence, not only its quote.** Each point's quote is
+  verified against the transcript, but the sentence above it is not, so it can add a detail
+  the quote does not support.
 - **DEF 14A narrative sections** (related-party transactions, CD&A). The proxy is ~350K
   characters; the shipped line reads only its structured XBRL fields.
 - **Form 20-F issuers** (ASML, TSM, NVO). edgartools' `TwentyF` exposes the right sections, but

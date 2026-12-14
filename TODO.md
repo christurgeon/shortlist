@@ -74,8 +74,18 @@ periods, far below the 24-period floor.
 
 - **SUE** no longer waits on snapshots: `shortlist-backtest --source sue` rebuilds it from
   Alpha Vantage earnings history. The accumulate timer fetches 10 histories a day (233
-  tickers, both universes). Evaluate once at 90% coverage per
+  tickers, both universes, about 24 days). Evaluate **once**, when the JSON shows
+  `sue_coverage.evaluable` for both universes, with the pinned commands and pass rules in
   `docs/audits/2026-12-14-sue-alphavantage-prereg.md`.
+  - **Pass:** a separate PR may enable `momentum.sue`. That PR must first (1) give the live
+    leg a true report date for its decay anchor, or show that the quarter-end proxy gives the
+    same scores; (2) check that Finnhub's surprise sign is right for negative estimates; and
+    (3) show that the Finnhub and Alpha Vantage surprises agree on shared names.
+  - **Fail or inconclusive:** the leg stays OFF; record the verdict in `docs/audits/README.md`
+    and delete this item. Do not re-run with other parameters.
+
+  **Status:** waiting on the earnings-history fill. Check progress with
+  `ls ~/.cache/shortlist/av_earnings | wc -l`.
 
 ---
 
