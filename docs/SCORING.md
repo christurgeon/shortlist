@@ -150,7 +150,7 @@ Config blocks, **OFF unless noted** — byte-identical output when absent.
 | Accruals (inverted, Sloan) | `quality.earnings_quality.accruals` | OFF | Killed on evidence — [`audits/2026-07-12`](audits/2026-07-12-accruals-leg-disable.md) |
 | Shareholder yield | `value.shareholder_yield` | OFF | Boudoukh et al. (2007); [`ROADMAP.md`](ROADMAP.md) → Literature |
 | Insider conviction (cluster/role/10b5-1) | `insider.conviction` | OFF | One-directional — can only raise `insider` |
-| SUE / earnings-surprise drift | `momentum.sue` | OFF | Needs a paid Finnhub tier for full accuracy |
+| SUE / earnings-surprise drift | `momentum.sue` | OFF | Measurement pre-registered: `docs/audits/2026-12-14-sue-alphavantage-prereg.md` |
 
 ## Reading the output
 

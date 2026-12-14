@@ -107,6 +107,8 @@ ESTIMATE_FIELDS = ("date", "horizon", "eps_estimate_average", "eps_estimate_anal
                    "eps_estimate_revision_up_trailing_30_days",
                    "eps_estimate_revision_down_trailing_30_days")
 TRANSCRIPT_FIELDS = ("speaker", "title", "content")
+EARNINGS_FIELDS = ("fiscalDateEnding", "reportedDate", "reportedEPS", "estimatedEPS",
+                   "surprisePercentage")
 
 
 class DailyBudget:
@@ -220,6 +222,11 @@ class Client:
     def earnings_estimates(self, symbol: str) -> Result:
         return self._query("EARNINGS_ESTIMATES", {"symbol": symbol.upper()},
                            "estimates", ESTIMATE_FIELDS)
+
+    def earnings(self, symbol: str) -> Result:
+        """Quarterly reported and estimated EPS with report dates (`quarterlyEarnings`)."""
+        return self._query("EARNINGS", {"symbol": symbol.upper()},
+                           "quarterlyEarnings", EARNINGS_FIELDS)
 
     def transcript(self, symbol: str, quarter: str) -> Result:
         """`quarter` is the issuer's FISCAL quarter, "YYYYQn" (MSFT's July–September

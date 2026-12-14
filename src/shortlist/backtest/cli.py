@@ -29,7 +29,7 @@ from .metrics import aggregate_ic, cross_signal_xs_corr, spearman_ic
 from .prices import _UA, PriceHistory, _add_months, fetch_history
 from .report import _ic_dict, render_table, report_to_dict
 from .residual import residual_rows
-from .signals import MomentumSignalSource, SnapshotSignalSource, XbrlSignalSource
+from .signals import MomentumSignalSource, SnapshotSignalSource, SueSignalSource, XbrlSignalSource
 from .universe import is_named_universe, load_universe, stale_tickers
 from .xbrl import cik_for, fetch_cik_index, fetch_companyfacts, read_companyfacts_cache
 
@@ -50,7 +50,7 @@ _COLLINEARITY_PAIRS = [
     ("asset_growth", "growth"),
     ("shareholder_yield", "value_fcf_yield"),  # total payout vs cash generated
     ("shareholder_yield", "share_count"),      # buyback leg is the dollar-twin of dilution
-    ("sue", "momentum"),                       # snapshot replay only
+    ("sue", "momentum"),
     ("residual_momentum", "momentum"),         # expected to correlate; the test is rank IC
     # Price-refinement axes: |corr| >= 0.5 rejects the candidate regardless of IC.
     ("pct_to_52w_high", "price_vs_200dma"),    # both are close / trailing reference
@@ -96,11 +96,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--buckets", type=_int_at_least(2), default=5)
     ap.add_argument("--return-mode", dest="return_mode",
                     choices=["excess", "raw"], default="excess")
-    ap.add_argument("--source", choices=["momentum", "snapshot", "xbrl"],
+    ap.add_argument("--source", choices=["momentum", "snapshot", "xbrl", "sue"],
                     default="momentum")
     ap.add_argument("--xbrl-cache-dir", dest="xbrl_cache_dir",
                     default=".cache/sec_xbrl",
                     help="disk cache for companyfacts + the SEC ticker map")
+    ap.add_argument("--av-max-calls", dest="av_max_calls", type=_int_at_least(0), default=0,
+                    help="--source sue: Alpha Vantage requests this run may spend on missing "
+                         "earnings histories. The accumulate timer fills them; the 25/day key "
+                         "is shared with /deep")
+    ap.add_argument("--av-cache-dir", dest="av_cache_dir",
+                    default="~/.cache/shortlist/av_earnings")
     ap.add_argument("--store-root", dest="store_root", default="snapshots",
                     help="accumulated point-in-time snapshot store (--source snapshot); "
                          "same default as shortlist-accumulate --root")
@@ -436,6 +442,41 @@ def run_residualize(src, hists, spy, *, start: date, end: date, horizons: list[i
     return extra_reports, residualized_json
 
 
+# The pre-registered SUE evaluation needs this share of the universe's earnings histories.
+_SUE_MIN_COVERAGE = 0.9
+
+
+def _sue_source(args, tickers, hists, spy, thresholds, config
+                ) -> tuple[Optional[SueSignalSource], dict]:
+    """Fetch missing earnings histories within `--av-max-calls` (none when the
+    `alphavantage` block is disabled), then build the source over the tickers that have one.
+    Coverage is over the universe minus the tickers the vendor has no history for. Returns
+    (source or None when no ticker has history, coverage dict)."""
+    from .. import alphavantage
+    from ..cache import NoOpCache
+    from .earnings_history import cached_rows, fetch_missing, vendor_empty
+    acfg = alphavantage.config_block(config)
+    max_calls = args.av_max_calls if acfg["enabled"] else 0
+    client = alphavantage.Client(acfg, cache=NoOpCache())
+    rep = fetch_missing(tickers, args.av_cache_dir, client, max_calls)
+    print(rep.summary(len(tickers)), file=sys.stderr)
+    rows = {t: r for t in tickers if (r := cached_rows(t, args.av_cache_dir))}
+    servable = [t for t in tickers if not vendor_empty(t, args.av_cache_dir)]
+    share = len(rows) / len(servable) if servable else 0.0
+    coverage = {"with_history": len(rows), "universe": len(tickers),
+                "vendor_empty": len(tickers) - len(servable), "share": round(share, 3),
+                "evaluable": share >= _SUE_MIN_COVERAGE}
+    if not rows:
+        print("no earnings history yet: run `shortlist-accumulate av-earnings` or pass "
+              "--av-max-calls", file=sys.stderr)
+        return None, coverage
+    if not coverage["evaluable"]:
+        print(f"EXPLORATORY: earnings history covers {len(rows)}/{len(servable)} servable "
+              f"tickers; the pre-registered SUE evaluation needs {_SUE_MIN_COVERAGE:.0%} "
+              "(docs/audits/2026-12-14-sue-alphavantage-prereg.md)", file=sys.stderr)
+    return SueSignalSource(hists, spy, thresholds, rows, min_history=200), coverage
+
+
 def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand dispatch
     load_env()  # pick up SEC_IDENTITY / API keys from a .env file if present
     ap = build_arg_parser()
@@ -563,6 +604,10 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
                 cik_for(tk, _idx), cache_dir=_cdir, month=_month)
 
         src = XbrlSignalSource(None, hists, thresholds, fact_loader=_fact_loader)
+    elif args.source == "sue":
+        src, sue_coverage = _sue_source(args, tickers, hists, spy, thresholds, config)
+        if src is None:
+            return 1
     elif args.source == "snapshot":
         # Forward returns still come from `hists`; the store only supplies the signals.
         src = SnapshotSignalSource(args.store_root, config)
@@ -587,7 +632,7 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
     # Collinearity diagnostics for candidate axes (XBRL and momentum paths). Printed to
     # stderr so --json stays clean.
     collinearity: dict[str, float] = {}
-    if args.source in ("xbrl", "momentum"):
+    if args.source in ("xbrl", "momentum", "sue"):
         diag_grid = observation_grid(start, end, args.step_months or horizons[0])
         diag_obs = collect_observations(src, sorted(hists.keys()), diag_grid)
         collinearity = _collinearity(diag_obs)
@@ -603,6 +648,8 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
             d["collinearity"] = collinearity
         if residualized_json is not None:
             d["residualized"] = residualized_json
+        if args.source == "sue":
+            d["sue_coverage"] = sue_coverage
         print(json.dumps(d, indent=2))
     else:
         print(render_table(report))

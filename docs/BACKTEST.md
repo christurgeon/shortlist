@@ -87,11 +87,18 @@ are backtest-only; live status is in `docs/SCORING.md` → Optional legs.
 > should stay OFF. Read `docs/audits/README.md` before re-opening any of them; the axes stay
 > wired so a *future* measurement is cheap, not because the verdicts are provisional.
 
-**SUE is NOT an XBRL or live-price axis.** It needs Finnhub earnings, which neither the
-price-only momentum source nor SEC companyfacts carries. `scoring.sue_score` and the
-`sue~momentum` pair ride only the guarded snapshot-replay path (`SnapshotSignalSource`) and
-no-op until accumulation captures the earnings fields. `momentum.sue` is OFF by default; see
-`docs/SCORING.md` → Optional legs and `docs/ROADMAP.md` → Literature.
+**SUE has its own source (`--source sue`).** Neither prices nor companyfacts carry earnings
+surprises. `SueSignalSource` rebuilds the live `Earnings` section at each date from Alpha Vantage
+`EARNINGS` history (only reports public by the close the return starts from, the newest 4)
+and scores it through
+the real bridge and `scoring.sue_score`, beside `momentum` for the `sue~momentum` pair.
+Histories are cached one file per ticker under `--av-cache-dir` (default
+`~/.cache/shortlist/av_earnings`, shared by every checkout). `shortlist-accumulate av-earnings`
+(on the accumulate timer) fills them 10 a day; a backtest run spends none unless
+`--av-max-calls` says so. A ticker the vendor cannot serve leaves a marker and is retried after
+30 days, behind untried tickers. Below 90% coverage the run prints EXPLORATORY. Pass rules:
+`docs/audits/2026-12-14-sue-alphavantage-prereg.md`. `momentum.sue` stays OFF until that
+verdict; snapshot replay also emits `sue`.
 
 **Residual momentum IS a live-price axis.** `MomentumSignalSource` date-inner-joins the stock
 and SPY series (`stats.join_on_dates`) and emits `residual_momentum` beside the production
