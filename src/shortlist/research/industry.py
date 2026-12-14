@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, fields
 from typing import Any, NamedTuple, Optional
 
 from .assess import _locate, _norm
-from .models import EightKText
+from .models import ELISION, EightKText
 
 SHOWN, NOT_SHOWN, UNAVAILABLE = "shown", "not_shown", "unavailable"
 HEADING = "Industry and expectations — from filings and vendor data, not a forecast"
@@ -227,8 +227,9 @@ def _in(quote: str, doc: _Doc) -> bool:
 
 
 def _docs(texts: list[EightKText]) -> list[_Doc]:
-    """Newest first."""
-    docs = [_Doc(t.filed, n, figures(n)) for t in texts for n in [_norm(t.text)]]
+    """Newest first. Text was omitted at each ELISION, so no quote may cross one."""
+    docs = [_Doc(t.filed, n, figures(n))
+            for t in texts for piece in t.text.split(ELISION) for n in [_norm(piece)]]
     return sorted(docs, key=lambda d: d.filed, reverse=True)
 
 
