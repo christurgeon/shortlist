@@ -50,7 +50,7 @@ _COLLINEARITY_PAIRS = [
     ("asset_growth", "growth"),
     ("shareholder_yield", "value_fcf_yield"),  # total payout vs cash generated
     ("shareholder_yield", "share_count"),      # buyback leg is the dollar-twin of dilution
-    ("sue", "momentum"),                       # snapshot replay only
+    ("sue", "momentum"),
     ("residual_momentum", "momentum"),         # expected to correlate; the test is rank IC
     # Price-refinement axes: |corr| >= 0.5 rejects the candidate regardless of IC.
     ("pct_to_52w_high", "price_vs_200dma"),    # both are close / trailing reference
@@ -101,11 +101,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--xbrl-cache-dir", dest="xbrl_cache_dir",
                     default=".cache/sec_xbrl",
                     help="disk cache for companyfacts + the SEC ticker map")
-    ap.add_argument("--av-max-calls", dest="av_max_calls", type=_int_at_least(0), default=10,
-                    help="--source sue: Alpha Vantage requests this run may spend fetching "
-                         "missing earnings histories (the free key's 25/day is shared with "
-                         "/deep)")
-    ap.add_argument("--av-cache-dir", dest="av_cache_dir", default=".cache/av_earnings")
+    ap.add_argument("--av-max-calls", dest="av_max_calls", type=_int_at_least(0), default=0,
+                    help="--source sue: Alpha Vantage requests this run may spend on missing "
+                         "earnings histories. The accumulate timer fills them; the 25/day key "
+                         "is shared with /deep")
+    ap.add_argument("--av-cache-dir", dest="av_cache_dir",
+                    default="~/.cache/shortlist/av_earnings")
     ap.add_argument("--store-root", dest="store_root", default="snapshots",
                     help="accumulated point-in-time snapshot store (--source snapshot); "
                          "same default as shortlist-accumulate --root")
@@ -445,24 +446,35 @@ def run_residualize(src, hists, spy, *, start: date, end: date, horizons: list[i
 _SUE_MIN_COVERAGE = 0.9
 
 
-def _sue_source(args, tickers, hists, spy, thresholds, config) -> Optional[SueSignalSource]:
-    """Fetch missing earnings histories within `--av-max-calls`, then build the source over
-    the tickers that have one. Coverage goes to stderr; None when no ticker has history."""
+def _sue_source(args, tickers, hists, spy, thresholds, config
+                ) -> tuple[Optional[SueSignalSource], dict]:
+    """Fetch missing earnings histories within `--av-max-calls` (none when the
+    `alphavantage` block is disabled), then build the source over the tickers that have one.
+    Coverage is over the universe minus the tickers the vendor has no history for. Returns
+    (source or None when no ticker has history, coverage dict)."""
     from .. import alphavantage
     from ..cache import NoOpCache
-    from .earnings_history import cached_rows, fetch_missing
-    client = alphavantage.Client(alphavantage.config_block(config), cache=NoOpCache())
-    rep = fetch_missing(tickers, args.av_cache_dir, client, args.av_max_calls)
+    from .earnings_history import cached_rows, fetch_missing, vendor_empty
+    acfg = alphavantage.config_block(config)
+    max_calls = args.av_max_calls if acfg["enabled"] else 0
+    client = alphavantage.Client(acfg, cache=NoOpCache())
+    rep = fetch_missing(tickers, args.av_cache_dir, client, max_calls)
     print(rep.summary(len(tickers)), file=sys.stderr)
     rows = {t: r for t in tickers if (r := cached_rows(t, args.av_cache_dir))}
+    servable = [t for t in tickers if not vendor_empty(t, args.av_cache_dir)]
+    share = len(rows) / len(servable) if servable else 0.0
+    coverage = {"with_history": len(rows), "universe": len(tickers),
+                "vendor_empty": len(tickers) - len(servable), "share": round(share, 3),
+                "evaluable": share >= _SUE_MIN_COVERAGE}
     if not rows:
-        print("no earnings history yet: set ALPHAVANTAGE_API_KEY and run again", file=sys.stderr)
-        return None
-    if len(rows) < _SUE_MIN_COVERAGE * len(tickers):
-        print(f"EXPLORATORY: earnings history covers {len(rows)}/{len(tickers)} tickers; the "
-              f"pre-registered SUE evaluation needs {_SUE_MIN_COVERAGE:.0%} "
+        print("no earnings history yet: run `shortlist-accumulate av-earnings` or pass "
+              "--av-max-calls", file=sys.stderr)
+        return None, coverage
+    if not coverage["evaluable"]:
+        print(f"EXPLORATORY: earnings history covers {len(rows)}/{len(servable)} servable "
+              f"tickers; the pre-registered SUE evaluation needs {_SUE_MIN_COVERAGE:.0%} "
               "(docs/audits/2026-12-14-sue-alphavantage-prereg.md)", file=sys.stderr)
-    return SueSignalSource(hists, spy, thresholds, rows, min_history=200)
+    return SueSignalSource(hists, spy, thresholds, rows, min_history=200), coverage
 
 
 def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand dispatch
@@ -593,7 +605,7 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
 
         src = XbrlSignalSource(None, hists, thresholds, fact_loader=_fact_loader)
     elif args.source == "sue":
-        src = _sue_source(args, sorted(hists), hists, spy, thresholds, config)
+        src, sue_coverage = _sue_source(args, tickers, hists, spy, thresholds, config)
         if src is None:
             return 1
     elif args.source == "snapshot":
@@ -636,6 +648,8 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
             d["collinearity"] = collinearity
         if residualized_json is not None:
             d["residualized"] = residualized_json
+        if args.source == "sue":
+            d["sue_coverage"] = sue_coverage
         print(json.dumps(d, indent=2))
     else:
         print(render_table(report))

@@ -15,13 +15,18 @@ past dates.
 
 ## The axis, fixed before any result is seen
 
-The axis is the live leg, not a new design. `earnings_asof` builds the same `Earnings` section
-the live Finnhub source builds, and the real bridge and `scoring.sue_score` score it.
+The axis is the live leg's formula on the best available inputs. `earnings_asof` builds an
+`Earnings` section, and the real bridge and `scoring.sue_score` score it. It differs from the
+live leg in two stated ways (below, "Differences from the live leg").
 
-- **Point in time.** At date T, only reports with `reportedDate` strictly before T count. A
-  report on T itself may come after the close.
+- **Point in time.** At grid date T, let C be the last trading day on or before T; the
+  forward return starts at C's close. A report counts if it is dated before C, or dated C and
+  made before the open (`reportTime` = `pre-market`).
 - **Quarters.** The newest 4 such reports, which is what the free Finnhub feed returns live.
   Rows with no usable surprise are skipped, as live.
+- **Surprise.** (reported − estimated) / |estimated| × 100, so a beat is positive for a
+  loss-making name too. The vendor's `surprisePercentage` only when either EPS is missing or
+  the estimate is zero.
 - **Leg parameters.** The `scoring.py` defaults: at least 3 usable surprises, σ floor
   1.0 percentage point, decay over 60 days since the last report, and the shipped
   `thresholds.sue` band `[-2.0, 2.0]`. The decay counts calendar days, as the live bridge does.
@@ -29,11 +34,31 @@ the live Finnhub source builds, and the real bridge and `scoring.sue_score` scor
   grid with step = horizon, from the default grid start to the run date.
 - **Universes.** `largecap` (md5 `e55435e5…`) and `smallmid` (md5 `1032fb2d…`) as committed
   at `6828315`. A ticker without vendor history drops out. It is not replaced.
+- **Commands.** One run per universe, with the shared cache the timer fills:
+
+  ```bash
+  uv run shortlist-backtest --source sue --universe largecap --horizons 1,3 --start 2000-03-01 --json
+  uv run shortlist-backtest --source sue --universe smallmid --horizons 1,3 --start 2000-03-01 --json
+  ```
+
+  `--start` is pinned so the grid's place in the earnings season is not a free choice. The
+  collinearity line uses the first horizon's (monthly) grid. It weights each date with at least
+  three shared names equally, so sparse early dates count as much as full ones.
+
+## Differences from the live leg
+
+- **Decay anchor.** The live free-tier feed has no past report dates, so live decay starts at
+  the quarter end, refined by the EDGAR 10-Q/10-K filed date. This axis starts at the true report
+  date. A pass therefore supports SUE with a true anchor. The PR that enables the leg must give
+  the live leg a true report date too, or show that the two anchors give the same scores.
+- **Surprise sign.** Whether Finnhub divides by |estimate| is not verified. The enabling PR
+  must check it on names with a negative estimate.
 
 ## Evaluation point
 
 Evaluate **once**, on the first run where the earnings histories cover at least 90% of each
-universe (the CLI prints the coverage). Earlier runs print EXPLORATORY. They cannot pass or fail
+universe's servable tickers: the universe minus the tickers the vendor has no history for
+(`sue_coverage.evaluable` in the JSON). Earlier runs print EXPLORATORY. They cannot pass or fail
 the leg, and nothing in this file may change because of them.
 
 ## Pass rules
@@ -56,6 +81,14 @@ the leg, and nothing in this file may change because of them.
   with this verdict.
 - Rule 2 fails with t between 0 and 2: **inconclusive**. The leg stays OFF. Do not re-run with
   other parameters, quarters, horizons or bands; that is the tuning this file forbids.
+
+## Amendment before any measurement (2026-12-14)
+
+A review found gaps before any SUE observation on either universe existed: a weekend grid date
+admitted a report made after the return's start close, the decay anchor was called live when it
+is not, the surprise sign for negative estimates, an unpinned command and grid, and the coverage
+denominator. The rules above include the fixes. The only SUE numbers seen before the amendment
+were a three-name wiring smoke test (MSFT, KO, ESQ), which no rule above depends on.
 
 ## Known limits
 

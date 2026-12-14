@@ -216,9 +216,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
                         help="fetch missing Alpha Vantage earnings histories for the SUE "
                              "backtest, within a per-run request cap")
     av.add_argument("--universes", default="largecap,smallmid")
-    av.add_argument("--max-calls", dest="max_calls", type=int, default=10,
+    av.add_argument("--max-calls", dest="max_calls", type=_non_negative, default=10,
                     help="requests this run may spend; the 25/day key is shared with /deep")
-    av.add_argument("--cache-dir", dest="cache_dir", default=".cache/av_earnings")
+    av.add_argument("--cache-dir", dest="cache_dir", default="~/.cache/shortlist/av_earnings")
     av.add_argument("--config", default=str(Path(__file__).parents[3] / "config.yaml"))
 
     st = sub.add_parser("status", help="progress toward the backtest 24-date threshold")
@@ -227,6 +227,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     st.add_argument("--root", default="snapshots")
     st.add_argument("--min-dates", dest="min_dates", type=int, default=MIN_SNAPSHOT_DATES)
     return ap
+
+
+def _non_negative(value: str) -> int:
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"must be >= 0, got {n}")
+    return n
 
 
 def _av_earnings(args) -> int:
@@ -238,7 +245,11 @@ def _av_earnings(args) -> int:
     from ..cache import NoOpCache
     from ..config import load_config
     config = load_config(args.config)
-    client = alphavantage.Client(alphavantage.config_block(config), cache=NoOpCache())
+    acfg = alphavantage.config_block(config)
+    if not acfg["enabled"]:
+        print("alphavantage.enabled is false: no earnings histories fetched")
+        return 0
+    client = alphavantage.Client(acfg, cache=NoOpCache())
     tickers: list[str] = []
     for u in (x.strip() for x in args.universes.split(",") if x.strip()):
         tickers += [t for t in load_universe(u) if t not in tickers]

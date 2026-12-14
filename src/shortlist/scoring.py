@@ -228,10 +228,7 @@ def _sue_value(m: StockMetrics, *, sigma_floor: float = _SUE_SIGMA_FLOOR,
 
 def sue_score(m: StockMetrics, t: dict) -> Optional[float]:
     """Backtest-only SUE axis using the default decay/σ priors. None when the band, the
-    inputs or the σ-guard abstain.
-
-    Not reachable from the price-only or XBRL backtests (no earnings history); it rides
-    only the snapshot-replay path (SnapshotSignalSource)."""
+    inputs or the σ-guard abstain."""
     if "sue" not in t:
         return None
     v = _sue_value(m)

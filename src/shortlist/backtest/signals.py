@@ -89,7 +89,8 @@ class SueSignalSource:
     """Reconstructs the SUE axis at a historical date from Alpha Vantage earnings history
     (`backtest/earnings_history.py`) through the live bridge and scorer, beside the
     production momentum sub-score for the `sue~momentum` pair. `earnings` maps a ticker to
-    its cached `quarterlyEarnings` rows.
+    its cached `quarterlyEarnings` rows. The decay anchor is the true report date, not the
+    live leg's quarter-end proxy (see the pre-registration).
     """
     name = "sue"
 
@@ -107,16 +108,19 @@ class SueSignalSource:
         hist = self.histories.get(ticker.upper())
         if not rows or hist is None:
             return None
-        e = earnings_asof(rows, as_of)
-        if e is None:
-            return None
         dates, closes = hist.through(as_of)
         if len(closes) < self.min_history:
+            return None
+        # The forward return starts at the last close on or before as_of, so a weekend or
+        # holiday as_of must not admit a report made after that close.
+        close_day = dates[-1]
+        e = earnings_asof(rows, close_day)
+        if e is None:
             return None
         spy_dates, spy_closes = self.spy.through(as_of)
         snap = snapshot_from_closes_dated(ticker.upper(), dates, closes, spy_dates, spy_closes)
         # The bridge ages the report against snap.as_of, which defaults to the wall clock.
-        snap.as_of = as_of.isoformat()
+        snap.as_of = close_day.isoformat()
         snap.earnings = e
         m = snapshot_to_metrics(snap)
         sig: dict[str, float] = {}

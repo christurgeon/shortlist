@@ -89,11 +89,14 @@ are backtest-only; live status is in `docs/SCORING.md` → Optional legs.
 
 **SUE has its own source (`--source sue`).** Neither prices nor companyfacts carry earnings
 surprises. `SueSignalSource` rebuilds the live `Earnings` section at each date from Alpha Vantage
-`EARNINGS` history (only reports dated strictly before T, the newest 4) and scores it through
+`EARNINGS` history (only reports public by the close the return starts from, the newest 4)
+and scores it through
 the real bridge and `scoring.sue_score`, beside `momentum` for the `sue~momentum` pair.
-Histories are cached one file per ticker under `--av-cache-dir`. A run spends at most
-`--av-max-calls` requests on missing ones, and `shortlist-accumulate av-earnings` (on the
-accumulate timer) fills them 10 a day. Below 90% coverage the run prints EXPLORATORY. Pass rules:
+Histories are cached one file per ticker under `--av-cache-dir` (default
+`~/.cache/shortlist/av_earnings`, shared by every checkout). `shortlist-accumulate av-earnings`
+(on the accumulate timer) fills them 10 a day; a backtest run spends none unless
+`--av-max-calls` says so. A ticker the vendor cannot serve leaves a marker and is retried after
+30 days, behind untried tickers. Below 90% coverage the run prints EXPLORATORY. Pass rules:
 `docs/audits/2026-12-14-sue-alphavantage-prereg.md`. `momentum.sue` stays OFF until that
 verdict; snapshot replay also emits `sue`.
 
