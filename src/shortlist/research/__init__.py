@@ -119,25 +119,29 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
 
 
 def _alphavantage_sections(assessment, card, config: dict) -> None:
-    """The consensus and earnings-call sections. Display-only, so they run after assess()."""
-    rcfg = config.get("research") or {}
-    want_c = (rcfg.get("consensus") or {}).get("enabled", False)
-    want_t = (rcfg.get("transcript") or {}).get("enabled", False)
-    from .. import alphavantage
-    acfg = alphavantage.config_block(config)
-    if not (acfg["enabled"] and (want_c or want_t)):
-        return
-    from . import consensus, transcript
+    """The consensus and earnings-call sections. Display-only, so they run after assess().
+    Never raises: a section must not drop the brief."""
     try:
+        rcfg = config.get("research") or {}
+        want_c = bool((rcfg.get("consensus") or {}).get("enabled", False))
+        want_t = bool((rcfg.get("transcript") or {}).get("enabled", False))
+        from .. import alphavantage
+        acfg = alphavantage.config_block(config)
+        if not (acfg["enabled"] and (want_c or want_t)):
+            return
+        from . import consensus, transcript
         client = alphavantage.Client(acfg)
-    except Exception as e:  # noqa: BLE001 — a section must never drop the brief
-        _log_abstain("alphavantage client failed", card.ticker, e)
-        return
-    section, rows = consensus.fetch(card, client)
-    if want_c:
-        assessment.consensus = section
-    if want_t:
-        assessment.transcript = transcript.fetch_section(card, config, client, rows)
+        section, rows = consensus.fetch(card, client)
+        if want_c:
+            assessment.consensus = section
+        if want_t:
+            t = transcript.fetch_section(card, config, client, rows,
+                                         calendar_reason="" if rows else section.text)
+            assessment.transcript = t
+            # The summary is a second model call; the run's reported cost includes it.
+            assessment.cost_usd = (assessment.cost_usd or 0.0) + (t.cost_usd or 0.0)
+    except Exception as e:  # noqa: BLE001
+        _log_abstain("alphavantage sections failed", card.ticker, e)
 
 
 def _filtered_reason(card) -> str:

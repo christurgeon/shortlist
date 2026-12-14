@@ -118,7 +118,8 @@ def section_from_rows(rows: list, today: date, as_of: str) -> ConsensusSection:
         return ConsensusSection(NONE, "No estimates for a future period.", as_of)
     return ConsensusSection(
         SHOWN, "", as_of,
-        rows=[ConsensusRow(f"{label} {r['date']}", _row_text(r)) for label, r in shown],
+        rows=[ConsensusRow(f"{label} {_date(r['date']).isoformat()}", _row_text(r))
+              for label, r in shown],
         raw=[r for _, r in shown])
 
 

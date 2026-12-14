@@ -67,7 +67,7 @@ def test_quota_notice_with_http_200_exhausts_the_day_and_is_not_alerted(tmp_path
 def test_premium_and_key_notices_are_denied(tmp_path):
     for text in ("This is a premium endpoint.", "the parameter apikey is invalid or missing"):
         assert av.classify_message({"Information": text})[0] == av.DENIED
-    assert av.classify_message({"Error Message": "Invalid API call."})[0] == av.SCHEMA
+    assert av.classify_message({"Error Message": "Invalid API call."})[0] == av.ERROR
     assert av.classify_message({"Information": QUOTA_TEXT})[0] == av.QUOTA
     assert av.classify_message({"estimates": []}) is None
 
@@ -86,8 +86,8 @@ def test_empty_answers_are_healthy_and_never_cached(tmp_path):
                       cache=cache)
     assert c.earnings_estimates("ZZZZ").status == av.EMPTY
     assert c.transcript("MSFT", "2027Q4").status == av.EMPTY
-    assert c.transcript("MSFT", "2027Q4").status == av.EMPTY
-    assert len(seen) == 3
+    assert c.transcript("MSFT", "2027Q4").status == av.EMPTY    # remembered for the day
+    assert len(seen) == 2
     assert _health(tmp_path)["status"] == "ok"
 
 
@@ -144,3 +144,49 @@ def test_requests_are_spaced_through_the_shared_file(tmp_path, monkeypatch):
     assert b.take(NOW) and slept == []
     t[0] += 0.2
     assert other.take(NOW) and slept == [pytest.approx(1.0)]
+
+
+def _no_sleep(_s):
+    return None
+
+
+def _take_many(path, n, out):
+    b = av.DailyBudget(path, 25, sleep=_no_sleep)
+    out.put(sum(b.take(NOW) for _ in range(n)))
+
+
+def test_the_budget_holds_across_processes(tmp_path, monkeypatch):
+    import multiprocessing as mp
+    monkeypatch.setattr(av, "MIN_INTERVAL_S", 0.0)
+    ctx = mp.get_context("spawn")
+    out = ctx.Queue()
+    procs = [ctx.Process(target=_take_many, args=(str(tmp_path / "b.json"), 20, out))
+             for _ in range(4)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(30)
+    assert sum(out.get(timeout=5) for _ in procs) == 25
+
+
+def test_a_notice_never_carries_the_key(tmp_path):
+    notice = {"Information": "We have detected your API key as KEY123 and this is a premium "
+                             "endpoint."}
+    c, _ = _client(tmp_path, [notice])
+    r = c.earnings_estimates("MSFT")
+    assert r.status == av.DENIED and "KEY123" not in r.detail
+    assert "KEY123" not in (tmp_path / "health.json").read_text()
+
+
+def test_a_late_request_does_not_reset_a_newer_day(tmp_path):
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, sleep=lambda s: None)
+    tomorrow = datetime(2026, 12, 15, 0, 1, tzinfo=timezone.utc)
+    assert b.take(tomorrow)
+    b.exhaust(NOW)
+    state = json.loads((tmp_path / "b.json").read_text())
+    assert state["day"] == "2026-12-15" and state["used"] == 1 and not state["exhausted"]
+
+
+def test_default_paths_are_outside_the_checkout():
+    assert av._DEFAULTS["budget_path"].startswith("~/")
+    assert av._DEFAULTS["health_path"].startswith("~/")

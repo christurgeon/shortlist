@@ -37,7 +37,7 @@ QUOTA, DENIED, SCHEMA, ERROR = (source_health.QUOTA, source_health.DENIED,
                                 source_health.SCHEMA, source_health.ERROR)
 
 _DEFAULTS = {"enabled": False, "daily_budget": 25, "timeout": 20,
-             "budget_path": ".cache/alphavantage_budget.json",
+             "budget_path": "~/.cache/shortlist/alphavantage_budget.json",
              "health_path": source_health.DEFAULT_PATH}
 
 _MESSAGE_KEYS = ("Information", "Note", "Error Message")
@@ -45,8 +45,12 @@ _lock = threading.Lock()
 
 
 def config_block(config: Optional[dict]) -> dict:
+    """The block with defaults; paths are user-expanded so every checkout can share them."""
     raw = (config or {}).get("alphavantage")
-    return {**_DEFAULTS, **(raw if isinstance(raw, dict) else {})}
+    cfg = {**_DEFAULTS, **(raw if isinstance(raw, dict) else {})}
+    for k in ("budget_path", "health_path"):
+        cfg[k] = os.path.expanduser(str(cfg[k]))
+    return cfg
 
 
 @dataclass
@@ -77,7 +81,8 @@ def classify_message(body: dict) -> Optional[tuple[str, str]]:
                 return QUOTA, text
             if "premium" in low or "apikey" in low or "api key" in low:
                 return DENIED, text
-            return SCHEMA, text
+            # "Invalid API call" also answers a bad symbol, so one alone must not alert.
+            return ERROR, text
     return None
 
 
@@ -125,13 +130,19 @@ class DailyBudget:
                     s = json.loads(fh.read() or "{}")
                 except json.JSONDecodeError:
                     s = {}
-                if not isinstance(s, dict) or s.get("day") != day:
-                    s = {"day": day, "used": 0, "exhausted": False,
-                         "last": s.get("last", 0) if isinstance(s, dict) else 0}
+                if not isinstance(s, dict):
+                    s = {}
+                # A request that started before midnight must not reset a newer day.
+                if str(s.get("day") or "") < day:
+                    s = {"day": day, "used": 0, "exhausted": False, "empty": {},
+                         "last": s.get("last", 0)}
                 yield s
                 fh.seek(0)
                 fh.truncate()
                 fh.write(json.dumps(s))
+                # Flush before the unlock, or another process reads the truncated file.
+                fh.flush()
+                os.fsync(fh.fileno())
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
@@ -148,7 +159,18 @@ class DailyBudget:
 
     def exhaust(self, now: datetime) -> None:
         with self._state(now) as s:
-            s["exhausted"] = True
+            if s["day"] == now.date().isoformat():
+                s["exhausted"] = True
+
+    def is_empty(self, key: str, now: datetime) -> bool:
+        """True when `key` got an empty answer earlier this UTC day."""
+        with self._state(now) as s:
+            return s["day"] == now.date().isoformat() and key in (s.get("empty") or {})
+
+    def mark_empty(self, key: str, now: datetime) -> None:
+        with self._state(now) as s:
+            if s["day"] == now.date().isoformat():
+                s.setdefault("empty", {})[key] = 1
 
 
 def _http_get(params: dict, deadline_s: float, transport: Any) -> tuple[int, Any]:
@@ -245,6 +267,7 @@ class Client:
         notice = classify_message(body) if isinstance(body, dict) else None
         if notice:
             status, text = notice
+            text = redact_secrets(text.replace(self.key, "***"))
             if status == THROTTLED:
                 raise _Refused(THROTTLED, text)
             if status == QUOTA:
@@ -264,6 +287,9 @@ class Client:
         if not self.key:
             return Result(NO_KEY, detail="ALPHAVANTAGE_API_KEY is not set")
         fetched = False
+        empty_key = json.dumps([function, params], sort_keys=True)
+        if self.budget.is_empty(empty_key, self._now()):
+            return Result(EMPTY, detail="empty earlier today")
 
         def fetcher():
             nonlocal fetched
@@ -274,6 +300,8 @@ class Client:
             body = self.cache.get_or_fetch(SOURCE, function, params, fetcher)
             return Result(OK, _rows(body, list_key, required), from_cache=not fetched)
         except _Refused as r:
+            if r.status == EMPTY:
+                self.budget.mark_empty(empty_key, self._now())
             return Result(r.status, detail=r.detail)
         except Exception as e:  # noqa: BLE001 — never-raises contract
             return Result(ERROR, detail=redact_secrets(str(e).replace(self.key, "***")))

@@ -21,7 +21,7 @@ from typing import Optional
 
 from .env import redact_secrets
 
-DEFAULT_PATH = ".cache/source_health.json"
+DEFAULT_PATH = "~/.cache/shortlist/source_health.json"
 
 OK, QUOTA, DENIED, SCHEMA, ERROR = "ok", "quota", "denied", "schema", "error"
 # QUOTA is expected on a free tier and is never alerted. ERROR (network, HTTP 5xx) alerts
@@ -71,7 +71,7 @@ def record(source: str, status: str, detail: str = "", *, path: str = DEFAULT_PA
     """Record the outcome of one real request to `source`."""
     try:
         ts = _now(now).strftime("%Y-%m-%d %H:%M UTC")
-        with _locked(Path(path)) as data:
+        with _locked(Path(path).expanduser()) as data:
             e = data.get(source) if isinstance(data.get(source), dict) else {}
             prev = e.get("status")
             e["streak"] = (int(e.get("streak") or 0) + 1) if status == prev else 1
@@ -95,7 +95,7 @@ def pending_alerts(*, path: str = DEFAULT_PATH, now: Optional[datetime] = None) 
     one when a source that was alerted is healthy again. Never raises."""
     out: list[str] = []
     try:
-        p = Path(path)
+        p = Path(path).expanduser()
         if not p.exists():
             return []
         day = _now(now).date().isoformat()

@@ -39,8 +39,13 @@ def _no_alphavantage_key(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _isolate_alphavantage_state(tmp_path, monkeypatch):
-    """Keep the default budget file and health ledger out of the repo's .cache/."""
+    """Keep the budget file and health ledger out of the shared ~/.cache/shortlist/, whatever
+    paths a test's config names."""
     from shortlist import alphavantage
-    monkeypatch.setattr(alphavantage, "_DEFAULTS", {
-        **alphavantage._DEFAULTS, "budget_path": str(tmp_path / "av_budget.json"),
-        "health_path": str(tmp_path / "source_health.json")})
+    real = alphavantage.config_block
+
+    def isolated(config):
+        return {**real(config), "budget_path": str(tmp_path / "av_budget.json"),
+                "health_path": str(tmp_path / "source_health.json")}
+
+    monkeypatch.setattr(alphavantage, "config_block", isolated)

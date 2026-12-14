@@ -127,7 +127,7 @@ def test_sections_run_after_assess_and_reach_the_record_and_report(tmp_path, mon
         order.append("consensus")
         return consensus.section_from_rows(ROWS, NOW.date(), "as-of"), ROWS
 
-    def fake_transcript(card, config, client, rows):
+    def fake_transcript(card, config, client, rows, **kw):
         order.append("transcript")
         assert rows is ROWS
         return transcript.TranscriptSection(
@@ -176,3 +176,55 @@ def test_sections_are_off_without_the_client_block(tmp_path, monkeypatch):
 def test_a_record_without_the_sections_loads_as_none():
     vm = _assessment_vm({"thesis": {}})
     assert vm.consensus is None and vm.transcript is None
+
+
+def test_52_53_week_and_retail_calendars():
+    assert transcript.fiscal_quarter(date(2023, 10, 1), 9) == "2023Q4"    # AAPL-shaped
+    assert transcript.fiscal_quarter(date(2026, 5, 3), 1) == "2027Q1"     # retail, Feb start
+    rows = [{"horizon": "fiscal year", "date": "2026-01-31"},
+            {"horizon": "fiscal year", "date": "2027-02-01"},
+            {"horizon": "fiscal year", "date": "2018-12-31"}]
+    assert transcript.fy_end_month(rows) == 1
+
+
+def test_the_speaker_is_management_when_an_analyst_repeats_the_line():
+    turns = [{"speaker": "Analyst X", "title": "Analyst, Bank", "content": "You said " + GOOD_QUOTE},
+             {"speaker": "Amy Hood", "title": "CFO", "content": "Again, " + GOOD_QUOTE}]
+    pts, _ = transcript.verify({"points": [{"topic": "guidance", "point": "p",
+                                            "quote": GOOD_QUOTE}]}, turns, 6)
+    assert pts[0].speaker == "Amy Hood"
+    pts, _ = transcript.verify({"points": [{"topic": "guidance", "point": "p",
+                                            "speaker": "Analyst X", "quote": GOOD_QUOTE}]},
+                               turns, 6)
+    assert pts[0].speaker == "Analyst X"
+
+
+def test_without_a_calendar_the_estimates_reason_is_shown():
+    s = transcript.fetch_section(CARD, {}, FakeClient(), [], now=NOW, runner=_runner([]),
+                                 calendar_reason="Not shown: no Alpha Vantage key is set.")
+    assert s.text == "Not shown: no Alpha Vantage key is set."
+
+
+def test_display_only_knobs_do_not_move_the_brief_cache_key():
+    from shortlist.research import cachekey
+    assert {"consensus", "transcript"} <= set(cachekey._CONFIG_SKIP)
+
+
+def test_the_summary_cost_is_added_to_the_brief(monkeypatch):
+    a = _assessment()
+    a.cost_usd = 0.4
+    monkeypatch.setattr(consensus, "fetch", lambda card, client: (
+        consensus.section_from_rows(ROWS, NOW.date(), "t"), ROWS))
+    monkeypatch.setattr(transcript, "fetch_section", lambda *a_, **k: transcript.TranscriptSection(
+        transcript.SHOWN, cost_usd=0.05))
+    research._alphavantage_sections(a, CARD, {
+        "research": {"consensus": {"enabled": True}, "transcript": {"enabled": True}},
+        "alphavantage": {"enabled": True}})
+    assert abs(a.cost_usd - 0.45) < 1e-9
+
+
+def test_a_malformed_block_never_drops_the_brief():
+    a = _assessment()
+    research._alphavantage_sections(a, CARD, {"research": {"consensus": "yes"},
+                                              "alphavantage": {"enabled": True}})
+    assert a.consensus is None

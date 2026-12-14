@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import sys
 import time
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Callable, Optional
@@ -74,18 +73,29 @@ def config_block(config: Optional[dict]) -> dict:
     return {**_DEFAULTS, **(raw if isinstance(raw, dict) else {})}
 
 
+def _month(d: date) -> tuple[int, int]:
+    """(year, month) of the month a period end belongs to. A 52/53-week year can end a few
+    days into the next month (2023-10-01 closes September)."""
+    if d.day <= 7:
+        return (d.year - 1, 12) if d.month == 1 else (d.year, d.month - 1)
+    return d.year, d.month
+
+
 def fy_end_month(estimate_rows: list) -> Optional[int]:
-    """The fiscal year-end month, from the vendor's fiscal-year estimate rows."""
-    months = Counter(d.month for r in estimate_rows
-                     if r.get("horizon") == "fiscal year" and (d := _date(r.get("date"))))
-    return months.most_common(1)[0][0] if months else None
+    """The fiscal year-end month, from the newest fiscal-year estimate row: older rows can
+    predate a change of year end."""
+    ends = [d for r in estimate_rows
+            if r.get("horizon") == "fiscal year" and (d := _date(r.get("date")))]
+    return _month(max(ends))[1] if ends else None
 
 
 def fiscal_quarter(period_end: date, fy_month: int) -> str:
     """The vendor's "YYYYQn" for a quarter ending `period_end`. The fiscal year is named by
-    the calendar year it ends in (MSFT's year to June 2027 is FY2027)."""
-    months_in = (period_end.month - fy_month - 1) % 12 + 1
-    year = period_end.year if period_end.month <= fy_month else period_end.year + 1
+    the calendar year it ends in (MSFT's year to June 2027 is FY2027). An issuer that names
+    the year by its start gets no transcript, which the section reports."""
+    y, m = _month(period_end)
+    months_in = (m - fy_month - 1) % 12 + 1
+    year = y if m <= fy_month else y + 1
     return f"{year}Q{(months_in + 2) // 3}"
 
 
@@ -123,17 +133,30 @@ def verify(payload: Any, turns: list, max_points: int) -> tuple[list[TranscriptP
         if not isinstance(p, dict):
             dropped += 1
             continue
-        quote = str(p.get("quote") or "").strip().strip('"“”')
-        where = _locate(_norm(quote), segments) if len(quote.split()) >= _QUOTE_MIN_WORDS else None
-        point = str(p.get("point") or "").strip()
-        if where is None or not point:
+        quote = " ".join(str(p.get("quote") or "").split()).strip('"“”')
+        point = " ".join(str(p.get("point") or "").split())
+        hits = ([i for i, seg in enumerate(segments) if _locate(_norm(quote), [seg])]
+                if len(quote.split()) >= _QUOTE_MIN_WORDS else [])
+        if not hits or not point:
             dropped += 1
             continue
-        turn = turns[int(where)]
+        turn = turns[_best_turn(hits, turns, str(p.get("speaker") or ""))]
         topic = str(p.get("topic") or "").strip().lower()
         kept.append(TranscriptPoint(topic if topic in TOPICS else "other", point,
                                     str(turn.get("speaker") or "?"), quote))
     return kept, dropped
+
+
+def _best_turn(hits: list[int], turns: list, claimed: str) -> int:
+    """Of the turns that contain the quote: the claimed speaker's, else one not by an
+    analyst (who may be reading management's words back), else the first."""
+    for i in hits:
+        if claimed and str(turns[i].get("speaker") or "").lower() == claimed.lower():
+            return i
+    for i in hits:
+        if "analyst" not in str(turns[i].get("title") or "").lower():
+            return i
+    return hits[0]
 
 
 def summarize(ticker: str, label: str, turns: list, cfg: dict, model: str,
@@ -164,10 +187,11 @@ def summarize(ticker: str, label: str, turns: list, cfg: dict, model: str,
 
 
 def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estimate_rows: list,
-                  *, now: Optional[datetime] = None,
+                  *, calendar_reason: str = "", now: Optional[datetime] = None,
                   runner: Callable[..., claude_cli.CliResult] = claude_cli.run
                   ) -> TranscriptSection:
-    """The section for the brief. Spends at most two vendor requests. Never raises."""
+    """The section for the brief. Spends at most two vendor requests. `calendar_reason` says
+    why `estimate_rows` is empty. Never raises."""
     now = now or datetime.now(timezone.utc)
     as_of = now.strftime("%Y-%m-%d %H:%M UTC")
     ticker = str(getattr(card, "ticker", "") or "")
@@ -176,12 +200,13 @@ def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estima
         fy = fy_end_month(estimate_rows)
         ends = _held_quarters(estimate_rows, now.date()) if fy else []
         if not ends:
-            return TranscriptSection(UNAVAILABLE, "Not shown: no fiscal calendar, because the "
-                                     "estimates feed returned nothing for this brief.", as_of)
-        res, end = None, None
-        for end in ends:
-            res = client.transcript(ticker, fiscal_quarter(end, fy))
+            return TranscriptSection(UNAVAILABLE, calendar_reason or "Not shown: no fiscal "
+                                     "calendar for this company.", as_of)
+        res, end = None, ends[0]
+        for e in ends:
+            res = client.transcript(ticker, fiscal_quarter(e, fy))
             if res.status != av.EMPTY:
+                end = e
                 break
         quarter = fiscal_quarter(end, fy)
         label = f"FY{quarter[:4]} Q{quarter[-1]} call (quarter ended {end.isoformat()})"

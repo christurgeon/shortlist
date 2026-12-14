@@ -137,21 +137,21 @@ def test_main_returns_1_when_unconfigured(monkeypatch, tmp_path):
 
 
 def test_worker_sends_pending_source_health_alerts_once(tmp_path):
-    from shortlist import source_health
-    path = str(tmp_path / "h.json")
+    from shortlist import alphavantage, source_health
+    path = alphavantage.config_block({})["health_path"]
     source_health.record("alphavantage", source_health.DENIED, "premium endpoint", path=path)
     notifier = FakeNotifier()
-    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0},
-                                 "alphavantage": {"health_path": path}})
+    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}})
     bot._send_health_alerts()
     bot._send_health_alerts()
     alerts = [m for m in notifier.messages if "alphavantage" in m]
     assert len(alerts) == 1 and "premium endpoint" in alerts[0]
 
 
-def test_a_broken_ledger_never_breaks_the_worker(tmp_path):
+def test_a_broken_ledger_never_breaks_the_worker(tmp_path, monkeypatch):
+    from shortlist import alphavantage
+    monkeypatch.setattr(alphavantage, "config_block", lambda c: {"health_path": str(tmp_path)})
     notifier = FakeNotifier()
-    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0},
-                                 "alphavantage": {"health_path": str(tmp_path)}})
+    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}})
     bot._send_health_alerts()
     assert notifier.messages == []

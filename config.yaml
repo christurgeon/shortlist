@@ -299,14 +299,14 @@ cache:
 #      carry real FILING TEXT, so each enters the quote-grounding haystack as its own
 #      labelled segment (docs/RESEARCH.md → Quote verification).
 # Alpha Vantage client (shortlist/alphavantage.py). The free key allows 25 requests a day for
-# the whole account; the bot and the CLI share this file-backed budget. Requests are made only
-# on a brief cache miss. Failures are recorded in `health_path`; the bot alerts on them.
+# the whole account, so the budget path is outside the checkout: the bot (/opt/shortlist) and a
+# dev checkout must share it. Failures go to `health_path`; the bot alerts on them.
 alphavantage:
   enabled: true
   daily_budget: 25
   timeout: 20                  # wall-clock seconds per request; values above 45 read as 45
-  budget_path: .cache/alphavantage_budget.json
-  health_path: .cache/source_health.json
+  budget_path: ~/.cache/shortlist/alphavantage_budget.json
+  health_path: ~/.cache/shortlist/source_health.json
 
 research:
   model: claude-sonnet-5-5     # a judgment call, not a measurement. Reproducibility rests on
@@ -473,7 +473,7 @@ research:
     max_points: 6              # points whose quote is not found in the transcript are dropped
     max_chars: 120000          # transcript text sent to the summary call
     timeout_s: 300
-    max_attempts: 2            # retries only a transient CLI failure
+    max_attempts: 2            # total summary calls; a permanent CLI failure is not retried
   peers:                       # "Peer comparison" section (research/peers.py): Finnhub peer list
                                # and metrics; vendor data, never scored, never a grounding segment.
     enabled: true
