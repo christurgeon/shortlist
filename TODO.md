@@ -15,12 +15,11 @@ Section numbers are stable anchors: `src/`, `tests/` and `config.yaml` cite them
 
 Ideas that are not yet work items live in `docs/ROADMAP.md`.
 
-> **HOW TO PRIORITISE ANYTHING BELOW.** The bar is **"surface interesting stocks the user
-> evaluates, and passes to `/deep` when they want a closer look."** *It is fine for a signal to
-> have no measurable edge* — that is `CLAUDE.md`'s design premise, not a defect.
+> **HOW TO PRIORITISE ANYTHING BELOW.** Follow `CLAUDE.md` → Design premise. Work that
+> measures the buy verdict ranks first. Next is work that makes a *supplied* name easier to
+> judge. A display line or flag still needs no edge. Never tune on interim results.
 >
-> **Discovery is the user's own research**, feeding `/screen` and `/deep`. Work that makes a
-> *supplied* name easier to judge outranks work that measures forward returns.
+> **Discovery is the user's own research**, feeding `/screen` and `/deep`.
 
 ---
 
@@ -54,9 +53,8 @@ owner to approve it.
 
 # 3. Measurement (backtest + snapshot replay)
 
-Ordering note: everything here answers an alpha question, which the prioritisation rule at the
-top ranks *below* work on judging a supplied name. Take these when they are cheap or when they
-unblock something.
+Ordering note: this section measures the buy verdict, so it ranks first under the rule at
+the top.
 
 ## Shipped weight still unvalidated: `insider` (2026-09-25)
 
