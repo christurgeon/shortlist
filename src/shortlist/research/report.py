@@ -161,6 +161,12 @@ def to_markdown(a: QualitativeAssessment, config=None,
         from .news import markdown_lines
         lines += markdown_lines(a.news_items, a.news_status, a.news_as_of, a.news_from,
                                 a.news_truncated)
+    if a.consensus is not None:
+        from .consensus import markdown_lines as consensus_lines
+        lines += consensus_lines(a.consensus)
+    if a.transcript is not None:
+        from .transcript import markdown_lines as transcript_lines
+        lines += transcript_lines(a.transcript)
     if a.peer_table is not None:
         from .peers import markdown_lines as peer_lines
         lines += peer_lines(a.peer_table)

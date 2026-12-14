@@ -72,6 +72,8 @@ _BUCKET_BY_KEY = {
     ("fmp", "cash-flow-statement"): "statements",
     ("fmp", "profile"): "profile",
     ("finnhub", "stock/profile2"): "profile",
+    ("alphavantage", "EARNINGS_ESTIMATES"): "analyst",
+    ("alphavantage", "EARNINGS_CALL_TRANSCRIPT"): "transcript",
 }
 
 _DEFAULT_TTLS = {
@@ -80,6 +82,7 @@ _DEFAULT_TTLS = {
     "analyst": 86400,       # 1d  — grades, targets, recommendations, insider-sentiment
     "statements": 604800,   # 7d  — income/balance/cashflow (change only on a filing)
     "profile": 604800,      # 7d  — company profile
+    "transcript": 2592000,  # 30d — a held call's transcript does not change
     "default": 86400,       # 1d  — any unmapped endpoint
 }
 

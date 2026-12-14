@@ -28,3 +28,19 @@ def _isolate_http_cache(tmp_path, monkeypatch):
     cache_mod.configure_default_cache(enabled=False)
     yield
     cache_mod.reset_default_cache()
+
+
+@pytest.fixture(autouse=True)
+def _no_alphavantage_key(monkeypatch):
+    """The shipped config enables Alpha Vantage. Without this, any test that runs the
+    research phase with a real key in the environment would spend the shared daily quota."""
+    monkeypatch.delenv("ALPHAVANTAGE_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_alphavantage_state(tmp_path, monkeypatch):
+    """Keep the default budget file and health ledger out of the repo's .cache/."""
+    from shortlist import alphavantage
+    monkeypatch.setattr(alphavantage, "_DEFAULTS", {
+        **alphavantage._DEFAULTS, "budget_path": str(tmp_path / "av_budget.json"),
+        "health_path": str(tmp_path / "source_health.json")})

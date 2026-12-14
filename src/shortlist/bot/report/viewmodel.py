@@ -10,8 +10,10 @@ from shortlist.models import ScoreCard, rank_key
 from .theme import SUBS
 
 if TYPE_CHECKING:
+    from shortlist.research.consensus import ConsensusSection
     from shortlist.research.models import PeerTable
     from shortlist.research.reverse_dcf import ImpliedGrowth
+    from shortlist.research.transcript import TranscriptSection
 
 
 @dataclass
@@ -134,6 +136,10 @@ class AssessmentVM:
     # The "Peer comparison" section as research/peers.py recorded it; None on a brief written
     # with the section off and on every brief from before it existed.
     peers: "PeerTable | None" = None
+    # The Alpha Vantage sections as research/consensus.py and research/transcript.py
+    # recorded them; None on a brief written with them off or before they existed.
+    consensus: "ConsensusSection | None" = None
+    transcript: "TranscriptSection | None" = None
     call_stance: str = ""
     call_label: str = ""
     call_conviction: str = ""
@@ -242,8 +248,10 @@ def _news(raw) -> list[NewsVM]:
 
 
 def _assessment_vm(rec: dict) -> AssessmentVM:
+    from ...research.consensus import from_record as consensus_from_record
     from ...research.models import stance_label
     from ...research.peers import from_record as peers_from_record
+    from ...research.transcript import from_record as transcript_from_record
     th = rec.get("thesis") or {}
     sc = rec.get("screening_call") if isinstance(rec.get("screening_call"), dict) else None
     cmm = [str(x) for x in (th.get("what_would_change_my_mind") or [])]
@@ -288,6 +296,8 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
         news_from=str(rec.get("news_from") or ""),
         news_truncated=bool(rec.get("news_truncated")),
         peers=peers_from_record(rec.get("peer_table")),
+        consensus=consensus_from_record(rec.get("consensus")),
+        transcript=transcript_from_record(rec.get("transcript")),
         capital_allocation=rec.get("management_capital_allocation", "") or "",
         call_stance=stance,
         call_label=stance_label(stance) if stance else "",

@@ -298,6 +298,16 @@ cache:
 #      runs after score(). `eightk`, `tenq_risk_update`, `notes` and `exposure_notes`
 #      carry real FILING TEXT, so each enters the quote-grounding haystack as its own
 #      labelled segment (docs/RESEARCH.md → Quote verification).
+# Alpha Vantage client (shortlist/alphavantage.py). The free key allows 25 requests a day for
+# the whole account; the bot and the CLI share this file-backed budget. Requests are made only
+# on a brief cache miss. Failures are recorded in `health_path`; the bot alerts on them.
+alphavantage:
+  enabled: true
+  daily_budget: 25
+  timeout: 20                  # wall-clock seconds per request; values above 45 read as 45
+  budget_path: .cache/alphavantage_budget.json
+  health_path: .cache/source_health.json
+
 research:
   model: claude-sonnet-5-5     # a judgment call, not a measurement. Reproducibility rests on
                                # the cache key (research/cachekey.py), not this string.
@@ -453,6 +463,17 @@ research:
     lookback_days: 30
     max_items: 10              # keeps the most-reported event clusters; shown newest first
     timeout: 10                # wall-clock seconds for the request; values above 45 read as 45
+  consensus:                   # "Consensus estimates" section (research/consensus.py): Alpha
+                               # Vantage EPS estimates and 30-day revisions, DISPLAY ONLY,
+                               # fetched after the model call. Not the eps_revision leg.
+    enabled: true              # needs `alphavantage.enabled`; one request per brief
+  transcript:                  # "Earnings call" section (research/transcript.py): a second
+                               # claude call summarizes the vendor transcript, DISPLAY ONLY.
+    enabled: true              # needs `alphavantage.enabled`; one or two requests per brief
+    max_points: 6              # points whose quote is not found in the transcript are dropped
+    max_chars: 120000          # transcript text sent to the summary call
+    timeout_s: 300
+    max_attempts: 2            # retries only a transient CLI failure
   peers:                       # "Peer comparison" section (research/peers.py): Finnhub peer list
                                # and metrics; vendor data, never scored, never a grounding segment.
     enabled: true

@@ -106,6 +106,11 @@ third-party headlines the model never saw, labelled as not verified. The chat te
 under the same heading at `Detail.FULL` only, and says so when the feed was unavailable
 (`docs/RESEARCH.md` → the recent-news section).
 
+With an Alpha Vantage key, the HTML attachment also folds the **Consensus estimates** and
+**Earnings call** sections, and the chat text lists them at `Detail.FULL` only. When a vendor
+source is refused, changes shape or keeps failing, the bot sends one alert message a day until
+it recovers (`docs/RESEARCH.md` → Alpha Vantage requests, budget and health).
+
 ### Request caps
 
 Soft per-request caps bound reply latency and API cost. Over the cap, the bot runs the first

@@ -446,6 +446,44 @@ def _news_text(a) -> list[str]:
         f"      {it.date} · {it.headline} ({news.reports_label(it.reports)})" for it in a.news]
 
 
+def _vendor_html(h, a) -> list[str]:
+    """The vendor-data sections the model did not write, in report order."""
+    parts = [_news_html(h, a)] if a.news_status else []
+    if a.consensus is not None:
+        parts.append(_consensus_html(h, a.consensus))
+    if a.transcript is not None:
+        parts.append(_transcript_html(h, a.transcript))
+    if a.peers is not None:
+        parts.append(_peers_html(h, a.peers))
+    return parts
+
+
+def _consensus_html(h, s) -> str:
+    """The "Consensus estimates" section, folded. Every value is escaped."""
+    from ...research import consensus
+    body = h.tag("p", consensus.NOTE.format(as_of=s.as_of or "?"), _class="muted")
+    if s.status != consensus.SHOWN:
+        body += h.tag("p", s.text)
+    else:
+        body += h.raw("ul", "".join(h.raw("li", h.tag("b", r.label + ": ") + h.esc(r.text))
+                                    for r in s.rows))
+    return _fold(h, consensus.HEADING, body)
+
+
+def _transcript_html(h, s) -> str:
+    """The "Earnings call" section, folded. Every value is escaped."""
+    from ...research import transcript
+    body = h.tag("p", transcript.note(s), _class="muted")
+    if s.status != transcript.SHOWN:
+        body += h.tag("p", s.text)
+    else:
+        body += h.raw("ul", "".join(
+            h.raw("li", h.tag("b", p.topic.capitalize() + ": ") + h.esc(p.point) +
+                  h.tag("div", f'{p.speaker}: "{p.quote}"', _class="muted"))
+            for p in s.points))
+    return _fold(h, transcript.HEADING, body)
+
+
 def _peers_html(h, t) -> str:
     """The "Peer comparison" section, folded. Every value is escaped."""
     from ...research import peers
@@ -557,10 +595,7 @@ class _Research:
                 lis = "".join(h.tag("li", x) for x in a.change_my_mind)
                 parts.append(h.raw("div", h.tag("b", "What would change my mind") +
                                    h.raw("ul", lis), _class="block"))
-            if a.news_status:
-                parts.append(_news_html(h, a))
-            if a.peers is not None:
-                parts.append(_peers_html(h, a.peers))
+            parts += _vendor_html(h, a)
             if a.reconciliation:
                 lis = "".join(h.raw("li", h.esc(f"{c.signal}: {c.tension}") +
                                     _evidence_html(h, c.status, c.filing_says, c.source))
@@ -620,6 +655,12 @@ class _Research:
                     out.append(_capital_allocation_text(a))
                 if a.news_status:
                     out += _news_text(a)
+                if a.consensus is not None:
+                    from ...research.consensus import text_lines as consensus_text_lines
+                    out += consensus_text_lines(a.consensus)
+                if a.transcript is not None:
+                    from ...research.transcript import text_lines as transcript_text_lines
+                    out += transcript_text_lines(a.transcript)
                 if a.peers is not None:
                     from ...research.peers import text_lines as peer_text_lines
                     out += peer_text_lines(a.peers)

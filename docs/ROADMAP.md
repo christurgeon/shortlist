@@ -27,13 +27,15 @@ to help a human judge the name.
 - **A gate-impact backtest.** The stage-aware `negative_fcf` excuse and the leverage thresholds
   are unfitted priors. `XbrlSignalSource` emits sub-score axes and never calls `check_gates`, so
   measuring a gate needs a cohort comparison (excused vs gated names).
-- **The dead `eps_revision` leg.** It is always `None`. Finnhub returns 403, FMP estimates are
-  paid, and Yahoo is IP-blocked on the VPS. **Candidate free route, unverified:** third-party
-  pages report that Alpha Vantage `EARNINGS_ESTIMATES` works on a free key. They report the
-  current EPS and revenue estimates and their averages 7/30/60/90 days earlier. They also
-  report up/down revision counts for 7 and 30 days. Probe from the VPS before any design.
-  Start as a `/deep` display line. A scored leg needs history, so it needs its own bounded
-  accumulate budget, approved by a pre-registration.
+- **The dead `eps_revision` leg.** It is always `None`. Alpha Vantage `EARNINGS_ESTIMATES`
+  works on the free key (probed from the VPS 2026-12-14) and now feeds the `/deep` consensus
+  section only. Its past-quarter rows back to 2017 carry non-zero revision counts, so the vendor
+  seems to freeze each row near its report. That could be a revision history, but whether the
+  rows are point-in-time is not verified. A scored leg needs that check and a pre-registration.
+- **SUE from Alpha Vantage `EARNINGS`.** Free, with the estimate, actual, report date and
+  pre/post-market timing for each quarter (MSFT and KO back to 1996, ESQ to 2017). This could
+  unblock the `momentum.sue` test that a paid Finnhub tier blocks (`SCORING.md`). Check first
+  whether `estimatedEPS` is the consensus before each report or a later restatement.
 - **Price refinements, all computable from the price history we hold.** 52-week-high proximity
   (George & Hwang 2004), the MAX effect (Bali, Cakici & Whitelaw 2011), vol-scaled momentum
   (Barroso & Santa-Clara 2015). None measured.
@@ -41,12 +43,6 @@ to help a human judge the name.
 
 ### `/deep`
 
-- **Earnings-call transcripts.** The most current management signal. **Candidate free
-  route, unverified:** Alpha Vantage `EARNINGS_CALL_TRANSCRIPT` has no premium label, and
-  third-party pages report that it works on a free key. Probe from the VPS before any design,
-  and check the Alpha Vantage terms before quotes reach Telegram. A vendor transcript is not
-  filing text. Keep it out of the quote-verification haystack (`CLAUDE.md` → `/deep` grounding
-  is per-segment) unless the same change amends that rule and `docs/RESEARCH.md`.
 - **DEF 14A narrative sections** (related-party transactions, CD&A). The proxy is ~350K
   characters; the shipped line reads only its structured XBRL fields.
 - **Form 20-F issuers** (ASML, TSM, NVO). edgartools' `TwentyF` exposes the right sections, but
@@ -61,10 +57,12 @@ to help a human judge the name.
 ### Data and measurement
 
 - **The FMP quota** is over-subscribed: `TODO.md` §4.
-- **The Alpha Vantage free quota is 25 calls a day for the whole account.** The bot and
-  `shortlist-accumulate` are separate processes, so a budget must be file-backed and shared,
-  like the sec.gov throttle. Fetch only on a brief cache miss.
-- **Feeds never wired, all unvetted:** Alpha Vantage (see the two candidate routes above), Tiingo
+- **The Alpha Vantage free quota is 25 calls a day for the whole account**, already shared
+  with `/deep` (`RESEARCH.md` → Alpha Vantage requests). A backtest pull must fit in the same
+  file-backed budget or run on days the bot is idle.
+- **Alpha Vantage `LISTING_STATUS` (delisted).** One request returns every delisted US symbol
+  with its date. A cheap second check on the `shortlist-calls` price-gap delisting rule.
+- **Feeds never wired, all unvetted:** Tiingo
   (a fundamentals cross-check), GDELT news tone, Wikimedia pageviews, Google Trends.
 - **A portfolio simulation with turnover and costs**, the real "does the composite make money"
   test. Blocked on snapshot history, like the composite weight fit (`BACKTEST.md`).
@@ -79,7 +77,7 @@ price on the day you decide; these change.
   universes stop being an upper bound and `shortlist-calls` loses fewer tickers.
 - **FMP Starter.** Clears the quota limit in `TODO.md` §4 and restores `gross_profit`.
 - **Transcript APIs** (FMP's top tier, ROIC.ai, Quartr). Only if the free Alpha Vantage route
-  fails its probe.
+  stops working.
 - **Consensus estimate history** (Zacks, FactSet, LSEG I/B/E/S). Needed to backtest a revision
   leg. Institutional pricing; out of reach for this project.
 

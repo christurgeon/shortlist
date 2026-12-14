@@ -497,8 +497,19 @@ class TelegramBot:
                 break
             try:
                 self._handle_safely(cmd)
+                self._send_health_alerts()
             finally:
                 self._queue.task_done()
+
+    def _send_health_alerts(self) -> None:
+        """Vendor-source failures recorded during the command (source_health). Never raises."""
+        try:
+            from .. import alphavantage, source_health
+            path = alphavantage.config_block(self.config)["health_path"]
+            for msg in source_health.pending_alerts(path=path):
+                self.notifier.send_message(msg)
+        except Exception as e:  # noqa: BLE001 — an alert must not kill the worker
+            print(f"shortlist-bot: health alert failed ({redact_secrets(e)})", file=sys.stderr)
 
     def _dispatch(self, update: dict) -> None:
         # Poll-thread only: validate + enqueue. NO network here (chat-action lives in the

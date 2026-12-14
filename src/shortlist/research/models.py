@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from .consensus import ConsensusSection
+    from .transcript import TranscriptSection
 
 TRAJECTORIES = ("widening", "stable", "eroding")
 
@@ -395,6 +399,10 @@ class QualitativeAssessment:
     news_truncated: bool = False    # the feed's article cap cut the window short
     # The "Peer comparison" section (research/peers.py), fetched AFTER assess() returns.
     peer_table: Optional[PeerTable] = None
+    # Alpha Vantage sections (research/consensus.py, research/transcript.py), fetched AFTER
+    # assess() returns. None means the section was off.
+    consensus: Optional[ConsensusSection] = None
+    transcript: Optional[TranscriptSection] = None
     screening_call: Optional[ScreeningCall] = None
 
     @property
