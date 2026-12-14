@@ -1,0 +1,114 @@
+{
+ "payload": {
+  "industry": {
+   "read": "Small-business demand is positive but uneven: BILL core revenue and Square gross profit grew about 14%, while PAYX Management Solutions grew 4% and NRDS SMB revenue grew 6%. Consumer finance signals conflict: Cash App gross profit grew 27%, but NRDS guides Q4 revenue down 13% on weaker areas that can overlap with Credit Karma. HRB reaffirmed its outlook, so the tax peer shows no new weakness, but its first quarter is seasonally small and gives little evidence for TurboTax.",
+   "points": [
+    {
+     "ticker": "BILL",
+     "topic": "demand",
+     "point": "Core revenue grew 14.3% and was above the company outlook. The figure is net of card rewards after a presentation change.",
+     "quote": "core revenue of $316.4 million, which grew 14.3% year-over-year, were above those ranges"
+    },
+    {
+     "ticker": "HUBS",
+     "topic": "outlook",
+     "point": "HubSpot guides Q4 revenue growth of 12%, compared with 17% in Q3. HubSpot sells marketing software, so this is relevant to Mailchimp.",
+     "quote": "Total revenue is expected to be in the range of $945.0 million to $947.0 million, up 12% year over year"
+    },
+    {
+     "ticker": "HUBS",
+     "topic": "pricing",
+     "point": "HubSpot says that its move to AI outcomes changes its product and pricing. It gives no price figures.",
+     "quote": "That shift is transforming product, pricing and how we serve our customers."
+    }
+   ]
+  },
+  "guidance": [
+   {
+    "metric": "Total revenue",
+    "period": "FY2027",
+    "current": "$23,081M to $23,365M (8% to 9% growth)",
+    "previous": "$23,279M to $23,512M (9% to 10% growth)",
+    "change": "cut",
+    "basis": "GAAP. Excludes any impact from the pending Mailchimp sale, so the Mailchimp segment remains in the total. The cut reflects the Credit Karma change.",
+    "quote": "Total Revenue $23,081 to 8% to 9% $23,365",
+    "kind": "revenue",
+    "period_end": "2027-07-31",
+    "period_type": "year"
+   },
+   {
+    "metric": "Credit Karma revenue",
+    "period": "FY2027",
+    "current": "$2,721M to $2,826M (3% to 7% growth)",
+    "previous": "$2,919M to $2,973M (11% to 13% growth)",
+    "change": "cut",
+    "basis": "GAAP. Part of Consumer revenue. The supplied text gives no reason for the change.",
+    "quote": "Credit Karma $2,721 to 3% to 7% $2,826",
+    "kind": "revenue",
+    "period_end": "2027-07-31",
+    "period_type": "year"
+   },
+   {
+    "metric": "Mailchimp revenue",
+    "period": "FY2027",
+    "current": "$1,256M to $1,266M (-1% to 0% growth)",
+    "previous": "$1,256M to $1,266M (-1% to 0% growth)",
+    "change": "reaffirmed",
+    "basis": "GAAP. Excludes any impact from the pending sale. Intuit will update guidance when the sale closes, which it expects in early calendar 2027.",
+    "quote": "Mailchimp $1,256 to (1)% to 0% $1,266",
+    "kind": "revenue",
+    "period_end": "2027-07-31",
+    "period_type": "year"
+   },
+   {
+    "metric": "Non-GAAP diluted EPS",
+    "period": "FY2027",
+    "current": "$22.88 to $23.12 (23% to 24% growth)",
+    "previous": "$22.88 to $23.12 (23% to 24% growth)",
+    "change": "reaffirmed",
+    "basis": "Non-GAAP, after a $5.81 per share impact from share-based compensation expense (August document). Excludes any impact from the pending Mailchimp sale.",
+    "quote": "Diluted $20.12 to $22.88 to Earnings Per $20.36 22% to 24% $23.12 23% to 24% Share",
+    "kind": "eps_adjusted",
+    "period_end": "2027-07-31",
+    "period_type": "year"
+   }
+  ],
+  "company_vs_industry": "Cannot tell if the Credit Karma cut is shared: NRDS also guides to a revenue decrease, but Cash App grew strongly and Intuit's text gives no cause. The Mailchimp sale is Intuit's own action, and its 15% Global Business Solutions growth is near the 14% growth at BILL and Square."
+ },
+ "own": [
+  {
+   "accession": "0000896878-26-000043",
+   "filed": "2026-11-19",
+   "items": "2.02,8.01,9.01",
+   "label": "8-K 2026-11-19 (Item 2.02, EX-99.01)",
+   "text": "ce. The company reiterated its full-year GAAP and non-GAAP operating income and earnings per share guidance. Intuit now expects: 3 Full Year Fiscal 2027 Guidance GAAP Non-GAAP FY27 Change FY27 Change Total Revenue $23,081 to 8% to 9% $23,365 Global $13,068 to Business $13,158 13% to 14% Solutions TurboTax $5,377 to 2% to 3% $5,453 Credit Karma $2,721 to 3% to 7% $2,826 ProTax $659 to $662 2% Consumer $8,757 to 2% to 4% $8,941 Mailchimp $1,256 to (1)% to 0% $1,266 Operating $7,408 to 26% to 27% $8,063 to 17% to 18% Income $7,490 $8,145 Diluted $20.12 to $22.88 to Earnings Per $20.36 22% to 24% $23.12 23% to 24% Share Dollars are in millions, except earnings per share. See \u201cAbout Non-GAAP Financial Measures\u201d below for more information regarding financial measures not prepared in accordance with Generally Accepted Accounting Principles (GAAP). Intuit announced guidance for the second quarter of fiscal 2027. The company expects: Second Quarter Fiscal 2027 Guidance GAAP Non-GAAP Q2FY27 Change Q2FY27 Change Total Revenue $4,931 to 6% to 7% $4,954 Operating $971 to $988 14%"
+  },
+  {
+   "accession": "0000896878-26-000029",
+   "filed": "2026-08-25",
+   "items": "2.02,8.01,9.01",
+   "label": "8-K 2026-08-25 (Item 2.02, EX-99.01)",
+   "text": "uidance reflects the Mailchimp segment reporting change as well as the non-GAAP reporting change noted above. The company expects: Full Year Fiscal 2027 Guidance GAAP Non-GAAP FY27 Change FY27 Change Total Revenue $23,279 to 9% to 10% $23,512 Global $13,068 to Business $13,158 13% to 14% Solutions TurboTax $5,377 to 2% to 3% $5,453 Credit Karma $2,919 to 11% to 13% $2,973 ProTax $659 to $662 2% Consumer $8,955 to 4% to 6% $9,088 Mailchimp $1,256 to (1)% to 0% $1,266 Operating $7,408 to 26% to 27% $8,063 to 17% to 18% Income $7,490 $8,145(1) Diluted $20.12 to $22.88 to Earnings Per $20.36 22% to 24% $23.12(1) 23% to 24% Share Dollars are in millions, except earnings per share. See \u201cAbout Non-GAAP Financial Measures\u201d below for more information regarding financial measures not prepared in accordance with Generally Accepted Accounting Principles (GAAP). (1) Non-GAAP operating income guidance includes $2,020 million from share-based compensation expense, and non-GAAP diluted earnings per share guidance includes a $5.81 impact from share-based compensation expense. Intuit Reports Fourth Qu"
+  }
+ ],
+ "others": {
+  "BILL": [
+   {
+    "accession": "a",
+    "filed": "2026-11-05",
+    "items": "2.02",
+    "label": "8-K",
+    "text": "n august. first quarter total revenue of $353.8 million and core revenue of $316.4 million, which grew 14.3% year-over-year, were above those ranges. reported revenue is lower than the figures we outlined in "
+   }
+  ],
+  "HUBS": [
+   {
+    "accession": "a",
+    "filed": "2026-11-05",
+    "items": "2.02",
+    "label": "8-K",
+    "text": " full year of 2026 as indicated below. fourth quarter 2026: total revenue is expected to be in the range of $945.0 million to $947.0 million, up 12% year over year on an as-reported basis and in constant currency. non-gaap  ... lps customers grow to delivering outcomes for them with ai. that shift is transforming product, pricing and how we serve our customers. but we also need to fundamentally change the way we are org"
+   }
+  ]
+ }
+}
