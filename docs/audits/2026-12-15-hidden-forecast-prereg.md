@@ -69,18 +69,23 @@ For each scored forecast: s = (reported − consensus) / P, m = (forecast − co
 c = consensus / P, and gm and g (1 when a guidance range counts, else 0) as above.
 
 1. A group is the calendar quarter in which the target quarter ends.
-2. In each group with at least 20 scored forecasts, rank s, m, c and gm (average ranks for ties),
-   and fit OLS: rank(s) = a + b·rank(m) + k1·rank(c) + k2·rank(gm) + k3·g. In a group with fewer
-   than 5 scored forecasts where g = 1, fit rank(s) = a + b·rank(m) + k1·rank(c) instead. The
-   output names the model each group used.
+2. In each group with at least 20 scored forecasts, regress s and, separately, m by OLS
+   (levels) on an intercept, c, 1/P and, when at least 5 scored forecasts in the group have a
+   counted guidance range (g = 1), gm and g. Rank the two residual vectors (average ranks for
+   ties). b is the Pearson correlation of the two rank vectors (Spearman with average ranks).
+   The linear first stage
+   removes a bias proportional to EPS (through c) or a fixed dollar bias (through 1/P) exactly;
+   a rank control does not. A constant control is dropped, and a group whose fit is singular
+   is dropped and reported. The output names the model each group used.
 3. **Primary:** the mean of b over the groups, with a one-sided t-test on the group values of b
    (degrees of freedom = groups − 1), against the critical values in `forecast/rules.py`.
 
 **Pass:** all three hold.
 - The mean b > 0 with one-sided p < 0.05.
 - b > 0 in at least ceil(2 × groups / 3) groups.
-- The same statistic on firm-demeaned data has a mean b > 0. Demean s, m, c and gm (each name's
-  mean over its scored groups is subtracted before the ranks); do not demean g. Names with fewer
+- The same statistic on firm-demeaned data has a mean b > 0. Demean s, m, c, gm and 1/P (each
+  name's mean over its scored groups is subtracted first); do not demean g. The guided-name rule
+  is applied to the demeaned data separately. Names with fewer
   than 3 scored groups are left out of this check. If it does not, the verdict is "inconclusive (firm effect)".
 
 **Secondary, reported but not a pass condition:** the per-group median of
@@ -120,5 +125,6 @@ therefore rules out a large effect only. The feature is deleted in either case.
 - The model may remember old prices, old consensus figures and which firms usually beat. It
   cannot remember results for 2027 and later. The firm-demeaned check catches the "usual beat"
   effect.
+- A beat proportional to |consensus| is not removed for a loss-maker. The panel has almost none.
 - A basis gap between the model's figure and the vendor's `reportedEPS` moves m but not s. This
   pulls b toward zero: it can hide skill, not create it.

@@ -112,12 +112,53 @@ def _inputs(ticker: str) -> int:
     return 0
 
 
+def _score(cfg: dict, *, final: bool, as_json: bool) -> int:
+    import hashlib
+    import json
+    from dataclasses import asdict
+
+    from . import store
+    from .score import NotFinal, score
+    root = Path(cfg["output_root"])
+    if final and (root / "final.json").exists():
+        print(f"the final evaluation already ran: {root / 'final.json'}", file=sys.stderr)
+        return 1
+    pairs = list(store.records(root))
+    today = datetime.now(timezone.utc).date()
+    try:
+        rep = score(pairs, final=final, today=today)
+    except NotFinal as e:
+        print(f"not final: {e}", file=sys.stderr)
+        return 1
+    out = asdict(rep)
+    if final:
+        out["evaluated_on"] = today.isoformat()
+        out["record_sha256"] = sorted(
+            hashlib.sha256(json.dumps([r, st], sort_keys=True).encode()).hexdigest()
+            for r, st in pairs)
+        store.write_new(root / "final.json", out)
+    if as_json:
+        print(json.dumps(out, indent=1, sort_keys=True, default=str))
+        return 0
+    label = "FINAL" if final else "INTERIM (not evidence; do not tune on it)"
+    print(f"{label}: verdict {rep.verdict}; {len(rep.groups)} groups; mean b {rep.mean_b}; "
+          f"t {rep.t} (critical {rep.t_crit}); positive {rep.positive}/{rep.positive_needed} "
+          f"needed; firm-demeaned mean b {rep.firm_mean_b}")
+    for g in rep.groups:
+        print(f"  {g.group}: n {g.n}, b {g.b:+.3f}, model {g.model}, guided {g.guided}")
+    print(f"  dropped groups: {rep.dropped_groups or 'none'}; excluded: {rep.excluded or 'none'}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="shortlist-forecast", description=__doc__)
     ap.add_argument("--config", default=_CONFIG)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run", help="make due forecasts, then settle due ones")
     sub.add_parser("settle", help="settle due forecasts only")
+    sc = sub.add_parser("score", help="the registered statistic; interim unless --final")
+    sc.add_argument("--final", action="store_true", help="the one registered evaluation")
+    sc.add_argument("--json", action="store_true")
     ins = sub.add_parser("inputs", help="dry run: show one name's target and redacted input")
     ins.add_argument("ticker")
     return ap
@@ -132,6 +173,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     cfg = config_block(config)
     if args.cmd == "inputs":
         return _inputs(args.ticker)
+    if args.cmd == "score":
+        return _score(cfg, final=args.final, as_json=args.json)
     if not cfg["enabled"]:
         print("forecast.enabled is false: nothing done")
         return 0
