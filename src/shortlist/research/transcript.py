@@ -15,6 +15,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Callable, Optional
 
 from .. import alphavantage as av
+from .._util import period_month
 from . import claude_cli
 from .assess import _locate, _norm, _parse_payload
 from .consensus import _date
@@ -73,27 +74,19 @@ def config_block(config: Optional[dict]) -> dict:
     return {**_DEFAULTS, **(raw if isinstance(raw, dict) else {})}
 
 
-def _month(d: date) -> tuple[int, int]:
-    """(year, month) of the month a period end belongs to. A 52/53-week year can end a few
-    days into the next month (2023-10-01 closes September)."""
-    if d.day <= 7:
-        return (d.year - 1, 12) if d.month == 1 else (d.year, d.month - 1)
-    return d.year, d.month
-
-
 def fy_end_month(estimate_rows: list) -> Optional[int]:
     """The fiscal year-end month, from the newest fiscal-year estimate row: older rows can
     predate a change of year end."""
     ends = [d for r in estimate_rows
             if r.get("horizon") == "fiscal year" and (d := _date(r.get("date")))]
-    return _month(max(ends))[1] if ends else None
+    return period_month(max(ends))[1] if ends else None
 
 
 def fiscal_quarter(period_end: date, fy_month: int) -> str:
     """The vendor's "YYYYQn" for a quarter ending `period_end`. The fiscal year is named by
     the calendar year it ends in (MSFT's year to June 2027 is FY2027). An issuer that names
     the year by its start gets no transcript, which the section reports."""
-    y, m = _month(period_end)
+    y, m = period_month(period_end)
     months_in = (m - fy_month - 1) % 12 + 1
     year = y if m <= fy_month else y + 1
     return f"{year}Q{(months_in + 2) // 3}"
