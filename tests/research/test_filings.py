@@ -332,7 +332,7 @@ def test_fetch_bundle_fetches_the_10k_filings_index_only_once(monkeypatch):
         form = "10-K"
         accession_no = "acc-cur"
         filing_date = "2026-08-01"
-        period_of_report = "2026-06-30"
+        period_of_report = report_date = "2026-06-30"
         def obj(self):
             return _CurTenK()
 
