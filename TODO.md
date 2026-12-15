@@ -94,8 +94,8 @@ periods, far below the 24-period floor.
   - **Pass:** a separate, approved PR may show the forecast in `/deep`.
   - **Anything else:** delete the `forecast` package and its unit.
 
-  **Status:** built, `forecast.enabled: false`. Enable after reading ten dry runs
-  (`shortlist-forecast inputs TICKER`). Interim `score` output is not evidence.
+  **Status:** running nightly since 2026-12-15. Records are backed up nightly to the private
+  `vps-backups` repo. Interim `score` output is not evidence.
 
 ---
 
