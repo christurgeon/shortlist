@@ -5,7 +5,7 @@ import argparse
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -57,10 +57,31 @@ def _run(config: dict, cfg: dict) -> int:
                          "errors": rep.errors, "skipped": rep.skipped, "stop": rep.stop,
                          "av_calls": rep.av_calls, "cost_usd": round(rep.cost_usd, 4)}
     store.write_state(root, run.STATE_FILE, state)
+    srep = _settle(config, now)
+    print(srep.summary())
     if alarm:
         print("forecast: ALARM: a ready target has waited too long, or errors repeat",
               file=sys.stderr)
     return 1 if alarm else 0
+
+
+def _release_text(ticker: str, key: str, reported: Optional[date]) -> str:
+    """The item 2.02 exhibit filed after the quarter ended and by the report date + 5 days."""
+    from . import target
+    from .inputs import edgar_text
+    from .quarter import month_end
+    if reported is None:
+        return ""
+    hits = [r for r in target.edgar_index(ticker) if r.form == "8-K" and "2.02" in r.items
+            and month_end(key) < r.filed <= reported + timedelta(days=5)]
+    return edgar_text(min(hits, key=lambda r: r.filed)) if hits else ""
+
+
+def _settle(config: dict, now: datetime):
+    from . import prices
+    from .settle import settle_once
+    return settle_once(config, today=now.date(), now=now, client=_client(config),
+                       prices=prices.fetch, exhibit=_release_text)
 
 
 def _inputs(ticker: str) -> int:
@@ -96,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--config", default=_CONFIG)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run", help="make due forecasts, then settle due ones")
+    sub.add_parser("settle", help="settle due forecasts only")
     ins = sub.add_parser("inputs", help="dry run: show one name's target and redacted input")
     ins.add_argument("ticker")
     return ap
@@ -112,6 +134,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         return _inputs(args.ticker)
     if not cfg["enabled"]:
         print("forecast.enabled is false: nothing done")
+        return 0
+    if args.cmd == "settle":
+        from ..research.filings import require_identity
+        require_identity()
+        print(_settle(config, datetime.now(timezone.utc)).summary())
         return 0
     return _run(config, cfg)
 

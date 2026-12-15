@@ -58,7 +58,7 @@ def _write(ticker: str, cache_dir: str, body: dict) -> None:
     atomic_write_text(_path(ticker, cache_dir), json.dumps(body))
 
 
-def _age_days(ticker: str, cache_dir: str) -> Optional[float]:
+def age_days(ticker: str, cache_dir: str) -> Optional[float]:
     try:
         return (time.time() - _path(ticker, cache_dir).stat().st_mtime) / 86400
     except OSError:
@@ -86,7 +86,23 @@ def _priority(tk: str, cache_dir: str) -> tuple:
     the vendor cannot serve never takes the day's requests ahead of untried ones."""
     body = _read(tk, cache_dir)
     tried = body is not None
-    return (tried, -(_age_days(tk, cache_dir) or 0))
+    return (tried, -(age_days(tk, cache_dir) or 0))
+
+
+STOP_STATUSES = (av.QUOTA, av.NO_KEY, av.DENIED)
+
+
+def refresh(ticker: str, cache_dir: str, client: Any) -> Any:
+    """One EARNINGS request for `ticker`; returns the client's Result. A good answer replaces
+    the file. A failure writes a marker only when the file holds no rows, so it never hides
+    rows already cached; a quota, key or denial answer writes nothing."""
+    res = client.earnings(ticker)
+    if res.status == av.OK:
+        _write(ticker, cache_dir, {"symbol": ticker.upper(), "quarterlyEarnings": res.rows})
+    elif res.status not in STOP_STATUSES and cached_rows(ticker, cache_dir) is None:
+        _write(ticker, cache_dir, {"symbol": ticker.upper(),
+                                   "failed": "empty" if res.status == av.EMPTY else res.status})
+    return res
 
 
 def fetch_missing(tickers: list[str], cache_dir: str, client: Any, max_calls: int) -> FetchReport:
@@ -99,7 +115,7 @@ def fetch_missing(tickers: list[str], cache_dir: str, client: Any, max_calls: in
     for tk in sorted(tickers, key=lambda t: _priority(t, cache_dir)):
         body = _read(tk, cache_dir)
         rows = cached_rows(tk, cache_dir)
-        due = body is None or (_age_days(tk, cache_dir) or 0) > REFRESH_DAYS
+        due = body is None or (age_days(tk, cache_dir) or 0) > REFRESH_DAYS
         if not due or calls >= max_calls or rep.stop_reason:
             if rows is not None:
                 rep.cached.append(tk)
@@ -109,16 +125,12 @@ def fetch_missing(tickers: list[str], cache_dir: str, client: Any, max_calls: in
                 rep.missing.append(tk)
             continue
         calls += 1
-        res = client.earnings(tk)
+        res = refresh(tk, cache_dir, client)
         if res.status == av.OK:
-            _write(tk, cache_dir, {"symbol": tk.upper(), "quarterlyEarnings": res.rows})
             rep.fetched.append(tk)
             continue
-        if res.status in (av.QUOTA, av.NO_KEY, av.DENIED):
+        if res.status in STOP_STATUSES:
             rep.stop_reason = f"{res.status}: {res.detail}"[:200]
-        elif rows is None:
-            _write(tk, cache_dir, {"symbol": tk.upper(),
-                                   "failed": "empty" if res.status == av.EMPTY else res.status})
         if res.status == av.EMPTY and rows is None:
             rep.empty.append(tk)
         else:
