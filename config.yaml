@@ -654,7 +654,7 @@ portfolio:
 # The hidden EPS forecast panel (docs/audits/2026-12-15-hidden-forecast-prereg.md). Only
 # operational limits live here; every pre-registered rule is a constant in forecast/rules.py.
 forecast:
-  enabled: false
+  enabled: true
   output_root: ~/.local/share/shortlist/forecasts   # two years of records: keep it backed up
   max_forecasts_per_run: 10    # model calls per nightly run: the cost cap. null or 0: no cap
   # Leaves part of the free-tier day for the SUE fill. null or 0: only the shared budget and
