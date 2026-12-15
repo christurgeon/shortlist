@@ -1,0 +1,105 @@
+"""The price-blind input: what the redaction removes and keeps, and the price facts the
+code (never the model) reads."""
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from shortlist.forecast import inputs
+from shortlist.forecast.prices import band_for, close_on, last_close_before, parse
+from shortlist.forecast.target import Filing, Target
+
+BAND = (20.0, 100.0)        # a stock that traded between $40 and $50
+
+
+def _kept(text):
+    return inputs.redact(text, BAND)[0]
+
+
+def test_a_buyback_price_inside_the_band_is_removed():
+    text = "Revenue grew 8%. We bought shares at an average of $41.20 per share. Margin rose."
+    clean, removed = inputs.redact(text, BAND)
+    assert "41.20" not in clean and "Revenue grew 8%." in clean and "Margin rose." in clean
+    assert removed == ["We bought shares at an average of $41.20 per share."]
+
+
+def test_a_repurchase_count_with_a_dollar_total_is_removed_at_any_price():
+    assert "3.1 million" not in _kept("We repurchased 3.1 million shares for $1.2 billion.")
+
+
+def test_scaled_figures_and_eps_are_kept():
+    text = ("Capital spending was $45 million. Diluted EPS was $2.31 per share. "
+            "We expect $2.10 to $2.20 per diluted share.")
+    assert _kept(text) == text
+
+
+def test_an_eps_figure_inside_the_band_is_kept():
+    text = "Diluted earnings per share were $45.10 for the quarter."
+    assert _kept(text) == text
+
+
+def test_a_guidance_sentence_that_names_repurchases_is_kept():
+    text = "We expect EPS of $2.10 to $2.20, assuming $1 billion of repurchases."
+    assert _kept(text) == text
+
+
+def test_table_rows_are_judged_one_line_at_a_time():
+    text = "| Period | Shares | Average price |\n| Oct | 1,200 | $44.10 |\n| Total | 1,200 | |"
+    clean, removed = inputs.redact(text, BAND)
+    assert "44.10" not in clean and "| Total | 1,200 | |" in clean and len(removed) == 1
+
+
+def test_market_value_words_remove_a_sentence_without_a_figure_in_the_band():
+    assert _kept("The aggregate market value held by non-affiliates was $2.9 trillion.") == ""
+
+
+def _chart(rows, splits=()):
+    ts = [int(datetime(d.year, d.month, d.day, 14, 30, tzinfo=timezone.utc).timestamp())
+          for d, _ in rows]
+    ev = {str(int(datetime(d.year, d.month, d.day, 14, 30, tzinfo=timezone.utc).timestamp())):
+          {"numerator": 10, "denominator": 1} for d in splits}
+    return {"chart": {"result": [{"timestamp": ts, "events": {"splits": ev} if ev else {},
+                                  "indicators": {"quote": [{"close": [c for _, c in rows]}]}}]}}
+
+
+def _days(n, end=date(2027, 2, 10), price=45.0):
+    return [(end - timedelta(days=i), price + (i % 5)) for i in range(n, 0, -1)] + [(end, 99.0)]
+
+
+def test_the_price_is_the_last_close_before_the_forecast_day():
+    q = parse(_chart(_days(260)))
+    d, p = last_close_before(q, date(2027, 2, 10))
+    assert d == date(2027, 2, 9) and p != 99.0
+    assert close_on(q, date(2027, 2, 9)) == p
+
+
+def test_the_band_spans_half_the_low_to_twice_the_high():
+    q = parse(_chart(_days(260)))
+    band, why = band_for(q, date(2027, 2, 10))
+    assert why == "" and band == pytest.approx((22.5, 98.0))
+
+
+def test_no_band_without_enough_closes_or_after_a_split():
+    assert band_for(parse(_chart(_days(50))), date(2027, 2, 10)) == (None, "no price")
+    q = parse(_chart(_days(260), splits=[date(2026, 9, 1)]))
+    assert band_for(q, date(2027, 2, 10)) == (None, "recent split")
+    assert band_for(parse({"chart": {"result": None}}), date(2027, 2, 10)) == (None, "no price")
+
+
+def _target():
+    p = Filing("10-Q", date(2026, 10, 30), date(2026, 9, 30), "a-1", ())
+    r = Filing("8-K", date(2026, 10, 21), None, "r-1", ("2.02",))
+    return Target("XYZ", "2026-12", "2026-09", p, r)
+
+
+def test_the_input_is_the_mda_and_the_release_redacted_and_cut():
+    def fetch(filing):
+        return ("x" * 70_000) if filing.form == "10-Q" else "Shares cost $44.00 each. EPS $1.00."
+    text, removed, accessions = inputs.build_input(_target(), BAND, fetch=fetch)
+    assert accessions == ["a-1", "r-1"] and removed == ["Shares cost $44.00 each."]
+    assert "44.00" not in text and "EPS $1.00." in text
+    assert text.count("x") == 60_000
+
+
+def test_no_input_without_mda():
+    text, _, _ = inputs.build_input(_target(), BAND, fetch=lambda f: "" if f.form == "10-Q" else "y")
+    assert text is None
