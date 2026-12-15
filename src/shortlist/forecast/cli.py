@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
+from .._util import utc_today
 from ..env import load_env, redact_secrets
 
 _CONFIG = str(Path(__file__).parents[3] / "config.yaml")
@@ -90,7 +91,7 @@ def _inputs(ticker: str) -> int:
     from .inputs import build_input
 
     require_identity()
-    today = datetime.now(timezone.utc).date()
+    today = utc_today()
     tg, why = target.target_for(ticker.upper(), today, index=target.edgar_index)
     if tg is None:
         print(f"{ticker}: no target: {why}")
@@ -124,7 +125,7 @@ def _score(cfg: dict, *, final: bool, as_json: bool) -> int:
         print(f"the final evaluation already ran: {root / 'final.json'}", file=sys.stderr)
         return 1
     pairs = list(store.records(root))
-    today = datetime.now(timezone.utc).date()
+    today = utc_today()
     try:
         rep = score(pairs, final=final, today=today)
     except NotFinal as e:
