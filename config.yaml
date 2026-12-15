@@ -650,3 +650,13 @@ portfolio:
   store: positions.json    # bot-owned source of truth (gitignored); atomic writes
   decisions: decisions.jsonl   # append-only decision ledger (gitignored)
   max_holdings: 50         # safety cap; over this, screen the cap + WARN (never silent-drop)
+
+# The hidden EPS forecast panel (docs/audits/2026-12-15-hidden-forecast-prereg.md). Only
+# operational limits live here; every pre-registered rule is a constant in forecast/rules.py.
+forecast:
+  enabled: false
+  output_root: ~/.local/share/shortlist/forecasts   # two years of records: keep it backed up
+  max_forecasts_per_run: 10    # model calls per nightly run: the cost cap. null or 0: no cap
+  max_av_calls_per_run: null   # null or 0: only the shared budget and its /deep reserve limit it
+  timeout_s: 300               # one model call
+  deadline_s: 3000             # the run stops starting names after this; below the unit timeout

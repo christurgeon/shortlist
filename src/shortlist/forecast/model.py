@@ -54,7 +54,7 @@ class Forecast:
     prompt_sha: str
 
 
-def _num(v: Any) -> Optional[float]:
+def number(v: Any) -> Optional[float]:
     if isinstance(v, bool):
         return None
     try:
@@ -98,10 +98,10 @@ def forecast(target: Target, text: str, *, run: Callable,
         payload = None
     if not isinstance(payload, dict):
         return None, "no JSON object in the answer"
-    eps = _num(payload.get("eps"))
+    eps = number(payload.get("eps"))
     if eps is None:
         return None, "eps is not a number"
-    low, high = _num(payload.get("guidance_low")), _num(payload.get("guidance_high"))
+    low, high = number(payload.get("guidance_low")), number(payload.get("guidance_high"))
     if not (_in_text(low, text) and _in_text(high, text)):
         low = high = None
     return Forecast(eps, _basis(payload.get("basis")), low, high,
