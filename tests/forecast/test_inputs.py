@@ -45,7 +45,7 @@ def test_a_guidance_sentence_that_names_repurchases_is_kept():
 def test_table_rows_are_judged_one_line_at_a_time():
     text = "| Period | Shares | Average price |\n| Oct | 1,200 | $44.10 |\n| Total | 1,200 | |"
     clean, removed = inputs.redact(text, BAND)
-    assert "44.10" not in clean and "| Total | 1,200 | |" in clean and len(removed) == 1
+    assert "44.10" not in clean and "| Total | 1,200 | |" in clean and len(removed) == 2
 
 
 def test_market_value_words_remove_a_sentence_without_a_figure_in_the_band():
@@ -103,3 +103,32 @@ def test_the_input_is_the_mda_and_the_release_redacted_and_cut():
 def test_no_input_without_mda():
     text, _, _ = inputs.build_input(_target(), BAND, fetch=lambda f: "" if f.form == "10-Q" else "y")
     assert text is None
+
+
+def test_a_table_stated_in_millions_keeps_its_bare_figures():
+    text = ("INCOME STATEMENTS (In millions, except per share amounts) Revenue $14,631 "
+            "Other income $41 Net income $9,120 Diluted EPS $2.31")
+    assert _kept(text) == text
+
+
+def test_a_dollar_total_of_shares_is_not_a_share_count():
+    text = "We repurchased $4.3 billion of shares under our $15.0 billion program."
+    assert _kept(text) == text
+
+
+def test_average_price_paid_wording_is_removed_even_without_a_dollar_sign():
+    row = "| October 1-31 | 1,250,000 | 44.10 | Average price paid per share |"
+    assert "44.10" not in _kept(row)
+
+
+def test_bullets_are_judged_one_at_a_time():
+    text = ("Net income of $6.0 billion, or $1.87 per diluted share ◦ Repurchased 20 million "
+            "shares for $4.0 billion ◦ Revenue rose 5%")
+    clean, removed = inputs.redact(text, BAND)
+    assert "$1.87 per diluted share" in clean and "Revenue rose 5%" in clean
+    assert removed == ["Repurchased 20 million shares for $4.0 billion"]
+
+
+def test_a_cut_units_header_still_counts():
+    text = "Constant Currency Reconciliation ($ in mill… Other income $41 Net income $9,120"
+    assert _kept(text) == text

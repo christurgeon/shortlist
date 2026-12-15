@@ -2,7 +2,8 @@
 every line or sentence that could reveal the share price removed.
 
 A dollar figure inside `band` (half the trailing-year low to twice the high) may be a price, so
-its sentence goes, unless the figure is scaled (million, billion) or labelled as EPS. A line that
+its sentence goes, unless the figure is scaled (million, billion), sits in a unit stated "in
+millions" (a flattened financial table), or is labelled as EPS. A line that
 states repurchased shares with a dollar total goes at any price, because the total divided by
 the count is the price. Market-value wording goes with its sentence."""
 from __future__ import annotations
@@ -13,20 +14,25 @@ from typing import Callable, Optional
 from . import rules
 from .target import Filing, Target
 
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z$(\"'])")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z$(\"'])|\s*[•◦▪●]\s*")
 _DOLLAR = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)(?!\d)")
 _SCALE = re.compile(r"\s*(?:thousand|million|billion|trillion|[kmb]n?)\b", re.IGNORECASE)
 _EPS = re.compile(r"\bEPS\b|earnings per (?:diluted )?share|per diluted share|\bdiluted\b",
                   re.IGNORECASE)
 _REPURCHASE = re.compile(r"repurchas|buy ?back|bought back", re.IGNORECASE)
-_SHARE_COUNT = re.compile(r"\d[\d.,]*\s*(?:thousand|million|billion)?\s+(?:of\s+)?(?:our\s+)?"
-                          r"(?:common\s+)?shares", re.IGNORECASE)
+_SHARE_COUNT = re.compile(r"(?<![$\d.,])\d[\d.,]*\s*(?:thousand|million|billion)?\s+(?:of\s+)?"
+                          r"(?:our\s+)?(?:common\s+)?shares", re.IGNORECASE)
 _MARKET_VALUE = re.compile(r"market (?:value|capitali[sz]ation)|closing (?:sale )?price|"
-                           r"stock price|share price|price per share", re.IGNORECASE)
+                           r"stock price|share price|price per share|average price|price paid",
+                           re.IGNORECASE)
+_IN_UNITS = re.compile(r"\(\s*(?:\$\s*)?in (?:thous|mill|bill)(?:ands|ions)?(?:\b|…)|"
+                       r"\b(?:thousands|millions|billions) of (?:u\.s\. )?dollars\b", re.IGNORECASE)
 _EPS_WINDOW = 60
 
 
 def _price_like(unit: str, band: tuple[float, float]) -> bool:
+    if _IN_UNITS.search(unit):
+        return False
     for m in _DOLLAR.finditer(unit):
         if _SCALE.match(unit, m.end()):
             continue
@@ -51,8 +57,8 @@ def _leaks(unit: str, band: tuple[float, float]) -> bool:
 
 
 def redact(text: str, band: tuple[float, float]) -> tuple[str, list[str]]:
-    """(text without the leaking units, the removed units). A unit is a sentence, and each
-    line of a table is judged on its own."""
+    """(text without the leaking units, the removed units). A unit is a sentence or a bullet,
+    and each line of a table is judged on its own."""
     kept_lines, removed = [], []
     for line in text.split("\n"):
         units = _SENTENCE.split(line) if not line.lstrip().startswith("|") else [line]
