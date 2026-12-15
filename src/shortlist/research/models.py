@@ -208,6 +208,9 @@ class FilingBundle:
     controls: Optional["ControlsFinding"] = None
     # ^ an ADVERSE internal-control conclusion, or None (the common case). None keeps
     # the prompt byte-identical.
+    tenk_period: str = ""
+    # ^ the 10-K's period of report (YYYY-MM-DD), so a fiscal year end; "" when unknown.
+    # Not filing text: it never enters segments().
 
     def segments(self) -> list[tuple[str, str]]:
         """The grounding corpus as (provenance label, text) pairs, in the order they

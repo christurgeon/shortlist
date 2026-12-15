@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, fields
+from datetime import date
 from typing import Any, NamedTuple, Optional
 
 from . import guidance_text as gt
@@ -164,8 +165,9 @@ def _row_period(row: GuidanceRow) -> Optional[gt.Period]:
     return gt.period_of(_norm(row.period), row.period_type)
 
 
-def _row(raw: Any, docs: list[_Doc]) -> Optional[GuidanceRow]:
-    """The row when its quote and its current value are in one of the company's documents."""
+def _row(raw: Any, docs: list[_Doc], fy_end: Optional[date]) -> Optional[GuidanceRow]:
+    """The row when its quote and its current value are in one of the company's documents.
+    An empty `period_end` is computed from the label and `fy_end` when both are clear."""
     if not isinstance(raw, dict):
         return None
     g = {k: _clean(raw.get(k)) for k in ("metric", "kind", "period", "period_end",
@@ -179,6 +181,10 @@ def _row(raw: Any, docs: list[_Doc]) -> Optional[GuidanceRow]:
         period_end=end, period_type=g["period_type"] if g["period_type"] in ("quarter", "year")
         else "", current=g["current"], previous=g["previous"], change=g["change"].lower(),
         basis=g["basis"], quote=quote)
+    computed = None if end else gt.fiscal_period_end(_norm(row.period), row.period_type, fy_end)
+    if computed is not None:
+        row.period_end = computed.isoformat()
+        row.period_type = row.period_type or _row_period(row).kind
     metric, period, value = _norm(row.metric), _row_period(row), _value(row.current)
     source = next((d for d in docs if _in(quote, d)
                    and _quoted_value(d, quote, value, metric, period)), None)
@@ -249,9 +255,10 @@ def _rank(row: GuidanceRow) -> int:
 
 
 def build(payload: Any, own: list[EightKText], others: dict[str, list[EightKText]],
-          cfg: dict) -> IndustrySection:
-    """The section that the filings support. Raises ValueError on an answer without the two
-    lists, so that the caller can ask again."""
+          cfg: dict, *, fy_end: Optional[date] = None) -> IndustrySection:
+    """The section that the filings support. `fy_end` is the last day of a fiscal year of the
+    company, or None. Raises ValueError on an answer without the two lists, so that the caller
+    can ask again."""
     industry = payload.get("industry") if isinstance(payload, dict) else None
     raw_points = industry.get("points") if isinstance(industry, dict) else None
     raw_rows = payload.get("guidance") if isinstance(payload, dict) else None
@@ -276,7 +283,7 @@ def build(payload: Any, own: list[EightKText], others: dict[str, list[EightKText
         s.points = []
 
     docs = _docs(own)
-    checked = [r for raw in raw_rows if (r := _row(raw, docs)) is not None]
+    checked = [r for raw in raw_rows if (r := _row(raw, docs, fy_end)) is not None]
     merged = _merge(checked)
     current = [r for r in merged if not _is_replaced(r, docs)]
     s.dropped_rows = len(raw_rows) - len(checked) + len(merged) - len(current)

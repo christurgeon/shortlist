@@ -1,10 +1,13 @@
 """The /deep industry and expectations section: the code checks on the model's answer."""
 import json
 from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from shortlist.research import expectations as ex
+from shortlist.research import guidance_text as gt
 from shortlist.research import industry
 from shortlist.research.models import EightKText
 
@@ -480,3 +483,69 @@ def test_missing_own_filings_are_not_reported_as_filings_without_guidance():
     points = [_point(), _point("HUBS", quote="HubSpot customers: " + DEMAND.lower())]
     assert industry.NO_OWN_TEXT in _build(points=points, own=[]).context
     assert industry.NO_GUIDANCE_TEXT in _build(points=points).context
+
+
+# ---- period end from the fiscal year end
+
+NFLX = ("For Q4 2026 we expect revenue of $12.1 billion. For full year 2026 we expect "
+        "revenue of $45.2 billion.")
+
+
+def _nflx_row(**kw):
+    return {"metric": "Revenue", "kind": "revenue", "period": "Q4 2026", "period_end": "",
+            "period_type": "quarter", "current": "$12.1 billion", "previous": "",
+            "change": "new", "basis": "not stated",
+            "quote": "For Q4 2026 we expect revenue of $12.1 billion", **kw}
+
+
+def _nflx(row, fy_end=date(2026, 12, 31)):
+    s = industry.build({"industry": {"points": []}, "guidance": [row]}, [_doc(NFLX)], {}, CFG,
+                       fy_end=fy_end)
+    assert len(s.guidance) == 1, s.dropped_rows
+    return s.guidance[0]
+
+
+@pytest.mark.parametrize("label, kind, fy_end, want", [
+    ("q4 2026", "quarter", date(2026, 12, 31), date(2026, 12, 31)),
+    ("fy 2026", "year", date(2025, 12, 31), date(2026, 12, 31)),
+    ("full year 2026", "", date(2025, 12, 31), date(2026, 12, 31)),
+    ("q2 fy2027", "quarter", date(2026, 7, 31), date(2027, 1, 31)),
+    ("fy2027", "year", date(2026, 7, 31), date(2027, 7, 31)),
+    ("q1 fiscal 2027", "quarter", date(2026, 9, 27), date(2026, 12, 31)),
+    ("fy 2026", "year", date(2026, 1, 3), date(2026, 12, 31)),     # a 52/53-week year
+])
+def test_a_period_end_is_computed_from_the_fiscal_year_end(label, kind, fy_end, want):
+    assert gt.fiscal_period_end(label, kind, fy_end) == want
+
+
+@pytest.mark.parametrize("label, kind, fy_end", [
+    ("q4", "quarter", date(2026, 12, 31)),                     # no year
+    ("next quarter", "quarter", date(2026, 12, 31)),
+    ("q4 2026", "quarter", None),                              # fiscal year end unknown
+    ("fy2026 and fy2027", "year", date(2026, 12, 31)),         # two periods
+    ("q3 and q4 2026", "quarter", date(2026, 12, 31)),
+    ("q4 2026", "year", date(2026, 12, 31)),                   # label and type disagree
+    ("calendar 2026", "year", date(2026, 6, 30)),              # not the fiscal year
+    ("fiscal 2026", "year", date(2026, 1, 31)),                # January: naming differs
+])
+def test_an_unclear_period_gets_no_end(label, kind, fy_end):
+    assert gt.fiscal_period_end(label, kind, fy_end) is None
+
+
+def test_build_fills_an_empty_period_end_from_the_fiscal_year_end():
+    assert _nflx(_nflx_row()).period_end == "2026-12-31"
+    year = _nflx(_nflx_row(period="full year 2026", period_type="", current="$45.2 billion",
+                           quote="For full year 2026 we expect revenue of $45.2 billion"))
+    assert (year.period_end, year.period_type) == ("2026-12-31", "year")
+
+
+def test_build_keeps_the_models_period_end_and_needs_a_fiscal_year_end():
+    assert _nflx(_nflx_row(period_end="2026-12-28")).period_end == "2026-12-28"
+    assert _nflx(_nflx_row(), fy_end=None).period_end == ""
+
+
+def test_a_computed_period_end_lets_the_consensus_match():
+    row = _nflx(_nflx_row())
+    ex.match_consensus([row], [{"date": "2026-12-31", "horizon": "fiscal quarter",
+                                "revenue_estimate_average": "12050000000"}])
+    assert row.consensus == "$12.1B"

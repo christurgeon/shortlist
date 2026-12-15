@@ -204,3 +204,12 @@ def test_guidance_survives_without_a_business_section():
 def test_cost_is_the_sum_of_both_calls():
     s = _section(_runner(_peers("BILL", "HUBS"), "not json", ANSWER))
     assert s.cost_usd == pytest.approx(0.3)
+
+
+@pytest.mark.parametrize("tenk_period, want", [("2026-07-31", "2027-07-31"), ("", "")])
+def test_an_empty_period_end_comes_from_the_10k_period(tenk_period, want):
+    answer = {**ANSWER, "guidance": [{**ANSWER["guidance"][0], "period_end": ""}]}
+    bundle = _bundle()
+    bundle.tenk_period = tenk_period
+    s = _section(_runner(_peers("BILL", "HUBS"), answer), bundle=bundle)
+    assert [g.period_end for g in s.guidance] == [want]
