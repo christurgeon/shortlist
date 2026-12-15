@@ -176,3 +176,24 @@ def test_coverage_excludes_vendor_empty_and_disabled_block_spends_nothing(tmp_pa
                            {"alphavantage": {"enabled": False}})
     assert cov == {"with_history": 2, "universe": 3, "vendor_empty": 1, "share": 1.0,
                    "evaluable": True}
+
+
+def test_accumulate_step_leaves_the_deep_reserve(tmp_path, monkeypatch, capsys):
+    import yaml
+
+    from shortlist import alphavantage as av
+    from shortlist.data.accumulate import main
+    budget = tmp_path / "av_budget.json"       # the path the conftest isolation gives
+    from shortlist._util import utc_today
+    budget.write_text(json.dumps({"day": utc_today().isoformat(), "used": 15, "empty": {}}))
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(yaml.safe_dump({"alphavantage": {
+        "enabled": True, "daily_budget": 25, "reserve_for_deep": 10, "min_interval_s": 0,
+        "budget_path": str(budget), "health_path": str(tmp_path / "h.json")}}))
+    monkeypatch.setenv("ALPHAVANTAGE_API_KEY", "KEY")
+    sent = []
+    monkeypatch.setattr(av, "_http_get", lambda *a, **k: sent.append(a) or (200, {}))
+    assert main(["av-earnings", "--universes", "largecap", "--max-calls", "5",
+                 "--cache-dir", str(tmp_path / "c"), "--config", str(cfg)]) == 0
+    assert "reserved for /deep" in capsys.readouterr().out
+    assert json.loads(budget.read_text())["used"] == 15 and not sent

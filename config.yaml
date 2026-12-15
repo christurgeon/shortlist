@@ -312,6 +312,9 @@ alphavantage:
   # The vendor's day does not reset at UTC midnight, so a daily answer must not end our day.
   rate_retry_s: 60             # the per-minute limit answer; one retry after this wait
   quota_retry_s: 3600          # the daily limit answer, or a limit answer with no period
+  # Requests per UTC day that background jobs (the SUE fill, the forecast panel) leave for
+  # /deep. Checked under the budget lock. Unused when daily_budget is null or 0.
+  reserve_for_deep: 10
   timeout: 20                  # wall-clock seconds per request; values above 45 read as 45
   budget_path: ~/.cache/shortlist/alphavantage_budget.json
   health_path: ~/.cache/shortlist/source_health.json
@@ -647,3 +650,15 @@ portfolio:
   store: positions.json    # bot-owned source of truth (gitignored); atomic writes
   decisions: decisions.jsonl   # append-only decision ledger (gitignored)
   max_holdings: 50         # safety cap; over this, screen the cap + WARN (never silent-drop)
+
+# The hidden EPS forecast panel (docs/audits/2026-12-15-hidden-forecast-prereg.md). Only
+# operational limits live here; every pre-registered rule is a constant in forecast/rules.py.
+forecast:
+  enabled: false
+  output_root: ~/.local/share/shortlist/forecasts   # two years of records: keep it backed up
+  max_forecasts_per_run: 10    # model calls per nightly run: the cost cap. null or 0: no cap
+  # Leaves part of the free-tier day for the SUE fill. null or 0: only the shared budget and
+  # its /deep reserve limit it (a paid plan).
+  max_av_calls_per_run: 8
+  timeout_s: 300               # one model call
+  deadline_s: 3000             # the run stops starting names after this; below the unit timeout

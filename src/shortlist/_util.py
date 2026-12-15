@@ -36,6 +36,14 @@ def retry_after_seconds(header_value: Optional[str], fallback: float,
     return min(fallback, cap)
 
 
+def period_month(d: date) -> tuple[int, int]:
+    """(year, month) of the month a period end belongs to. A 52/53-week year can end a few
+    days into the next month (2023-10-01 closes September)."""
+    if d.day <= 7:
+        return (d.year - 1, 12) if d.month == 1 else (d.year, d.month - 1)
+    return d.year, d.month
+
+
 def utc_today() -> date:
     """Today's date in UTC. Not the same as ``date.today()``, which uses the local zone."""
     return datetime.now(timezone.utc).date()

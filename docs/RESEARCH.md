@@ -326,6 +326,9 @@ refuses. The vendor's day does not reset at UTC midnight. For a paid plan, set
 brief cache miss and an HTTP-cache miss (`cache.py`: estimates for 1 day, transcripts for 30
 days). Only a valid, non-empty answer is cached; an empty answer is remembered until the next
 UTC day, so a repeat costs nothing. The section toggles are not in the brief cache key.
+Background jobs (the SUE fill, the forecast panel) leave the last `reserve_for_deep` requests
+of the day for `/deep`. The check runs under the same lock, so a concurrent `/deep` request
+cannot lose its share. With no daily cap the reserve does nothing.
 
 The vendor answers most failures with HTTP 200: a quota or premium notice is a JSON body with
 an `Information`, `Note` or `Error Message` key, an unknown symbol is `{}`, and a quarter with
@@ -484,6 +487,16 @@ re-run against the same filings is only served from cache when the prompt, confi
 all still match — so editing the prompt/guards/`research.max_chars`, or a material price move,
 invalidates the cache instead of serving a stale brief. `--refresh` always regenerates. The
 `research/` output directory is gitignored.
+
+## The hidden forecast panel — not part of the brief
+
+`shortlist-forecast` (`src/shortlist/forecast/`) is a separate nightly job, not a `/deep` step.
+For each name in a frozen panel it forecasts next-quarter EPS from filing text alone, with
+the price and consensus withheld, freezes consensus beside the forecast and settles it against
+reported EPS. Nothing it writes reaches a brief, and it does not read `research.*` settings.
+The rules, the statistic and the one evaluation date are in
+`docs/audits/2026-12-15-hidden-forecast-prereg.md`; their constants are in `forecast/rules.py`.
+It shares the Alpha Vantage budget, and it never takes the `reserve_for_deep` requests.
 
 ## Kill-switch
 
