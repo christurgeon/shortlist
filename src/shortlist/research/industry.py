@@ -111,8 +111,9 @@ def _docs(texts: list[EightKText]) -> list[_Doc]:
 
 _TOTAL_REVENUE_RE = re.compile(
     r"(?:(?:total|net|consolidated|company|gaap) )*(?:revenues?|net sales|sales)(?: growth)?")
-_QUALIFIER_RE = re.compile(r"\s*\((?:year[- ](?:over|on)[- ]year|yoy|gaap|reported|total|company"
-                           r"|consolidated)\)")
+_QUALIFIER = (r"(?:year[- ](?:over|on)[- ]year|yoy|gaap|reported|total|company|consolidated"
+              r"|(?:in )?(?:\$ ?)?(?:millions|billions|thousands))")
+_QUALIFIER_RE = re.compile(rf"\s*\({_QUALIFIER}(?:,\s*{_QUALIFIER})*\)")
 
 
 def _kind(metric: str, claimed: str) -> str:

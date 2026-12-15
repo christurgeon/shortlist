@@ -392,6 +392,9 @@ def test_segment_revenue_is_not_total_revenue():
     assert industry._kind("Total revenue", "other") == "revenue"
     assert industry._kind("Revenue growth (year over year)", "revenue") == "revenue"
     assert industry._kind("GAAP diluted EPS", "eps_adjusted") == "eps_gaap"
+    assert industry._kind("Total revenue (GAAP, $ millions)", "other") == "revenue"
+    assert industry._kind("Revenue (in millions)", "other") == "revenue"
+    assert industry._kind("Revenue (Credit Karma, $ millions)", "other") == "other"
 
 
 def test_no_guidance_text_does_not_claim_none_exists():
