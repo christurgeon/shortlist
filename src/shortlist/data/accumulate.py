@@ -249,7 +249,8 @@ def _av_earnings(args) -> int:
     if not acfg["enabled"]:
         print("alphavantage.enabled is false: no earnings histories fetched")
         return 0
-    client = alphavantage.Client(acfg, cache=NoOpCache())
+    client = alphavantage.Client(acfg, cache=NoOpCache(),
+                                 reserve=alphavantage.background_reserve(acfg))
     tickers: list[str] = []
     for u in (x.strip() for x in args.universes.split(",") if x.strip()):
         tickers += [t for t in load_universe(u) if t not in tickers]

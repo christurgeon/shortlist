@@ -36,7 +36,7 @@ QUOTA, DENIED, SCHEMA, ERROR = (source_health.QUOTA, source_health.DENIED,
                                 source_health.SCHEMA, source_health.ERROR)
 
 _DEFAULTS = {"enabled": False, "daily_budget": 25, "min_interval_s": 1.2,
-             "rate_retry_s": 60, "quota_retry_s": 3600, "timeout": 20,
+             "rate_retry_s": 60, "quota_retry_s": 3600, "timeout": 20, "reserve_for_deep": 10,
              "budget_path": "~/.cache/shortlist/alphavantage_budget.json",
              "health_path": source_health.DEFAULT_PATH}
 
@@ -51,6 +51,11 @@ def config_block(config: Optional[dict]) -> dict:
     for k in ("budget_path", "health_path"):
         cfg[k] = os.path.expanduser(str(cfg[k]))
     return cfg
+
+
+def background_reserve(cfg: dict) -> int:
+    """The requests a background job leaves for `/deep` each UTC day; 0 with no daily cap."""
+    return int(cfg.get("reserve_for_deep") or 0) if cfg.get("daily_budget") else 0
 
 
 @dataclass
@@ -122,9 +127,11 @@ class DailyBudget:
     interval until `clear_back_off` or `back_off` settles it."""
 
     def __init__(self, path: str, limit: Optional[int], *, min_interval_s: float,
-                 quota_retry_s: float = 3600, clock: Callable[[], float] = time.time,
+                 quota_retry_s: float = 3600, reserve: int = 0,
+                 clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep):
         self.path, self.limit = Path(path), int(limit) if limit else None
+        self.reserve = int(reserve)
         self.min_interval_s, self.quota_retry_s = float(min_interval_s), float(quota_retry_s)
         self.clock, self.sleep = clock, sleep
 
@@ -164,12 +171,17 @@ class DailyBudget:
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
-    def acquire(self, now: datetime) -> Optional[str]:
-        """None when a request may go out (counted and spaced), else the reason it may not."""
+    def acquire(self, now: datetime, *, reserve: Optional[int] = None) -> Optional[str]:
+        """None when a request may go out (counted and spaced), else the reason it may not.
+        `reserve` (default: the instance's) is the part of the daily cap this caller leaves
+        for others; it is checked under the lock, so a concurrent caller cannot take it."""
+        reserve = self.reserve if reserve is None else int(reserve)
         with self._state(now) as s:
             used = int(s.get("used") or 0)
             if self.limit is not None and used >= self.limit:
                 return f"local daily budget of {self.limit} used"
+            if self.limit is not None and reserve and used >= self.limit - reserve:
+                return f"the last {reserve} of the daily budget are reserved for /deep"
             t = self.clock()
             until = float(s.get("backoff_until") or 0)
             if until > t:
@@ -182,6 +194,13 @@ class DailyBudget:
             s["used"] = used + 1
             s["last"] = self.clock()
             return None
+
+    def remaining(self, now: datetime) -> Optional[int]:
+        """Requests left in the UTC day before any reserve; None with no daily cap."""
+        if self.limit is None:
+            return None
+        with self._state(now) as s:
+            return max(0, self.limit - int(s.get("used") or 0))
 
     def back_off(self, now: datetime, seconds: float) -> None:
         with self._state(now) as s:
@@ -239,7 +258,7 @@ class Client:
     def __init__(self, cfg: dict, *, key: Optional[str] = None, transport: Any = None,
                  cache: Any = None, now: Optional[Callable[[], datetime]] = None,
                  clock: Callable[[], float] = time.time,
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep, reserve: int = 0):
         self.cfg = cfg
         self.key = key if key is not None else os.environ.get("ALPHAVANTAGE_API_KEY", "")
         self.transport = transport
@@ -250,7 +269,8 @@ class Client:
         self._now = now or (lambda: datetime.now(timezone.utc))
         self.budget = DailyBudget(cfg["budget_path"], cfg["daily_budget"],
                                   min_interval_s=cfg["min_interval_s"],
-                                  quota_retry_s=cfg["quota_retry_s"], clock=clock, sleep=sleep)
+                                  quota_retry_s=cfg["quota_retry_s"], reserve=reserve,
+                                  clock=clock, sleep=sleep)
 
     def earnings_estimates(self, symbol: str) -> Result:
         return self._query("EARNINGS_ESTIMATES", {"symbol": symbol.upper()},

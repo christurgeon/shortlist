@@ -290,3 +290,44 @@ def test_a_late_request_does_not_reset_a_newer_day(tmp_path):
 def test_default_paths_are_outside_the_checkout():
     assert av._DEFAULTS["budget_path"].startswith("~/")
     assert av._DEFAULTS["health_path"].startswith("~/")
+
+
+def test_a_background_request_leaves_the_reserve_for_deep(tmp_path):
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0, sleep=_no_sleep)
+    assert all(b.acquire(NOW, reserve=10) is None for _ in range(15))
+    refusal = b.acquire(NOW, reserve=10)
+    assert refusal and "reserve" in refusal
+    assert b.acquire(NOW) is None
+    assert _state(tmp_path, "b.json")["used"] == 16
+
+
+@pytest.mark.parametrize("cap", [None, 0])
+def test_the_reserve_does_nothing_without_a_daily_cap(tmp_path, cap):
+    b = av.DailyBudget(str(tmp_path / "b.json"), cap, min_interval_s=0.0, sleep=_no_sleep)
+    assert all(b.acquire(NOW, reserve=10) is None for _ in range(40))
+    assert b.remaining(NOW) is None
+
+
+def test_remaining_counts_the_utc_day(tmp_path):
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0, sleep=_no_sleep)
+    for _ in range(3):
+        b.acquire(NOW)
+    assert b.remaining(NOW) == 22
+    assert b.remaining(datetime(2026, 12, 15, 1, tzinfo=timezone.utc)) == 25
+
+
+def test_a_background_client_stops_at_the_reserve_that_deep_shares(tmp_path):
+    bg, seen = _client(tmp_path, [ESTIMATES], budget=12)
+    bg.budget.reserve = 10
+    deep, _ = _client(tmp_path, [ESTIMATES], budget=12)
+    assert deep.earnings_estimates("A").status == av.OK
+    assert bg.earnings_estimates("B").status == av.OK
+    assert bg.earnings_estimates("C").status == av.QUOTA
+    assert deep.earnings_estimates("D").status == av.OK
+
+
+def test_the_background_reserve_comes_from_config():
+    assert av.background_reserve(av.config_block({})) == 10
+    assert av.background_reserve(av.config_block({"alphavantage": {"reserve_for_deep": 4}})) == 4
+    for cap in (None, 0):
+        assert av.background_reserve(av.config_block({"alphavantage": {"daily_budget": cap}})) == 0
