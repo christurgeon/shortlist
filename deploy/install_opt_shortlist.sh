@@ -150,7 +150,42 @@ SyslogIdentifier=shortlist-alert-failure
 UNIT
 chmod +x "$DEST/deploy/shortlist-alert-failure.sh"
 
+# The forecast panel runs nightly and is a no-op while config.yaml forecast.enabled is false,
+# so its timer is always on. Its own unit: a slow model night must not kill the capture.
+cat > "$UNIT_DIR/shortlist-forecast.service" <<UNIT
+[Unit]
+Description=shortlist hidden EPS forecast panel (forecast, then settle)
+After=network-online.target
+Wants=network-online.target
+OnFailure=shortlist-alert-failure@%n.service
+
+[Service]
+Type=oneshot
+User=$RUN_USER
+Group=$RUN_GROUP
+WorkingDirectory=$DEST
+Environment=HOME=$RUN_HOME
+Environment=PATH=$DEST/.venv/bin:$RUN_HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+Nice=10
+MemoryMax=900M
+ExecStart=$DEST/.venv/bin/shortlist-forecast run
+# Above forecast.deadline_s, which stops new names in time.
+TimeoutStartSec=3600
+UNIT
+cat > "$UNIT_DIR/shortlist-forecast.timer" <<'UNIT'
+[Unit]
+Description=Nightly shortlist forecast panel
+
+[Timer]
+OnCalendar=*-*-* 20:45:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl daemon-reload
+systemctl enable --now shortlist-forecast.timer
 
 
 # --- OPTIONAL: daily snapshot accumulation (OFF by default) -------------------
@@ -214,7 +249,7 @@ systemctl try-restart shortlist-bot.service 2>/dev/null \
 echo
 echo "===== DONE. Unit status: ====="
 systemctl --no-pager status shortlist-bot.service --lines=0 2>/dev/null | head -3 || true
-systemctl list-timers shortlist-accumulate.timer --no-pager || true
+systemctl list-timers shortlist-accumulate.timer shortlist-forecast.timer --no-pager || true
 echo
 echo "Next:"
 echo "  - Watch the bot:  journalctl -u shortlist-bot.service -f"

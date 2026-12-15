@@ -87,6 +87,16 @@ periods, far below the 24-period floor.
   **Status:** waiting on the earnings-history fill. Check progress with
   `ls ~/.cache/shortlist/av_earnings | wc -l`.
 
+- **Hidden EPS forecast panel.** Pre-registered in
+  `docs/audits/2026-12-15-hidden-forecast-prereg.md`. Evaluate **once** with
+  `shortlist-forecast score --final`: the first day after 2029-04-30 with nothing pending, or on
+  2029-07-31. Commit the `final.json` it writes under `docs/audits/` and record the verdict.
+  - **Pass:** a separate, approved PR may show the forecast in `/deep`.
+  - **Anything else:** delete the `forecast` package and its unit.
+
+  **Status:** built, `forecast.enabled: false`. Enable after reading ten dry runs
+  (`shortlist-forecast inputs TICKER`). Interim `score` output is not evidence.
+
 ---
 
 # 4. Data layer

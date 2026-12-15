@@ -338,3 +338,18 @@ def test_the_earnings_pull_runs_first_and_cannot_fail_the_capture() -> None:
     starts = [ln for ln in lines if ln.startswith("ExecStart=")]
     assert "av-earnings" in starts[0] and starts[0].startswith("ExecStart=-")
     assert " run " in starts[1]
+
+
+def test_the_forecast_panel_has_its_own_unit_and_timer() -> None:
+    svc = _unit_sections(_heredoc("shortlist-forecast.service"))
+    assert ONFAILURE in svc["Unit"]
+    service = svc["Service"]
+    assert "Type=oneshot" in service and "TimeoutStartSec=3600" in service
+    assert any(s.startswith("MemoryMax=") for s in service)
+    assert "ExecStart=$DEST/.venv/bin/shortlist-forecast run" in service
+    assert "WorkingDirectory=$DEST" in service and "Environment=HOME=$RUN_HOME" in service
+    timer = _unit_sections(_heredoc("shortlist-forecast.timer"))["Timer"]
+    assert "OnCalendar=*-*-* 20:45:00 UTC" in timer and "Persistent=true" in timer
+    text = INSTALLER.read_text()
+    assert "systemctl enable --now shortlist-forecast.timer" in text
+    assert "shortlist-forecast" not in _heredoc("shortlist-accumulate.service")

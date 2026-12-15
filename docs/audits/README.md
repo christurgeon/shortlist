@@ -371,6 +371,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-15 | `2026-12-15-hidden-forecast-prereg.md` — does a price-blind next-quarter EPS forecast from filing text carry information that consensus lacks? A frozen 42-name panel, consensus frozen 10 days after the release, a per-group rank statistic after a linear first stage, one evaluation in 2029 | pre-registration |
 | 2026-12-14 | `2026-12-14-sue-alphavantage-prereg.md` — pass rules for the live SUE leg, rebuilt at past dates from free Alpha Vantage earnings history, fixed before any SUE observation | pre-registration |
 | 2026-12-13 | `2026-12-13-deep-call-scorecard-prereg.md` — pass rules for the `/deep` screening call against forward excess returns, fixed before any result. Forward only: a replay of a model stance is contaminated by training data | design |
 | 2026-10-21 | `2026-10-21-edgar-ocf-and-stray-fy-column.md` — EDGAR OCF and revenue read a reconciling or component row that shared the edgartools bucket (KO, MO, DIS, VZ, IPAR showed negative FCF); now the raw total tag first (continuing operations for OCF), abstaining when it is incomplete. Also raw net-income fallbacks and a trailing empty FY column trimmed. 84 names: OCF 10 -> 0 mismatches, FCF sign flips 5 -> 0; revenue check is near-circular (RBKB undetected) | evidence |

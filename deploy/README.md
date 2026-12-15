@@ -1,6 +1,6 @@
 # Deploy units
 
-Systemd units for shortlist's two background jobs, plus the installer that wires them up.
+Systemd units for shortlist's background jobs, plus the installer that wires them up.
 
 - **`shortlist-bot.service`** — the always-on Telegram bot. Static and real; the only
   unit the installer reads from disk (see [Manual install](#manual-install)).
@@ -9,6 +9,12 @@ Systemd units for shortlist's two background jobs, plus the installer that wires
   when enabled (see [Snapshot accumulation](#snapshot-accumulation-disabled-by-default)).
   The installed unit first runs `shortlist-accumulate av-earnings --max-calls 10`, which fills
   the SUE backtest's Alpha Vantage earnings histories; a failure there does not stop the capture.
+- **`shortlist-forecast.{service,timer}`** — the hidden EPS forecast panel, nightly at
+  20:45 UTC. Generated and enabled on every deploy; it does nothing until
+  `forecast.enabled: true` in `config.yaml`. It writes to `forecast.output_root`
+  (`~/.local/share/shortlist/forecasts`), which holds two years of test records: back it up.
+  It exits 1, and so alerts, only when a ready target waited 21 days or errors repeat on 3
+  runs. Read a few dry runs first: `shortlist-forecast inputs JPM`.
 
 ---
 
@@ -136,7 +142,7 @@ with:
 OnFailure=shortlist-alert-failure@%n.service
 ```
 
-Only `shortlist-accumulate.service` carries this today.
+`shortlist-accumulate.service` and `shortlist-forecast.service` carry this today.
 
 ---
 
