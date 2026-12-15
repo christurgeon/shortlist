@@ -19,29 +19,43 @@ QUOTA_TEXT = ("Thank you for using Alpha Vantage! Our standard API rate limit is
               "day. Please subscribe to any of the premium plans to remove daily rate limits.")
 
 
+MINUTE_TEXT = ("Thank you for using Alpha Vantage! Your API key's rate limit is 75 requests per "
+               "minute. Please subscribe to a higher plan to raise the limit.")
 BURST_TEXT = ("Thank you for using Alpha Vantage! Please consider spreading out your free API "
               "requests more sparingly (1 request per second). You may subscribe to any of the "
               "premium plans to lift the free key rate limit (25 requests per day).")
 
 
-@pytest.fixture(autouse=True)
-def _no_spacing(monkeypatch):
-    monkeypatch.setattr(av, "MIN_INTERVAL_S", 0.0)
+class _Clock:
+    def __init__(self, t: float = 1_000_000.0):
+        self.t, self.slept = t, []
+
+    def __call__(self) -> float:
+        return self.t
+
+    def sleep(self, s: float) -> None:
+        self.slept.append(s)
+        self.t += s
 
 
-def _client(tmp_path, bodies, *, cache=None, budget=25, key="KEY123", status=200):
+def _client(tmp_path, bodies, *, cache=None, budget=25, key="KEY123", status=200, clock=None):
     seen = []
 
     def handler(req):
         seen.append(dict(req.url.params))
         return httpx.Response(status, json=bodies[min(len(seen), len(bodies)) - 1])
 
-    cfg = {**av.config_block({}), "daily_budget": budget,
+    cfg = {**av.config_block({}), "daily_budget": budget, "min_interval_s": 0.0,
            "budget_path": str(tmp_path / "budget.json"),
            "health_path": str(tmp_path / "health.json")}
+    clock = clock or _Clock()
     c = av.Client(cfg, key=key, transport=httpx.MockTransport(handler),
-                  cache=cache or NoOpCache(), now=lambda: NOW)
+                  cache=cache or NoOpCache(), now=lambda: NOW, clock=clock, sleep=clock.sleep)
     return c, seen
+
+
+def _state(tmp_path, name="budget.json"):
+    return json.loads((tmp_path / name).read_text())
 
 
 def _health(tmp_path):
@@ -56,12 +70,99 @@ def test_estimates_parse_and_record_ok(tmp_path):
     assert _health(tmp_path)["status"] == "ok"
 
 
-def test_quota_notice_with_http_200_exhausts_the_day_and_is_not_alerted(tmp_path):
+def test_a_daily_limit_answer_backs_off_and_is_not_alerted(tmp_path):
     c, seen = _client(tmp_path, [{"Information": QUOTA_TEXT}, ESTIMATES])
     assert c.earnings_estimates("MSFT").status == av.QUOTA
-    assert c.earnings_estimates("MSFT").status == av.QUOTA      # no second request
-    assert len(seen) == 1
+    r = c.earnings_estimates("MSFT")
+    assert r.status == av.QUOTA and "vendor limit" in r.detail and len(seen) == 1
     assert _health(tmp_path)["status"] == "quota"
+    assert source_health.pending_alerts(path=str(tmp_path / "health.json"), now=NOW) == []
+
+
+def test_a_daily_limit_answer_is_probed_again_each_hour(tmp_path):
+    clock = _Clock()
+    q = {"Information": QUOTA_TEXT}
+    c, seen = _client(tmp_path, [q, q, ESTIMATES, ESTIMATES], clock=clock)
+    assert c.earnings_estimates("A").status == av.QUOTA and len(seen) == 1
+    clock.t += 59 * 60
+    assert c.earnings_estimates("B").status == av.QUOTA and len(seen) == 1
+    clock.t += 2 * 60                                   # one probe, the limit again
+    assert c.earnings_estimates("C").status == av.QUOTA and len(seen) == 2
+    clock.t += 30 * 60
+    assert c.earnings_estimates("D").status == av.QUOTA and len(seen) == 2
+    clock.t += 31 * 60                                  # the probe passes
+    assert c.earnings_estimates("E").status == av.OK and len(seen) == 3
+    assert c.earnings_estimates("F").status == av.OK and len(seen) == 4
+    assert "backoff_until" not in _state(tmp_path)
+
+
+def test_only_one_probe_goes_out_after_the_interval(tmp_path):
+    clock = _Clock()
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0, clock=clock,
+                       sleep=clock.sleep)
+    b.back_off(NOW, 3600)
+    clock.t += 3601
+    assert b.acquire(NOW) is None
+    assert "vendor limit" in b.acquire(NOW)
+
+
+def test_a_vendor_back_off_outlives_the_utc_day(tmp_path):
+    clock = _Clock()
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0, clock=clock,
+                       sleep=clock.sleep)
+    b.back_off(datetime(2026, 12, 14, 23, 50, tzinfo=timezone.utc), 3600)
+    clock.t += 20 * 60
+    assert b.acquire(datetime(2026, 12, 15, 0, 10, tzinfo=timezone.utc)) is not None
+
+
+def test_an_old_exhausted_state_file_blocks_one_interval_from_its_last_request(tmp_path):
+    clock = _Clock()
+    (tmp_path / "b.json").write_text(json.dumps(
+        {"day": "2026-12-14", "used": 3, "exhausted": True, "empty": {}, "last": clock.t}))
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0, clock=clock,
+                       sleep=clock.sleep)
+    clock.t += 30 * 60
+    assert "vendor limit" in b.acquire(NOW)
+    clock.t += 31 * 60
+    assert b.acquire(NOW) is None
+    state = _state(tmp_path, "b.json")
+    assert state["used"] == 4 and "exhausted" not in state
+
+
+def test_a_per_minute_answer_waits_a_minute_and_retries_once(tmp_path):
+    assert av.classify_message({"Information": MINUTE_TEXT})[0] == av.RATE
+    clock = _Clock()
+    minute = {"Information": MINUTE_TEXT}
+    c, seen = _client(tmp_path, [minute, ESTIMATES], clock=clock)
+    assert c.earnings_estimates("MSFT").status == av.OK and len(seen) == 2
+    assert clock.slept == [60] and "backoff_until" not in _state(tmp_path)
+    c, seen = _client(tmp_path, [minute, minute, ESTIMATES], clock=clock)
+    assert c.earnings_estimates("KO").status == av.QUOTA and len(seen) == 2
+    assert _health(tmp_path)["status"] == "quota"
+    assert _state(tmp_path)["backoff_until"] == pytest.approx(clock.t + 60)
+
+
+def test_the_free_tier_daily_cap_stops_requests(tmp_path):
+    c, seen = _client(tmp_path, [ESTIMATES], budget=2)
+    assert [c.earnings_estimates(t).status for t in ("A", "B", "C")] == [av.OK, av.OK, av.QUOTA]
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("cap", [None, 0])
+def test_a_paid_plan_config_has_no_daily_cap(tmp_path, cap):
+    cfg = av.config_block({"alphavantage": {"daily_budget": cap, "min_interval_s": 0.8}})
+    clock = _Clock()
+    b = av.DailyBudget(str(tmp_path / "b.json"), cfg["daily_budget"],
+                       min_interval_s=cfg["min_interval_s"], clock=clock, sleep=clock.sleep)
+    assert all(b.acquire(NOW) is None for _ in range(100))
+    assert _state(tmp_path, "b.json")["used"] == 100
+    assert clock.slept and max(clock.slept) == pytest.approx(0.8)
+
+
+def test_the_config_block_carries_the_pacing_and_retry_defaults():
+    cfg = av.config_block({})
+    assert cfg["daily_budget"] == 25 and cfg["min_interval_s"] == 1.2
+    assert cfg["rate_retry_s"] == 60 and cfg["quota_retry_s"] == 3600
 
 
 def test_premium_and_key_notices_are_denied(tmp_path):
@@ -116,7 +217,7 @@ def test_a_network_error_never_carries_the_key(tmp_path):
     def boom(req):
         raise httpx.ConnectError(f"failed {req.url}")
 
-    cfg = {**av.config_block({}), "budget_path": str(tmp_path / "b.json"),
+    cfg = {**av.config_block({}), "min_interval_s": 0.0, "budget_path": str(tmp_path / "b.json"),
            "health_path": str(tmp_path / "health.json")}
     c = av.Client(cfg, key="KEY123", transport=httpx.MockTransport(boom), cache=NoOpCache(),
                   now=lambda: NOW)
@@ -129,21 +230,21 @@ def test_a_burst_notice_is_retried_once_and_never_ends_the_day(tmp_path):
     assert av.classify_message({"Information": BURST_TEXT})[0] == av.THROTTLED
     c, seen = _client(tmp_path, [{"Information": BURST_TEXT}, ESTIMATES])
     assert c.earnings_estimates("MSFT").status == av.OK and len(seen) == 2
-    assert json.loads((tmp_path / "budget.json").read_text())["exhausted"] is False
+    assert "backoff_until" not in _state(tmp_path)
     c, seen = _client(tmp_path, [{"Information": BURST_TEXT}] * 2 + [ESTIMATES])
     assert c.earnings_estimates("KO").status == av.ERROR and len(seen) == 2
     assert c.earnings_estimates("KO").status == av.OK
 
 
-def test_requests_are_spaced_through_the_shared_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(av, "MIN_INTERVAL_S", 1.2)
+def test_requests_are_spaced_through_the_shared_file(tmp_path):
     t, slept = [100.0], []
-    b = av.DailyBudget(str(tmp_path / "b.json"), 25, clock=lambda: t[0], sleep=slept.append)
-    other = av.DailyBudget(str(tmp_path / "b.json"), 25, clock=lambda: t[0],
-                           sleep=slept.append)
-    assert b.take(NOW) and slept == []
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=1.2, clock=lambda: t[0],
+                       sleep=slept.append)
+    other = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=1.2,
+                           clock=lambda: t[0], sleep=slept.append)
+    assert b.acquire(NOW) is None and slept == []
     t[0] += 0.2
-    assert other.take(NOW) and slept == [pytest.approx(1.0)]
+    assert other.acquire(NOW) is None and slept == [pytest.approx(1.0)]
 
 
 def _no_sleep(_s):
@@ -151,13 +252,12 @@ def _no_sleep(_s):
 
 
 def _take_many(path, n, out):
-    b = av.DailyBudget(path, 25, sleep=_no_sleep)
-    out.put(sum(b.take(NOW) for _ in range(n)))
+    b = av.DailyBudget(path, 25, min_interval_s=0.0, sleep=_no_sleep)
+    out.put(sum(b.acquire(NOW) is None for _ in range(n)))
 
 
-def test_the_budget_holds_across_processes(tmp_path, monkeypatch):
+def test_the_budget_holds_across_processes(tmp_path):
     import multiprocessing as mp
-    monkeypatch.setattr(av, "MIN_INTERVAL_S", 0.0)
     ctx = mp.get_context("spawn")
     out = ctx.Queue()
     procs = [ctx.Process(target=_take_many, args=(str(tmp_path / "b.json"), 20, out))
@@ -179,12 +279,12 @@ def test_a_notice_never_carries_the_key(tmp_path):
 
 
 def test_a_late_request_does_not_reset_a_newer_day(tmp_path):
-    b = av.DailyBudget(str(tmp_path / "b.json"), 25, sleep=lambda s: None)
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0, sleep=lambda s: None)
     tomorrow = datetime(2026, 12, 15, 0, 1, tzinfo=timezone.utc)
-    assert b.take(tomorrow)
-    b.exhaust(NOW)
-    state = json.loads((tmp_path / "b.json").read_text())
-    assert state["day"] == "2026-12-15" and state["used"] == 1 and not state["exhausted"]
+    assert b.acquire(tomorrow) is None
+    b.mark_empty("k", NOW)
+    state = _state(tmp_path, "b.json")
+    assert state["day"] == "2026-12-15" and state["used"] == 1 and state["empty"] == {}
 
 
 def test_default_paths_are_outside_the_checkout():

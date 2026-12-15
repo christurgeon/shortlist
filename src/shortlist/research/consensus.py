@@ -22,7 +22,7 @@ SHOWN, NONE, UNAVAILABLE = "shown", "none", "unavailable"
 
 _REASONS = {
     av.NO_KEY: "Not shown: no Alpha Vantage key is set.",
-    av.QUOTA: "Not shown: the Alpha Vantage daily request limit is used up.",
+    av.QUOTA: "Not shown: the Alpha Vantage request limit is reached.",
     av.EMPTY: "No analyst estimates for this company.",
 }
 UNAVAILABLE_TEXT = ("The estimates feed was unavailable for this brief ({why}). An empty "

@@ -497,4 +497,5 @@ def fetch_bundle(ticker: str, identity: Optional[str] = None,
         filing_date=tenk.filing_date, tenq_mda=tenq_mda, added_risks_text=added,
         text_similarity=similarity, eightks=eightks, tenq_added_risks=tenq_added,
         tenq_accession=tenq_acc, debt_notes=debt_notes, controls=controls,
-        exposure_notes=exposure_notes)
+        exposure_notes=exposure_notes,
+        tenk_period=str(getattr(tenk_filing, "period_of_report", "") or ""))

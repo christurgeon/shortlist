@@ -5,7 +5,9 @@ plainly understood, answer "cannot tell". A wrong direction or period is worse t
 """
 from __future__ import annotations
 
+import calendar
 import re
+from datetime import date
 from typing import Iterator, NamedTuple, Optional
 
 # ---------------------------------------------------------------- figures
@@ -190,6 +192,28 @@ def period_of(label: str, period_type: str = "") -> Optional[Period]:
     if quarters or (not found and period_type == "quarter"):
         return Period("quarter", next((p.quarter for p in quarters if p.quarter), 0), year)
     return Period("year", 0, year) if found or year or period_type == "year" else None
+
+
+def fiscal_period_end(label: str, period_type: str, fy_end: Optional[date]) -> Optional[date]:
+    """The last day of the month that ends the fiscal period `label` names, given the day a
+    fiscal year ends. A fiscal year is named by the year it ends in. None when the label has
+    no year, names two periods, disagrees with `period_type`, or `fy_end` is None."""
+    if fy_end is None:
+        return None
+    # A 52/53-week year that ends in a month's first week closes the month before.
+    month = (fy_end.month - 2) % 12 + 1 if fy_end.day <= 7 else fy_end.month
+    # Issuers name a year that ends in January by its start year or by its end year.
+    if month == 1 or ("calendar" in label and month != 12):
+        return None
+    found = [_period(m) for m in _PERIOD_RE.finditer(label)]
+    years = {p.year for p in found if p.year} | {int(y) for y in re.findall(r"\b20\d\d\b", label)}
+    if len(years) != 1 or len({p.quarter for p in found if p.quarter}) > 1:
+        return None
+    p = period_of(label, period_type)
+    if p is None or (p.kind == "quarter" and not p.quarter) or period_type not in ("", p.kind):
+        return None
+    y, m = divmod((p.year - 1) * 12 + month - 1 + 3 * (p.quarter or 4), 12)
+    return date(y, m + 1, calendar.monthrange(y, m + 1)[1])
 
 
 _SENTENCE_RE = re.compile(r"[.;]\s|•")

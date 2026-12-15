@@ -373,6 +373,7 @@ def test_fetch_bundle_fetches_the_10k_filings_index_only_once(monkeypatch):
 
     assert bundle is not None
     assert _Counts.ten_k == 1
+    assert bundle.tenk_period == "2026-06-30"
 
 
 def test_similarity_enabled_defaults_on_and_honours_false():

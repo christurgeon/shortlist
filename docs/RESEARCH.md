@@ -283,7 +283,7 @@ percentage.
   (`docs/SCORING.md`).
 - **Where it is computed.** `_enrich_card`, after `assess()` returns, like the news section.
   The prompt and the screening call are byte-identical with the section on or off.
-- **Failure.** "No key", "daily request limit used up" or "unavailable (reason)" are each
+- **Failure.** "No key", "request limit is reached" or "unavailable (reason)" are each
   stated. An outage never reads as "no estimates".
 
 ### The earnings-call section — a vendor transcript, summarized
@@ -317,8 +317,12 @@ On by default (`research.transcript.enabled`, with `alphavantage.enabled`). The 
 `shortlist/alphavantage.py`. The free key allows 25 requests a day for the whole account, and
 about one request a second. The client counts requests in `alphavantage.budget_path` (under
 `~/.cache/shortlist/`, outside any checkout) under a file lock, so the bot and every checkout
-share one budget. It spaces requests 1.2 s apart, retries once after a burst notice, and stops
-for the day at `daily_budget` or at the vendor's quota notice. A request is made only on a
+share one budget. It spaces requests `min_interval_s` apart and retries once after a burst
+notice. It stops for the UTC day at `daily_budget` (`null` or 0: no cap). After a per-minute
+limit notice it waits `rate_retry_s` and retries once. After a daily limit notice it refuses
+requests for `quota_retry_s`, then sends one probe request, and repeats this while the vendor
+refuses. The vendor's day does not reset at UTC midnight. For a paid plan, set
+`daily_budget: null` and `min_interval_s` to 60 / (requests per minute). A request is made only on a
 brief cache miss and an HTTP-cache miss (`cache.py`: estimates for 1 day, transcripts for 30
 days). Only a valid, non-empty answer is cached; an empty answer is remembered until the next
 UTC day, so a repeat costs nothing. The section toggles are not in the brief cache key.
@@ -352,7 +356,11 @@ the industry report, how did this company's guidance change, and is the change s
   two other companies with a checked point means no industry read. Dropped items are counted in the
   section. The model's own sentences are not checked, and the section says so.
 - **What code adds** (`research/expectations.py`). The Alpha Vantage consensus for the same fiscal
-  period, with no gap computed, because the two can be on different bases. Finnhub forward P/E
+  period, with no gap computed, because the two can be on different bases. The match needs the
+  row's period end. When the model gives none, code computes it from the label and the 10-K's
+  period of report: a fiscal year is named by the year it ends in, and a quarter ends at a month
+  end. A label without one clear year and period, or a fiscal year that ends in January, gets no
+  period end. Finnhub forward P/E
   against the same companies, and the company's own P/E and ROIC range. A base rate: what revenue
   growth did next at companies of a similar size and growth. The base-rate table
   (`growth_base_rates.json`, built by `docs/audits/scripts/build_growth_base_rates.py`) covers

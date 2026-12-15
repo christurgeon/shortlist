@@ -14,7 +14,7 @@ import re
 import sys
 import time
 from dataclasses import asdict, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -175,6 +175,13 @@ def _prompt(ticker: str, own: list[EightKText], others: dict[str, list[EightKTex
                         *(block(f"OTHER COMPANY {t}", docs) for t, docs in others.items())])
 
 
+def _fy_end(bundle: Any) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(getattr(bundle, "tenk_period", "") or ""))
+    except ValueError:
+        return None
+
+
 def fetch_section(card: Any, bundle: Any, config: Optional[dict], *,
                   deadline: Optional[float] = None,
                   runner: Callable[..., claude_cli.CliResult] = claude_cli.run,
@@ -204,7 +211,8 @@ def fetch_section(card: Any, bundle: Any, config: Optional[dict], *,
         section = model.ask(
             _prompt(ticker, own, others),
             SYSTEM_PROMPT.replace("{today}", now.date().isoformat()), cfg["model"], timeout_s,
-            lambda payload: industry.build(payload, own, others, cfg))
+            lambda payload: industry.build(payload, own, others, cfg,
+                                           fy_end=_fy_end(bundle)))
         section.as_of, section.model, section.cost_usd = as_of, cfg["model"], model.cost
         section.retry = unread
         return section
