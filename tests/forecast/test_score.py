@@ -173,9 +173,45 @@ def test_the_cli_final_runs_once(tmp_path, monkeypatch, capsys):
     assert cli.main(["--config", str(cfg), "score", "--final"]) == 1
 
     real = score_mod.score
-    monkeypatch.setattr(score_mod, "score", lambda p, final, today: real(p, final=final,
-                                                                         today=date(2029, 5, 1)))
+    monkeypatch.setattr(score_mod, "score", lambda p, final, today, unreadable: real(
+        p, final=final, today=date(2029, 5, 1), unreadable=unreadable))
     assert cli.main(["--config", str(cfg), "score", "--final"]) == 0
     saved = json.loads((tmp_path / "f" / "final.json").read_text())
     assert saved["verdict"] == "not_enough_data" and saved["record_sha256"] == []
     assert cli.main(["--config", str(cfg), "score", "--final"]) == 1
+
+
+def test_the_firm_check_uses_the_registered_group_floor():
+    def rotating(t, key, rng):
+        name = t if int(t[1:]) < 10 else f"{t}-{key}"      # only 10 names recur
+        return _informative(name, key, rng)
+    rep = score.score(_panel(rotating), final=True, today=date(2029, 5, 1))
+    assert rep.firm_mean_b is None and rep.verdict in ("inconclusive", "fail")
+
+
+def test_a_duplicate_is_decided_before_exclusions():
+    pairs = _panel(_informative, keys=GROUP_KEYS[:1])
+    pairs.append(_pair("X1", "2027-01", forecast=2, reported=2, status="split"))
+    pairs.append(_pair("X1", "2027-03", forecast=2, reported=2))
+    rep = score.score(pairs, final=False, today=date(2027, 6, 1))
+    assert rep.excluded == {"split": 1, "duplicate": 1}
+    assert rep.groups[0].n == 30
+
+
+def test_secondaries_count_scale_flags_and_give_a_sign_test():
+    pairs = _panel(_informative)
+    pairs[0][1]["scale_flag"] = True
+    rep = score.score(pairs, final=False, today=date(2028, 1, 1))
+    assert rep.secondary["scale_flag_count"] == 1
+    assert 0 <= rep.secondary["sign_test_p_vs_consensus"] <= 1
+
+
+def test_dropped_groups_say_why():
+    pairs = _panel(_informative, keys=GROUP_KEYS[:1], n=10)
+    rep = score.score(pairs, final=False, today=date(2027, 6, 1))
+    assert rep.dropped_groups == ["2027Q1"] and rep.drop_reasons == {"2027Q1": "fewer than 20"}
+
+
+def test_final_refuses_with_unreadable_records():
+    with pytest.raises(score.NotFinal):
+        score.score(_panel(_informative), final=True, today=date(2029, 5, 1), unreadable=1)

@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Optional
 
 from ..backtest import earnings_history as eh
+from ..research.guidance_text import figures
 from . import rules, store
 from .model import number
 from .prices import close_on
@@ -131,7 +132,8 @@ def _exhibit_match(exhibit: Callable, t: str, key: str, row: dict) -> Optional[b
     reported = number(row.get("reportedEPS"))
     if not text or reported is None:
         return None
-    return f"{abs(reported):.2f}" in text
+    found = {round(abs(x.value), 2) for x in figures(text) if x.scale == 1.0 and x.kind in ("$", "")}
+    return any(abs(v - abs(reported)) <= 0.0101 for v in found)
 
 
 def _write(root: str, t: str, key: str, rep: SettleReport, result: dict, now: datetime) -> None:

@@ -83,6 +83,20 @@ def records(root: Any) -> Iterator[tuple[dict, dict | None]]:
         yield rec, settled
 
 
+def unreadable(root: Any) -> int:
+    """Stored forecast or settlement files that do not parse as JSON objects."""
+    bad = 0
+    for path in Path(root).glob("*/*.json"):
+        if path.name == "attempts.json":
+            continue
+        try:
+            ok = isinstance(json.loads(path.read_text()), dict)
+        except (OSError, ValueError):
+            ok = False
+        bad += not ok
+    return bad
+
+
 def read_state(root: Any, name: str) -> dict:
     try:
         data = json.loads((Path(root) / name).read_text())

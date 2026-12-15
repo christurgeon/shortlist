@@ -151,7 +151,8 @@ UNIT
 chmod +x "$DEST/deploy/shortlist-alert-failure.sh"
 
 # The forecast panel runs nightly and is a no-op while config.yaml forecast.enabled is false,
-# so its timer is always on. Its own unit: a slow model night must not kill the capture.
+# so its timer is always on. Its own unit, timed to end (TimeoutStartSec) before the 21:30
+# accumulate capture, so the two never hold memory at once on this host.
 cat > "$UNIT_DIR/shortlist-forecast.service" <<UNIT
 [Unit]
 Description=shortlist hidden EPS forecast panel (forecast, then settle)
@@ -177,7 +178,7 @@ cat > "$UNIT_DIR/shortlist-forecast.timer" <<'UNIT'
 Description=Nightly shortlist forecast panel
 
 [Timer]
-OnCalendar=*-*-* 20:45:00 UTC
+OnCalendar=*-*-* 19:00:00 UTC
 Persistent=true
 
 [Install]

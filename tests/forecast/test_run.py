@@ -198,3 +198,4 @@ def test_the_shipped_config_keeps_the_panel_off():
     from shortlist.config import load_config
     cfg = run.config_block(load_config(Path(__file__).parents[2] / "config.yaml"))
     assert cfg["enabled"] is False and cfg["max_forecasts_per_run"] == 10
+    assert cfg["max_av_calls_per_run"] == 8

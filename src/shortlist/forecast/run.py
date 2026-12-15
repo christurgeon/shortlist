@@ -19,7 +19,7 @@ from .prices import band_for, last_close_before
 from .quarter import in_window, quarter_key
 
 _DEFAULTS = {"enabled": False, "output_root": "~/.local/share/shortlist/forecasts",
-             "max_forecasts_per_run": 10, "max_av_calls_per_run": None,
+             "max_forecasts_per_run": 10, "max_av_calls_per_run": 8,
              "timeout_s": 300, "deadline_s": 3000}
 _DEADLINE_MARGIN_S = 60
 _STOP_STATUSES = (av.QUOTA, av.NO_KEY, av.DENIED)

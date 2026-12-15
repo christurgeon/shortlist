@@ -149,3 +149,16 @@ def test_the_exhibit_check_is_secondary(tmp_path):
     assert _settled(tmp_path / "f", "AAA")["exhibit_match"] is True
     b = _settled(tmp_path / "f", "BBB")
     assert b["status"] == "scored" and b["exhibit_match"] is None
+
+
+def test_the_exhibit_match_allows_one_cent():
+    from shortlist.forecast.settle import _exhibit_match
+    row = {"reportedEPS": "2.21", "reportedDate": "2027-04-25"}
+    assert _exhibit_match(lambda *a: "Adjusted EPS of $2.20.", "A", "2027-03", row) is True
+    assert _exhibit_match(lambda *a: "Adjusted EPS of $2.17.", "A", "2027-03", row) is False
+
+
+def test_unreadable_files_are_counted(tmp_path):
+    _forecast(tmp_path)
+    (tmp_path / "AAA" / "2027-06.forecast.json").write_text("{not json")
+    assert store.unreadable(tmp_path) == 1

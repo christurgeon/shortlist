@@ -349,7 +349,7 @@ def test_the_forecast_panel_has_its_own_unit_and_timer() -> None:
     assert "ExecStart=$DEST/.venv/bin/shortlist-forecast run" in service
     assert "WorkingDirectory=$DEST" in service and "Environment=HOME=$RUN_HOME" in service
     timer = _unit_sections(_heredoc("shortlist-forecast.timer"))["Timer"]
-    assert "OnCalendar=*-*-* 20:45:00 UTC" in timer and "Persistent=true" in timer
+    assert "OnCalendar=*-*-* 19:00:00 UTC" in timer and "Persistent=true" in timer
     text = INSTALLER.read_text()
     assert "systemctl enable --now shortlist-forecast.timer" in text
     assert "shortlist-forecast" not in _heredoc("shortlist-accumulate.service")

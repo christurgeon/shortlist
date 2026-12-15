@@ -58,6 +58,7 @@ class Group:
 class ScoreReport:
     groups: list[Group] = field(default_factory=list)
     dropped_groups: list[str] = field(default_factory=list)
+    drop_reasons: dict[str, str] = field(default_factory=dict)
     excluded: dict[str, int] = field(default_factory=dict)
     excluded_by_group: dict[str, dict[str, int]] = field(default_factory=dict)
     excluded_by_name: dict[str, dict[str, int]] = field(default_factory=dict)
@@ -178,12 +179,21 @@ def _collect(pairs: list, rep: ScoreReport, *, final: bool, today: date) -> list
         if pending and today < rules.FINAL_BY:
             raise NotFinal(f"{len(pending)} records are pending; wait, or run on "
                            f"{rules.FINAL_BY} when pending records count as missing")
+    first: dict[tuple[str, str], str] = {}
+    for rec, _ in pairs:
+        key = rec["target"]["key"]
+        if in_window(key):
+            k = (rec["target"]["ticker"], group_of(key))
+            first[k] = min(first.get(k, key), key)
     obs: list[Obs] = []
     for rec, st in pairs:
         key = rec["target"]["key"]
         if not in_window(key):
             continue
         t, group = rec["target"]["ticker"], group_of(key)
+        if first[(t, group)] != key:
+            _count(rep, t, group, "duplicate")
+            continue
         if st is None:
             if final:
                 _count(rep, t, group, "missing")
@@ -196,13 +206,7 @@ def _collect(pairs: list, rep: ScoreReport, *, final: bool, today: date) -> list
             _count(rep, t, group, "missing")
             continue
         obs.append(o)
-    kept: dict[tuple[str, str], Obs] = {}
-    for o in sorted(obs, key=lambda o: o.key):
-        if (o.ticker, o.group) in kept:
-            _count(rep, o.ticker, o.group, "duplicate")
-        else:
-            kept[(o.ticker, o.group)] = o
-    return list(kept.values())
+    return obs
 
 
 def _by_group(obs: list[Obs]) -> dict[str, list[Obs]]:
@@ -234,12 +238,19 @@ def _demeaned(groups: dict[str, list[Obs]]) -> dict[str, list[Obs]]:
                 rows.append(Obs(o.ticker, o.key, o.group, o.s - ms, o.m - mm, o.c - mc,
                                 o.gm - mg, o.g, o.ip - mi, o.f, o.r, o.cons, o.p, o.est, o.mid,
                                 o.exhibit))
-        if len(rows) >= 8:
+        if len(rows) >= rules.MIN_GROUP:
             out[name] = rows
     return out
 
 
-def _secondary(groups: dict[str, list[Obs]]) -> dict:
+def _sign_p(k: int, n: int) -> Optional[float]:
+    """One-sided binomial p of at least k successes in n fair trials."""
+    if n == 0:
+        return None
+    return sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n
+
+
+def _secondary(groups: dict[str, list[Obs]], scale_flags: int) -> dict:
     def median_gain(g: list[Obs], bench) -> Optional[float]:
         vals = [(abs(o.f - o.r) - abs(b - o.r)) / o.p for o in g if (b := bench(o)) is not None]
         return statistics.median(vals) if vals else None
@@ -252,7 +263,11 @@ def _secondary(groups: dict[str, list[Obs]]) -> dict:
                       for o in g if o.est is not None] for k, g in groups.items()}
     exhibit = {k: [o for o in g if o.exhibit] for k, g in groups.items()}
     every = [o for g in groups.values() for o in g]
+    signed = [v for v in gains.values() if v is not None and v != 0]
+    better = sum(1 for v in signed if v < 0)
     return {
+        "scale_flag_count": scale_flags,
+        "sign_test_p_vs_consensus": _sign_p(better, len(signed)),
         "median_gain_vs_consensus": gains,
         "groups_better_than_consensus": sum(1 for v in gains.values() if v is not None and v < 0),
         "median_gain_vs_guidance": guide,
@@ -266,19 +281,24 @@ def _secondary(groups: dict[str, list[Obs]]) -> dict:
     }
 
 
-def score(pairs: list, *, final: bool, today: date) -> ScoreReport:
-    """`pairs`: (forecast record, settlement record or None). Raises NotFinal when a final
-    evaluation is asked for too early."""
+def score(pairs: list, *, final: bool, today: date, unreadable: int = 0) -> ScoreReport:
+    """`pairs`: (forecast record, settlement record or None); `unreadable`: stored files that
+    did not parse. Raises NotFinal when a final evaluation is asked for too early, or while
+    any stored file is unreadable."""
+    if final and unreadable:
+        raise NotFinal(f"{unreadable} stored files are unreadable; repair them first")
     rep = ScoreReport()
     groups = _by_group(_collect(pairs, rep, final=final, today=today))
     used = {}
     for name, g in groups.items():
         if len(g) < rules.MIN_GROUP:
             rep.dropped_groups.append(name)
+            rep.drop_reasons[name] = f"fewer than {rules.MIN_GROUP}"
             continue
         b, model, guided = _group_slope(g)
         if b is None:
             rep.dropped_groups.append(name)
+            rep.drop_reasons[name] = "singular fit"
             continue
         rep.groups.append(Group(name, len(g), b, model, guided))
         used[name] = g
@@ -292,7 +312,7 @@ def score(pairs: list, *, final: bool, today: date) -> ScoreReport:
         rep.t = rep.mean_b / (sd / math.sqrt(len(bs))) if sd > 0 else math.inf
         rep.t_crit = rules.T_CRIT_ONE_SIDED_05.get(len(bs) - 1)
     rep.firm_mean_b = _mean_slope(_demeaned(used))
-    rep.secondary = _secondary(used)
+    rep.secondary = _secondary(used, sum(1 for _, st in pairs if st and st.get("scale_flag")))
     if not final:
         rep.verdict = "interim"
     elif len(bs) < rules.MIN_GROUPS or rep.t_crit is None:

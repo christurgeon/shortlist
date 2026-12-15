@@ -23,14 +23,25 @@ is not replaced. A name with no 10-Q (a foreign filer) is skipped and counted.
 - **Target.** The next fiscal quarter after the last reported quarter. A quarter is reported when
   a 10-Q or 10-K covers it, or when an 8-K with item 2.02 was filed after its end.
 - **When.** A forecast is made only when (a) the 10-Q or 10-K for the last reported quarter is
-  filed, and (b) at least 10 calendar days have passed since the latest item 2.02 8-K. Consensus
-  is frozen in the same run. This lets analysts react to the release before the freeze.
+  filed, (b) at least 10 calendar days have passed since the latest item 2.02 8-K, and (c) that
+  8-K is at most 120 days old. Consensus is frozen in the same run. This lets analysts react to
+  the release before the freeze. A target with 5 failed attempts is not tried again.
 - **Input.** The MD&A of that 10-Q or 10-K, and the exhibit text of the latest item 2.02 8-K, each
-  cut at a fixed length. Code removes every line or sentence that holds a dollar figure inside
-  0.5 to 2 times the stock's trailing-year range of daily closes, and every line that states a number of
-  repurchased shares together with a dollar total. Code keeps figures labelled as EPS, and figures
-  followed by thousand, million, billion or trillion, which are not prices. The prompt
-  says "price not supplied". No consensus, no price, no brief.
+  cut at a fixed length. The prompt says "price not supplied". No consensus, no price, no brief.
+  Code removes, before the model sees the text:
+  - every sentence, bullet or table line with a dollar figure inside 0.5 to 2 times the stock's
+    trailing-year range of daily closes. Kept: a figure followed by thousand, million, billion
+    or trillion; a figure in a table (a `|` line, a line with a table rule, or a unit with six or
+    more dollar figures) that states its unit "in thousands", "in millions" or "in billions"; a
+    figure with an EPS label right before it (only a range's first end between them) or "per
+    diluted share" right after it;
+  - every unit with market-value or price wording (market value, market capitalisation,
+    closing price, stock or share price, price per share, average price, price paid, exercise
+    price, "our stock closed");
+  - every unit that names a repurchase with a share count (before or within six words after
+    "shares") and a dollar figure, both within 150 characters of the repurchase word; and every row with a dollar figure in a table that
+    mentions repurchases.
+  The removed text is stored with the record.
 - **Model.** `claude-opus-5-5`, one call, no fallback model. An answer from another model is
   rejected. If the model is retired, the groups completed so far are evaluated under these rules.
 - **Output.** The company's headline diluted EPS for the target quarter: its adjusted (non-GAAP)
@@ -61,7 +72,8 @@ is not replaced. A name with no 10-Q (a foreign filer) is skipped and counted.
 - `missing`: no frozen consensus, no P, or no settlement row 120 days after the quarter end.
 - `duplicate`: a second target of one name in one group; the earlier target is kept.
 
-Each exclusion is counted by reason, by group and by name.
+Each exclusion is counted by reason, by group and by name. A duplicate is decided on the target
+key before any other exclusion.
 
 ## Statistic
 
@@ -126,5 +138,7 @@ therefore rules out a large effect only. The feature is deleted in either case.
   cannot remember results for 2027 and later. The firm-demeaned check catches the "usual beat"
   effect.
 - A beat proportional to |consensus| is not removed for a loss-maker. The panel has almost none.
+- The redaction removes some harmless table rows (for example a flattened table whose units
+  header was cut by the text extraction). This costs information, not validity.
 - A basis gap between the model's figure and the vendor's `reportedEPS` moves m but not s. This
   pulls b toward zero: it can hide skill, not create it.

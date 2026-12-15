@@ -39,13 +39,21 @@ def _run(config: dict, cfg: dict) -> int:
     from .inputs import build_input
 
     require_identity()
+    from .. import alphavantage
+    if not alphavantage.config_block(config)["enabled"]:
+        print("alphavantage.enabled is false: no consensus, so no forecasts")
+        return 0
+    code_sha = _code_sha()
+    if not code_sha:
+        print("forecast: WARNING: the code commit is unknown; records will not name it",
+              file=sys.stderr)
     now = datetime.now(timezone.utc)
     rep = run.run_once(
         config, today=now.date(), now=now, panel=panel.PANEL, client=_client(config),
         index=target.edgar_index, target_fn=lambda t, today, index: target.target_for(
             t, today, index=index),
         prices=prices.fetch, text=lambda tg, band: build_input(tg, band),
-        model_fn=model.forecast, clock=time.monotonic, code_sha=_code_sha(),
+        model_fn=model.forecast, clock=time.monotonic, code_sha=code_sha,
         run=claude_cli.run)
     print(rep.summary())
     for t, why in sorted(rep.errors.items()):
@@ -127,7 +135,7 @@ def _score(cfg: dict, *, final: bool, as_json: bool) -> int:
     pairs = list(store.records(root))
     today = utc_today()
     try:
-        rep = score(pairs, final=final, today=today)
+        rep = score(pairs, final=final, today=today, unreadable=store.unreadable(root))
     except NotFinal as e:
         print(f"not final: {e}", file=sys.stderr)
         return 1

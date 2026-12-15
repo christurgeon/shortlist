@@ -106,8 +106,8 @@ def test_no_input_without_mda():
 
 
 def test_a_table_stated_in_millions_keeps_its_bare_figures():
-    text = ("INCOME STATEMENTS (In millions, except per share amounts) Revenue $14,631 "
-            "Other income $41 Net income $9,120 Diluted EPS $2.31")
+    text = ("INCOME STATEMENTS (In millions, except per share amounts) Revenue $14,631 $15,922 "
+            "Other income $41 $55 Net income $9,120 $8,870 Diluted EPS $2.31 $2.20")
     assert _kept(text) == text
 
 
@@ -130,5 +130,46 @@ def test_bullets_are_judged_one_at_a_time():
 
 
 def test_a_cut_units_header_still_counts():
-    text = "Constant Currency Reconciliation ($ in mill… Other income $41 Net income $9,120"
+    text = ("Constant Currency Reconciliation ($ in mill… Other income $41 $55 Net income $9,120 "
+            "$8,870 Revenue $65,585 $56,517")
     assert _kept(text) == text
+
+
+WIDE = (80.0, 500.0)
+
+
+@pytest.mark.parametrize("text", [
+    "Diluted EPS was $2.10, up 12%, and our shares ended the quarter at $185.40.",
+    "Options to purchase 2 million shares with an exercise price of $190.00 were excluded "
+    "from diluted shares.",
+    "Net sales (in millions) rose 5%; our stock closed at $185.40 on October 31.",
+    "We repurchased shares of common stock totaling 10.2 million for $1.8 billion.",
+])
+def test_review_leaks_are_removed(text):
+    assert inputs.redact(text, WIDE)[0] == ""
+
+
+def test_an_eps_range_after_its_label_is_kept():
+    text = "We expect EPS of $120.10 to $125.20 for the quarter."
+    assert inputs.redact(text, WIDE)[0] == text
+
+
+def test_rows_of_a_repurchase_table_are_removed():
+    text = ("| Period | Total number of shares repurchased | Amount |\n"
+            "| First Quarter | 32 | $ 9,000 |\n| Second Quarter | 28 | $ 8,100 |")
+    clean, removed = inputs.redact(text, WIDE)
+    assert "9,000" not in clean and "8,100" not in clean
+
+
+def test_a_flattened_table_in_millions_is_kept():
+    text = ("Selected data ($ in millions) ─────── Revenue $ 140 $ 135 $ 130 Income $ 95 $ 90 "
+            "$ 88 Assets $ 410 $ 400 $ 390")
+    assert inputs.redact(text, WIDE)[0] == text
+
+
+def test_a_long_statement_with_distant_repurchase_and_share_lines_is_kept():
+    filler = " Revenue $14,631 $15,922 Cost $4,100 $3,900 Income $9,120 $8,870" * 6
+    text = ("INCOME STATEMENTS (In millions, except per share amounts)" + filler
+            + " Common stock repurchased (5,032) (4,400)" + filler
+            + " Weighted average shares outstanding 7,433 7,460 Diluted EPS $2.31 $2.20")
+    assert inputs.redact(text, WIDE)[0] == text

@@ -184,7 +184,8 @@ def test_accumulate_step_leaves_the_deep_reserve(tmp_path, monkeypatch, capsys):
     from shortlist import alphavantage as av
     from shortlist.data.accumulate import main
     budget = tmp_path / "av_budget.json"       # the path the conftest isolation gives
-    budget.write_text(json.dumps({"day": date.today().isoformat(), "used": 15, "empty": {}}))
+    from shortlist._util import utc_today
+    budget.write_text(json.dumps({"day": utc_today().isoformat(), "used": 15, "empty": {}}))
     cfg = tmp_path / "config.yaml"
     cfg.write_text(yaml.safe_dump({"alphavantage": {
         "enabled": True, "daily_budget": 25, "reserve_for_deep": 10, "min_interval_s": 0,
