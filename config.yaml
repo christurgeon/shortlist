@@ -303,7 +303,15 @@ cache:
 # dev checkout must share it. Failures go to `health_path`; the bot alerts on them.
 alphavantage:
   enabled: true
+  # Our own count per UTC day. null or 0 means no daily cap, for a paid plan.
   daily_budget: 25
+  # Seconds between requests. The free key allows about one a second; for a paid plan use
+  # 60 / (requests per minute), e.g. 0.8 for 75 a minute.
+  min_interval_s: 1.2
+  # After a vendor limit answer, refuse requests for this long, then let one request probe.
+  # The vendor's day does not reset at UTC midnight, so a daily answer must not end our day.
+  rate_retry_s: 60             # the per-minute limit answer; one retry after this wait
+  quota_retry_s: 3600          # the daily limit answer, or a limit answer with no period
   timeout: 20                  # wall-clock seconds per request; values above 45 read as 45
   budget_path: ~/.cache/shortlist/alphavantage_budget.json
   health_path: ~/.cache/shortlist/source_health.json

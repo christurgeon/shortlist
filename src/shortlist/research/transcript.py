@@ -214,7 +214,7 @@ def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estima
             return TranscriptSection(NONE, "The vendor has no transcript for the latest call.",
                                      as_of, label, quarter)
         if res.status != av.OK:
-            why = {av.QUOTA: "the Alpha Vantage daily request limit is used up",
+            why = {av.QUOTA: "the Alpha Vantage request limit is reached",
                    av.NO_KEY: "no Alpha Vantage key is set"}.get(res.status, res.status)
             return TranscriptSection(UNAVAILABLE, f"Not shown: {why}.", as_of, label, quarter)
         turns = res.rows or []

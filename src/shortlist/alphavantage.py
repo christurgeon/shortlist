@@ -1,7 +1,7 @@
 """Alpha Vantage client for the `/deep` consensus and transcript sections.
 
 The free key allows 25 requests a day for the whole account, and the bot and the CLI are
-separate processes, so the daily budget lives in a file (`budget_path`) under a lock. A request
+separate processes, so the request budget lives in a file (`budget_path`) under a lock. A request
 is spent only on a cache miss (`cache.py`, provider "alphavantage"). Every failure comes back
 as a status, never an exception, and is recorded in `source_health`.
 
@@ -28,15 +28,15 @@ from .env import redact_secrets
 URL = "https://www.alphavantage.co/query"
 SOURCE = "alphavantage"
 MAX_DEADLINE_S = 45.0
-# Besides the daily quota, the free key allows about one request per second. A faster
-# request gets a notice that also quotes the daily limit, so it must not end the day.
-MIN_INTERVAL_S = 1.2
 
-OK, EMPTY, NO_KEY, THROTTLED = "ok", "empty", "no_key", "throttled"
+# THROTTLED is the per-second burst notice; RATE is the per-minute limit notice. Neither
+# leaves the client: a caller sees OK after the retry, or QUOTA.
+OK, EMPTY, NO_KEY, THROTTLED, RATE = "ok", "empty", "no_key", "throttled", "rate"
 QUOTA, DENIED, SCHEMA, ERROR = (source_health.QUOTA, source_health.DENIED,
                                 source_health.SCHEMA, source_health.ERROR)
 
-_DEFAULTS = {"enabled": False, "daily_budget": 25, "timeout": 20,
+_DEFAULTS = {"enabled": False, "daily_budget": 25, "min_interval_s": 1.2,
+             "rate_retry_s": 60, "quota_retry_s": 3600, "timeout": 20,
              "budget_path": "~/.cache/shortlist/alphavantage_budget.json",
              "health_path": source_health.DEFAULT_PATH}
 
@@ -70,13 +70,16 @@ class _Refused(Exception):
 
 def classify_message(body: dict) -> Optional[tuple[str, str]]:
     """(status, text) for a vendor notice body, else None. The burst notice also quotes the
-    daily limit and the quota notice also says "premium", so the tests run in this order."""
+    daily limit and the quota notice also says "premium", so the tests run in this order.
+    A limit notice that names no period reads as the daily one."""
     for k in _MESSAGE_KEYS:
         if k in body:
             text = str(body[k])
             low = text.lower()
             if "per second" in low or "spreading out" in low:
                 return THROTTLED, text
+            if "per minute" in low:
+                return RATE, text
             if "rate limit" in low or "requests per" in low or "per day" in low:
                 return QUOTA, text
             if "premium" in low or "apikey" in low or "api key" in low:
@@ -112,13 +115,25 @@ EARNINGS_FIELDS = ("fiscalDateEnding", "reportedDate", "reportedEPS", "estimated
 
 
 class DailyBudget:
-    """A per-UTC-day request count in a JSON file, shared across processes. `take` also
-    spaces requests MIN_INTERVAL_S apart, holding the lock while it waits."""
+    """The shared request state in a JSON file, under a lock across processes: a per-UTC-day
+    count capped at `limit` (None or 0: no cap), spacing of `min_interval_s` between requests,
+    and a vendor back-off. A back-off is not per day, because the vendor's day is not the UTC
+    day. When it ends, one request goes out as a probe and holds the back-off for one more
+    interval until `clear_back_off` or `back_off` settles it."""
 
-    def __init__(self, path: str, limit: int, *, clock: Callable[[], float] = time.time,
+    def __init__(self, path: str, limit: Optional[int], *, min_interval_s: float,
+                 quota_retry_s: float = 3600, clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep):
-        self.path, self.limit = Path(path), int(limit)
+        self.path, self.limit = Path(path), int(limit) if limit else None
+        self.min_interval_s, self.quota_retry_s = float(min_interval_s), float(quota_retry_s)
         self.clock, self.sleep = clock, sleep
+
+    def _upgrade(self, s: dict) -> None:
+        """An older file marks the vendor limit as `exhausted` for the rest of the UTC day.
+        Read it as a back-off that started at its last request."""
+        if s.pop("exhausted", False) and "backoff_until" not in s:
+            s["backoff_until"] = float(s.get("last") or 0) + self.quota_retry_s
+            s["backoff_s"] = self.quota_retry_s
 
     @contextlib.contextmanager
     def _state(self, now: datetime):
@@ -134,10 +149,11 @@ class DailyBudget:
                     s = {}
                 if not isinstance(s, dict):
                     s = {}
+                self._upgrade(s)
                 # A request that started before midnight must not reset a newer day.
                 if str(s.get("day") or "") < day:
-                    s = {"day": day, "used": 0, "exhausted": False, "empty": {},
-                         "last": s.get("last", 0)}
+                    s = {"day": day, "used": 0, "empty": {},
+                         **{k: s[k] for k in ("last", "backoff_until", "backoff_s") if k in s}}
                 yield s
                 fh.seek(0)
                 fh.truncate()
@@ -148,21 +164,34 @@ class DailyBudget:
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
-    def take(self, now: datetime) -> bool:
+    def acquire(self, now: datetime) -> Optional[str]:
+        """None when a request may go out (counted and spaced), else the reason it may not."""
         with self._state(now) as s:
-            if s.get("exhausted") or int(s.get("used") or 0) >= self.limit:
-                return False
-            wait = float(s.get("last") or 0) + MIN_INTERVAL_S - self.clock()
+            used = int(s.get("used") or 0)
+            if self.limit is not None and used >= self.limit:
+                return f"local daily budget of {self.limit} used"
+            t = self.clock()
+            until = float(s.get("backoff_until") or 0)
+            if until > t:
+                return f"vendor limit; next try in {int(until - t) + 1} s"
+            if until:
+                s["backoff_until"] = t + float(s.get("backoff_s") or self.quota_retry_s)
+            wait = float(s.get("last") or 0) + self.min_interval_s - t
             if wait > 0:
-                self.sleep(min(wait, MIN_INTERVAL_S))
-            s["used"] = int(s.get("used") or 0) + 1
+                self.sleep(min(wait, self.min_interval_s))
+            s["used"] = used + 1
             s["last"] = self.clock()
-            return True
+            return None
 
-    def exhaust(self, now: datetime) -> None:
+    def back_off(self, now: datetime, seconds: float) -> None:
         with self._state(now) as s:
-            if s["day"] == now.date().isoformat():
-                s["exhausted"] = True
+            s["backoff_until"] = self.clock() + float(seconds)
+            s["backoff_s"] = float(seconds)
+
+    def clear_back_off(self, now: datetime) -> None:
+        with self._state(now) as s:
+            s.pop("backoff_until", None)
+            s.pop("backoff_s", None)
 
     def is_empty(self, key: str, now: datetime) -> bool:
         """True when `key` got an empty answer earlier this UTC day."""
@@ -208,7 +237,9 @@ class Client:
     """One per section fetch. `cache` defaults to the process cache; `now` is for tests."""
 
     def __init__(self, cfg: dict, *, key: Optional[str] = None, transport: Any = None,
-                 cache: Any = None, now: Optional[Callable[[], datetime]] = None):
+                 cache: Any = None, now: Optional[Callable[[], datetime]] = None,
+                 clock: Callable[[], float] = time.time,
+                 sleep: Callable[[float], None] = time.sleep):
         self.cfg = cfg
         self.key = key if key is not None else os.environ.get("ALPHAVANTAGE_API_KEY", "")
         self.transport = transport
@@ -217,7 +248,9 @@ class Client:
             cache = get_default_cache()
         self.cache = cache
         self._now = now or (lambda: datetime.now(timezone.utc))
-        self.budget = DailyBudget(cfg["budget_path"], cfg["daily_budget"])
+        self.budget = DailyBudget(cfg["budget_path"], cfg["daily_budget"],
+                                  min_interval_s=cfg["min_interval_s"],
+                                  quota_retry_s=cfg["quota_retry_s"], clock=clock, sleep=sleep)
 
     def earnings_estimates(self, symbol: str) -> Result:
         return self._query("EARNINGS_ESTIMATES", {"symbol": symbol.upper()},
@@ -240,16 +273,20 @@ class Client:
                              now=self._now())
 
     def _fetch(self, function: str, params: dict, list_key: str, required: tuple) -> Any:
-        """A real request, retried once after a burst notice; returns a body worth caching
-        or raises _Refused."""
+        """A real request, retried once after a burst notice, or after `rate_retry_s` after a
+        per-minute notice; returns a body worth caching or raises _Refused."""
         try:
             return self._fetch_once(function, params, list_key, required)
         except _Refused as r:
-            if r.status != THROTTLED:
+            if r.status == RATE:
+                self.budget.sleep(float(self.cfg["rate_retry_s"]))
+            elif r.status != THROTTLED:
                 raise
         try:
             return self._fetch_once(function, params, list_key, required)
         except _Refused as r:
+            if r.status == RATE:
+                raise _Refused(QUOTA, r.detail) from None
             if r.status != THROTTLED:
                 raise
             self._health(ERROR, f"{function}: {r.detail}")
@@ -257,8 +294,9 @@ class Client:
 
     def _fetch_once(self, function: str, params: dict, list_key: str, required: tuple) -> Any:
         now = self._now()
-        if not self.budget.take(now):
-            raise _Refused(QUOTA, f"local daily budget of {self.cfg['daily_budget']} used")
+        refusal = self.budget.acquire(now)
+        if refusal:
+            raise _Refused(QUOTA, refusal)
         deadline = min(max(float(self.cfg["timeout"]), 0.1), MAX_DEADLINE_S)
         try:
             code, body = _http_get({"function": function, **params, "apikey": self.key},
@@ -272,14 +310,17 @@ class Client:
             self._health(status, f"{function}: HTTP {code}")
             raise _Refused(status, f"HTTP {code}")
         notice = classify_message(body) if isinstance(body, dict) else None
+        status, text = notice or (OK, "")
+        if status == THROTTLED:
+            raise _Refused(THROTTLED, redact_secrets(text.replace(self.key, "***")))
+        if status in (RATE, QUOTA):
+            retry = self.cfg["rate_retry_s" if status == RATE else "quota_retry_s"]
+            self.budget.back_off(now, float(retry))
+        else:
+            self.budget.clear_back_off(now)
         if notice:
-            status, text = notice
             text = redact_secrets(text.replace(self.key, "***"))
-            if status == THROTTLED:
-                raise _Refused(THROTTLED, text)
-            if status == QUOTA:
-                self.budget.exhaust(now)
-            self._health(status, f"{function}: {text}")
+            self._health(QUOTA if status == RATE else status, f"{function}: {text}")
             raise _Refused(status, text)
         try:
             _rows(body, list_key, required)
