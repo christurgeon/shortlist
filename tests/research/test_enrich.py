@@ -285,3 +285,23 @@ def test_enrich_researches_the_selection_concurrently(tmp_path):
     results = enrich(cards, cfg, top_n=3, fetch=lambda t, **k: _bundle(t),
                      assess_fn=fake_assess)
     assert all(r.brief_path for r in results)
+
+
+def test_enrich_calls_on_result_per_name(tmp_path):
+    cfg = {"research": {"output_root": str(tmp_path)}}
+    seen = []
+    enrich([_Card("A", 90), _Card("B", 80), _Card("C", 99, gates=["negative_fcf"])], cfg, top_n=2,
+           fetch=lambda t, **k: _bundle(t), assess_fn=lambda c, b, g, **k: _assessment(c.ticker),
+           on_result=seen.append)
+    assert {r.ticker: bool(r.brief_path) for r in seen} == {"A": True, "B": True, "C": False}
+    assert next(r for r in seen if r.ticker == "C").skipped == "gated (negative_fcf)"
+
+
+def test_enrich_survives_an_on_result_error(tmp_path):
+    def boom(_):
+        raise RuntimeError("x")
+
+    cfg = {"research": {"output_root": str(tmp_path)}}
+    out = enrich([_Card("A", 90)], cfg, top_n=1, fetch=lambda t, **k: _bundle(t),
+                 assess_fn=lambda c, b, g, **k: _assessment(c.ticker), on_result=boom)
+    assert out[0].brief_path

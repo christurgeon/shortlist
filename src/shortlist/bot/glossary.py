@@ -484,6 +484,12 @@ GLOSSARY: list[Entry] = [
           "Distinct from missing data: masked-inapplicable nulls don't "
           "count against coverage or scored. Why financials show null "
           "moat/value legs."),
+    Entry("Industry and expectations", "Report mechanics", ("industry read", "guidance table"),
+          "A /deep section read from recent 8-Ks: what other companies in the "
+          "industry report, and how management's guidance changed. Code checks "
+          "every quote and guidance figure against the filing. Consensus, "
+          "multiples and base rates come from vendors and past filings. It is "
+          "not a forecast and does not change the score or the call."),
     Entry("coverage", "Report mechanics", ("coverage note",),
           "Per-source fetch diagnostic: which providers answered, which "
           "were gated, rate-limited, or empty, and which output fields "
