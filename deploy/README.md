@@ -11,8 +11,7 @@ Systemd units for shortlist's background jobs, plus the installer that wires the
   the SUE backtest's Alpha Vantage earnings histories; a failure there does not stop the capture.
 - **`shortlist-forecast.{service,timer}`** — the hidden EPS forecast panel, nightly at
   19:00 UTC, so its one-hour limit ends before the 21:30 capture. Generated and enabled on every
-  deploy, even after a manual disable: the off switch is config, and it does nothing until
-  `forecast.enabled: true` in `config.yaml`. It writes to `forecast.output_root`
+  deploy, even after a manual disable: the off switch is `forecast.enabled` in `config.yaml`. It writes to `forecast.output_root`
   (`~/.local/share/shortlist/forecasts`), which holds two years of test records: back it up.
   It exits 1, and so alerts, only when a ready target waited 21 days or errors repeat on 3
   runs. Read a few dry runs first: `shortlist-forecast inputs JPM`.

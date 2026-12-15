@@ -102,7 +102,7 @@ Everything else orchestrates that pipeline; none of it adds scoring logic:
 | Raw snapshots | `shortlist-harness` | `HARNESS.md` |
 | Backtest (rank IC, quantile spreads, `--fit`) | `shortlist-backtest` | `docs/BACKTEST.md` |
 | `/deep` call scorecard (forward excess return by stance) | `shortlist-calls` | `docs/BACKTEST.md` → Scoring `/deep` calls |
-| Hidden EPS forecast panel (nightly, ships OFF) | `shortlist-forecast` | `docs/audits/2026-12-15-hidden-forecast-prereg.md`, `docs/RESEARCH.md` → The hidden forecast panel |
+| Hidden EPS forecast panel (nightly) | `shortlist-forecast` | `docs/audits/2026-12-15-hidden-forecast-prereg.md`, `docs/RESEARCH.md` → The hidden forecast panel |
 | Point-in-time capture (scheduling ships OFF) | `shortlist-accumulate` | `docs/BACKTEST.md` → Feeding the snapshot path |
 | Telegram bot — `/screen`, `/deep`, portfolio | `shortlist-bot` | `docs/TELEGRAM.md` (held-name alerting does not exist) |
 
