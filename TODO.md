@@ -94,7 +94,9 @@ periods, far below the 24-period floor.
     and delete this item. Do not re-run with other parameters.
 
   **Status:** waiting on the earnings-history fill. Check progress with
-  `ls ~/.cache/shortlist/av_earnings | wc -l`.
+  `ls ~/.cache/shortlist/av_earnings | wc -l`. The first fill ran 2026-12-15 at 21:30 UTC. If
+  the count is still 0 after that, read `journalctl -u shortlist-accumulate.service` for the
+  `av-earnings` summary line and find out why.
 
 - **Hidden EPS forecast panel.** Pre-registered in
   `docs/audits/2026-12-15-hidden-forecast-prereg.md`. Evaluate **once** with
