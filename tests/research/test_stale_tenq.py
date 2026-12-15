@@ -162,3 +162,14 @@ def test_a_10q_amendment_is_not_bundled_and_not_reported_as_stale(bundle_for, ca
     _assert_no_tenq(bundle_for(_TenKFiling("2026-11-03", "2026-09-26"), q))
     assert q.parsed == 0
     assert "omitted" not in capsys.readouterr().err
+
+
+class _IndexRowOnly(_TenKFiling):
+    @property
+    def period_of_report(self):
+        raise AssertionError("period_of_report downloads the filing; read report_date")
+
+
+def test_the_10k_period_comes_from_the_filing_index(bundle_for):
+    bundle = bundle_for(_IndexRowOnly("2026-11-03", "2026-09-27"), None)
+    assert bundle.tenk_period == "2026-09-27"
