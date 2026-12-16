@@ -310,3 +310,12 @@ def test_fetch_history_requests_split_events_and_ignores_pre_split_caches(tmp_pa
     assert seen.get("events") == "splits"
     assert h.nominal_closes[0] == 120.888 * 10
     assert h.splits == [(date(2024, 6, 10), 10.0)]
+
+
+def test_parse_splits_skips_an_out_of_range_timestamp():
+    from shortlist.backtest.prices import parse_splits
+    raw = _raw([86400], adj=[1.0], nominal=[1.0])
+    raw["chart"]["result"][0]["events"] = {"splits": {
+        "a": {"date": 1e20, "numerator": 2.0, "denominator": 1.0},
+        "b": {"date": 86400 * 5, "numerator": 2.0, "denominator": 1.0}}}
+    assert parse_splits(raw) == [(date(1970, 1, 6), 2.0)]

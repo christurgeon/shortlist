@@ -34,6 +34,22 @@ the contaminated series.
 - **Scope.** The test covers 2 of the 4 live value legs (`fcf_yield`, `pe_vs_history`).
   `peg` and `upside_to_target` need analyst history that free data does not keep.
 
-## Result
+## Result — keep `value` at 0.22
 
-Pending the run.
+Run 2026-12-16, prices as of that day, after the pre-registration merged (PR #303). Large
+cap n = 80, small/mid n = 148. XS IC mean (t):
+
+| | h1 | h3 | h6 | h12 |
+|---|---|---|---|---|
+| largecap `value` | +0.002 (0.15) | +0.003 (0.10) | +0.010 (0.37) | −0.009 (−0.24) |
+| smallmid `value` | +0.014 (1.29) | +0.028 (1.56) | +0.036 (1.69) | +0.050 (1.62) |
+| largecap `no_value − no_risk` | −0.003 (−0.34) | −0.006 (−0.34) | −0.006 (−0.24) | +0.001 (0.03) |
+| smallmid `no_value − no_risk` | −0.008 (−0.99) | −0.014 (−1.14) | −0.018 (−1.12) | −0.027 (−1.52) |
+
+1. **Fails:** `value` is positive on both universes at h = 1, 3, 6.
+2. **Fails:** no h ≤ 6 cell is negative, so none reaches t ≤ −2.
+3. **Fails:** removing `value` lowers the composite on both universes at h = 1, 3, 6.
+
+The large-cap reading is noise-sized; the small/mid reading is positive but below t 2. The
+leg stays at 0.22. Closed under this rule; reopen with a survivorship-free universe or the
+two missing legs (`peg`, `upside_to_target`) reconstructable point-in-time.
