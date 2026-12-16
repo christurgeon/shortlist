@@ -118,6 +118,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **median-pe-negative** — `median_pe` keeps negative annual P/Es on purpose; both call sites guard
   downstream.
 - **sec-throttle** — never give an EDGAR client its own `SecThrottle`.
+- **yahoo-quote-close** — Yahoo `quote.close` is split-adjusted, not the traded price (NVDA,
+  AAPL, 2026-12-16). The backtest rebuilds traded closes from `events=splits`. No verdict moved.
 - **edgar-index-collectors** — `edgar/index.py`'s uncalled collectors are kept on purpose.
 
 ### Repo and operations

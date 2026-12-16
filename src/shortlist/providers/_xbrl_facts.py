@@ -93,7 +93,9 @@ def _annual_rows(facts: dict, concepts: list[str], *, instant: bool,
     return parsed
 
 
-def _select(parsed: _Parsed, as_of: date) -> dict[str, float]:
+def _select(parsed: _Parsed, as_of: date,
+            filed_out: Optional[dict[str, date]] = None) -> dict[str, float]:
+    """`filed_out`, when given, receives the filing date of each returned value."""
     out: dict[str, float] = {}
     for rows in parsed:                            # priority order
         chosen: dict[str, tuple[date, float]] = {}  # end -> (filed, val) within THIS concept
@@ -107,8 +109,11 @@ def _select(parsed: _Parsed, as_of: date) -> dict[str, float]:
             # float() here, not in the parse, so only a picked row can raise.
             if prev is None or filed_d > prev[0]:
                 chosen[end] = (filed_d, float(val))
-        for end, (_filed, val) in chosen.items():
-            out.setdefault(end, val)   # the first concept in priority order owns this end
+        for end, (filed_d, val) in chosen.items():
+            if end not in out:         # the first concept in priority order owns this end
+                out[end] = val
+                if filed_out is not None:
+                    filed_out[end] = filed_d
     return out
 
 
@@ -130,7 +135,8 @@ class AnnualFacts:
         self._parsed: dict[tuple, _Parsed] = {}
 
     def series(self, concepts: list[str], as_of: date, *, instant: bool = False,
-               units: tuple[str, ...] = ("USD",)) -> dict[str, float]:
+               units: tuple[str, ...] = ("USD",),
+               filed_out: Optional[dict[str, date]] = None) -> dict[str, float]:
         concepts, units = tuple(concepts), tuple(units)
         key = (concepts, instant, units)
         parsed = self._parsed.get(key)
@@ -139,7 +145,7 @@ class AnnualFacts:
             # is tagged) must not raise on a malformed row.
             parsed = self._parsed[key] = _annual_rows(self._facts, concepts, instant=instant,
                                                       units=units)
-        return _select(parsed, as_of)
+        return _select(parsed, as_of, filed_out)
 
     def gross_profit(self, as_of: date) -> dict:
         """GrossProfit if tagged, else revenue - COGS aligned by fiscal end. Never
@@ -246,7 +252,10 @@ def latest(series: dict) -> Optional[float]:
 @dataclass
 class XbrlPanel:
     """Point-in-time annual fundamentals as {fiscal_end: val} dicts (aligned by
-    end, never by list position). `shares` is a single latest instant scalar."""
+    end, never by list position). `shares` is a single latest instant scalar.
+
+    A per-share fact is on the share basis of its filing date: a later filing restates it
+    for a split. `eps_filed` and `shares_end` let a price be restated onto that basis."""
     revenue: dict[str, float] = field(default_factory=dict)
     net_income: dict[str, float] = field(default_factory=dict)
     fcf: dict[str, float] = field(default_factory=dict)
@@ -260,6 +269,9 @@ class XbrlPanel:
     pretax_income: dict[str, float] = field(default_factory=dict)
     income_tax: dict[str, float] = field(default_factory=dict)
     shares: Optional[float] = None
+    shares_end: Optional[date] = None
+    eps_filed: dict[str, date] = field(default_factory=dict)
+    as_of: Optional[date] = None
     diluted_shares: dict[str, float] = field(default_factory=dict)  # weighted-avg annual series
     dep_amort: dict[str, float] = field(default_factory=dict)
     cash: dict[str, float] = field(default_factory=dict)            # instant (balance sheet)
@@ -278,12 +290,15 @@ def extract_panel(facts: dict, as_of: date) -> XbrlPanel:
     lt = af.series(LT_DEBT, as_of, instant=True)
     cur = af.series(CUR_DEBT, as_of, instant=True)
     shares = af.series(SHARES_OUT, as_of, instant=True, units=("shares",))
+    eps_filed: dict[str, date] = {}
     return XbrlPanel(
         revenue=af.series(REVENUE, as_of),
         net_income=af.series(NET_INCOME, as_of),
         fcf=align_fcf(ocf, capex),
         ocf=ocf,
-        diluted_eps=af.series(DILUTED_EPS, as_of, units=("USD/shares",)),
+        diluted_eps=af.series(DILUTED_EPS, as_of, units=("USD/shares",), filed_out=eps_filed),
+        eps_filed=eps_filed,
+        as_of=as_of,
         gross_profit=af.gross_profit(as_of),
         total_equity=af.series(EQUITY, as_of, instant=True),
         total_debt=sum_aligned(lt, cur),
@@ -294,6 +309,7 @@ def extract_panel(facts: dict, as_of: date) -> XbrlPanel:
         pretax_income=af.series(PRETAX, as_of),
         income_tax=af.series(INCOME_TAX, as_of),
         shares=latest(shares),
+        shares_end=_d(max(shares)) if shares else None,
         diluted_shares=af.series(WTD_DIL_SHARES, as_of, units=("shares",)),
         assets=af.series(ASSETS, as_of, instant=True),
         dividends_paid=sum_family(facts, DIVIDENDS_PAID, as_of),
@@ -334,11 +350,23 @@ def _roic_series(p: XbrlPanel) -> list[float]:
 
 def panel_to_metrics(p: XbrlPanel, *, ticker: str, sic: Optional[str],
                      price: Optional[float],
-                     price_at: Callable[[date], Optional[float]]) -> StockMetrics:
+                     price_at: Callable[[date], Optional[float]],
+                     split_ratio: Optional[Callable[[date, date], float]] = None,
+                     ) -> StockMetrics:
     """Build the scorer's StockMetrics from a point-in-time panel + price.
     Every ratio aligns by fiscal end; missing inputs leave fields None
-    (scorer redistributes the composite weight)."""
+    (scorer redistributes the composite weight).
+
+    `price` is the traded close at `p.as_of`; `price_at(d)` the traded close on d.
+    `split_ratio(a, b)` is `PriceHistory.split_ratio`; with it, each price is restated
+    onto the share basis of the fact it is divided by. None assumes no splits."""
     m = StockMetrics(ticker=ticker, sic=sic, price=price)
+
+    def on_basis(px: Optional[float], day: Optional[date],
+                 basis: Optional[date]) -> Optional[float]:
+        if px is None or split_ratio is None or day is None or basis is None:
+            return px
+        return px * split_ratio(basis, day)
 
     # Quality (each ratio at the latest fiscal end both legs report)
     m.net_margin = ratio_latest(p.net_income, p.revenue)
@@ -381,7 +409,8 @@ def panel_to_metrics(p: XbrlPanel, *, ticker: str, sic: Optional[str],
     )
 
     # Value (peg and upside_to_target need analyst data that XBRL lacks)
-    m.market_cap = (price * p.shares) if (price and p.shares) else None
+    cap_px = on_basis(price, p.as_of, p.shares_end)
+    m.market_cap = (cap_px * p.shares) if (cap_px and p.shares) else None
     fcf_latest = latest(p.fcf)
     # Feeds the negative_fcf gate, as in bridge.py. align_fcf intersects OCF and capex
     # ends, so a newest FY with OCF but no capex tag drops out and latest(p.fcf) would
@@ -395,11 +424,13 @@ def panel_to_metrics(p: XbrlPanel, *, ticker: str, sic: Optional[str],
         latest(p.dividends_paid), latest(p.repurchases),
         latest(p.debt_repayments), latest(p.debt_issuance), m.market_cap)
     eps_latest = latest(p.diluted_eps)
-    if price and eps_latest:
-        m.pe_ttm = price / eps_latest        # latest annual EPS as a TTM proxy
+    if eps_latest:
+        pe_px = on_basis(price, p.as_of, p.eps_filed.get(max(p.diluted_eps)))
+        if pe_px:
+            m.pe_ttm = pe_px / eps_latest    # latest annual EPS as a TTM proxy
     annual_pe = []
     for end_iso in sorted(p.diluted_eps, reverse=True):
-        px = price_at(_d(end_iso))
+        px = on_basis(price_at(_d(end_iso)), _d(end_iso), p.eps_filed.get(end_iso))
         e = p.diluted_eps[end_iso]
         if px and e:
             annual_pe.append(px / e)

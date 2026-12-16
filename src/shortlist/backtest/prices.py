@@ -2,10 +2,11 @@
 
 Uses period1=0 epoch params for full daily history. NEVER range=max (it silently
 degrades to quarterly bars). Parses timestamp PAIRED with adjclose so a null close
-never desynchronizes dates from closes; also parses the UNADJUSTED quote[0].close
-into an aligned `nominal_closes` series, so point-in-time market_cap/PE score off the
-nominal price a live observer saw (not a retro split-adjusted one), while returns and
-momentum keep using the adjusted `closes`.
+never desynchronizes dates from closes. Returns and momentum use the adjusted `closes`.
+
+Yahoo's quote[0].close is NOT the traded price: it is split-adjusted (only dividends are
+left in). `nominal_closes` multiplies it back by every split after each date, from the
+chart's `events=splits`, so point-in-time market_cap/PE use the price a live observer saw.
 """
 from __future__ import annotations
 
@@ -24,11 +25,35 @@ _BASE = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
 _UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) shortlist/0.1"
 
 
+def _utc_day(ts: float) -> date:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).date()
+
+
+def parse_splits(raw: Any) -> list[tuple[date, float]]:
+    """[(ex_date, new shares per old share)] ascending; a malformed event is skipped. The
+    event timestamp is the first bar that trades on the post-split basis."""
+    try:
+        events = raw["chart"]["result"][0].get("events") or {}
+        items = (events.get("splits") or {}).values()
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return []
+    out = []
+    for ev in items:
+        if not isinstance(ev, dict):
+            continue
+        ts, num, den = ev.get("date"), ev.get("numerator"), ev.get("denominator")
+        if not (is_finite_number(ts) and is_finite_number(num) and is_finite_number(den)):
+            continue
+        if num > 0 and den > 0:
+            out.append((_utc_day(ts), float(num) / float(den)))
+    return sorted(out)
+
+
 def parse_chart(raw: Any) -> tuple[list[date], list[float], list[Optional[float]]]:
     """Return (dates, closes, nominal_closes) PAIRED — drop a row only when its ADJUSTED
-    close is non-numeric. `closes` are split/dividend-ADJUSTED (for returns/momentum);
-    `nominal_closes` are the UNADJUSTED `quote[0].close` (for point-in-time market_cap/PE),
-    aligned 1:1 to `dates`, with None where the unadjusted value is absent/non-numeric."""
+    close is non-numeric. `closes` are split/dividend-ADJUSTED (for returns/momentum).
+    `nominal_closes` are the traded prices: `quote[0].close` times every later split
+    ratio, aligned 1:1 to `dates`, None where `quote[0].close` is absent/non-numeric."""
     try:
         result = raw["chart"]["result"][0]
         ts = result["timestamp"]
@@ -39,15 +64,21 @@ def parse_chart(raw: Any) -> tuple[list[date], list[float], list[Optional[float]
         quote = result["indicators"]["quote"][0]["close"]
     except (KeyError, IndexError, TypeError):
         quote = []
+    splits = parse_splits(raw)
     dates: list[date] = []
     closes: list[float] = []
     nominal: list[Optional[float]] = []
     for i, (t, c) in enumerate(zip(ts, adj, strict=False)):
         if is_finite_number(c) and is_finite_number(t):
-            dates.append(datetime.fromtimestamp(t, tz=timezone.utc).date())
+            d = _utc_day(t)
+            dates.append(d)
             closes.append(float(c))
-            q = quote[i] if i < len(quote) else None
-            nominal.append(finite_number(q))
+            q = finite_number(quote[i] if i < len(quote) else None)
+            if q is not None:
+                for ex, k in splits:
+                    if ex > d:
+                        q *= k
+            nominal.append(q)
     return dates, closes, nominal
 
 
@@ -65,6 +96,7 @@ class PriceHistory:
     dates: list[date]          # ascending, aligned with closes
     closes: list[float]
     nominal_closes: list[Optional[float]] = field(default_factory=list)
+    splits: list[tuple[date, float]] = field(default_factory=list)  # (ex_date, ratio)
 
     def _idx_asof(self, d: date) -> Optional[int]:
         """Index of the latest trading day with dates[i] <= d, else None."""
@@ -75,9 +107,21 @@ class PriceHistory:
         i = self._idx_asof(d)
         return self.closes[i] if i is not None else None
 
+    def split_ratio(self, a: date, b: date) -> float:
+        """Shares on `b`'s basis per share on `a`'s basis: the product of split ratios with
+        ex-date in (a, b], or its reciprocal when b < a. A price on day d restated to the
+        share basis of day x is nominal(d) * split_ratio(x, d)."""
+        if b < a:
+            return 1.0 / self.split_ratio(b, a)
+        out = 1.0
+        for ex, k in self.splits:
+            if a < ex <= b:
+                out *= k
+        return out
+
     def nominal_close_asof(self, d: date) -> Optional[float]:
-        """Latest UNADJUSTED close with dates[i] <= d — for point-in-time market_cap/PE
-        (never adjusted, so a post-as_of split can't retro-shrink it). None if absent."""
+        """Latest traded close with dates[i] <= d, for point-in-time market_cap/PE. None if
+        absent."""
         i = self._idx_asof(d)
         if i is None or i >= len(self.nominal_closes):
             return None
@@ -117,14 +161,16 @@ class PriceHistory:
         return self.closes[i] if i is not None else None
 
     def nominal_price_on(self, target: date, tol_days: int = 5) -> Optional[float]:
-        """Nearest-trading-day UNADJUSTED close within +/- tol_days (nominal counterpart
-        of price_on, for the per-year pe_median_5y join)."""
+        """Traded close on the nearest trading day within +/- tol_days, on `target`'s
+        share basis (a split between the two days is undone). For the per-year
+        pe_median_5y join."""
         if not self.nominal_closes:
             return None
         i = self._nearest_trading_idx(target, tol_days)
         if i is None or i >= len(self.nominal_closes):
             return None
-        return self.nominal_closes[i]
+        px = self.nominal_closes[i]
+        return None if px is None else px * self.split_ratio(target, self.dates[i])
 
     def forward_return(self, t: date, horizon_months: int,
                        tol_days: int = 5) -> Optional[float]:
@@ -142,7 +188,8 @@ class PriceHistory:
 
 
 def _cache_path(cache_dir: str, symbol: str, today: str) -> Path:
-    return Path(cache_dir) / f"{symbol.upper()}-fullhist-{today}.json"
+    # A distinct name, because a cache written without events=splits looks split-free.
+    return Path(cache_dir) / f"{symbol.upper()}-fullhist-splits-{today}.json"
 
 
 async def fetch_history(symbol: str, client, *, cache_dir: str, today: str,
@@ -162,7 +209,8 @@ async def fetch_history(symbol: str, client, *, cache_dir: str, today: str,
         now = int(datetime.now(tz=timezone.utc).timestamp())
         resp = await client.get(
             _BASE.format(sym=symbol),
-            params={"period1": period1, "period2": now, "interval": "1d"},
+            params={"period1": period1, "period2": now, "interval": "1d",
+                    "events": "splits"},
             headers={"User-Agent": _UA},
             timeout=30.0,
         )
@@ -195,4 +243,5 @@ async def fetch_history(symbol: str, client, *, cache_dir: str, today: str,
                   f"history for {symbol} — "
                   f"{'cached for today' if definitive else 'not cached'}, ticker "
                   "will have no price history this run", file=sys.stderr)
-    return PriceHistory(symbol.upper(), dates, closes, nominal_closes=nominal)
+    return PriceHistory(symbol.upper(), dates, closes, nominal_closes=nominal,
+                        splits=parse_splits(raw))

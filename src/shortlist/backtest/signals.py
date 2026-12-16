@@ -244,7 +244,8 @@ class XbrlSignalSource:
             return None
         # companyfacts carries no SIC; sector masking is a score()-level concern.
         m = panel_to_metrics(panel, ticker=ticker.upper(), sic=None,
-                             price=price, price_at=price_at)
+                             price=price, price_at=price_at,
+                             split_ratio=hist.split_ratio if hist else None)
         sig = _score_axes(m, self.thresholds, self._AXES)
         if not sig:
             return None
