@@ -1,4 +1,4 @@
-# Roadmap — open ideas, declined ideas, and the literature behind the optional legs
+# Roadmap — open ideas, and the literature behind the optional legs
 
 A design-time list, not a description of the code. Current behaviour: [`SCORING.md`](SCORING.md),
 [`RESEARCH.md`](RESEARCH.md), [`BACKTEST.md`](BACKTEST.md), [`HARNESS.md`](../HARNESS.md).
@@ -82,22 +82,8 @@ price on the day you decide; these change.
 
 ## Declined
 
-Not otherwise recorded in the register.
-
-- **Congressional-trade following.** The cited alpha is pre-STOCK-Act (Ziobrowski 2004, 2011).
-  On disclosed post-2012 trades the evidence is null to negative (Eggers & Hainmueller 2013;
-  Belmont-Sacerdote et al. 2022). The 30–45-day disclosure lag and range-only amounts make
-  conviction unknowable. Never a scored leg.
-- **EV/EBIT, Magic Formula, Acquirer's Multiple as scored legs.** EV/EBIT correlated +0.72 with
-  `fcf_yield` on the measured set; the others recombine legs already scored.
-- **Reordering the rank by data coverage.** It double-counts absence (missing weight is already
-  redistributed) and penalizes FMP-gated large caps for a subscription tier. `confidence` breaks
-  exact ties only.
-- **Reverse-DCF as a scored leg.** It has free parameters and no clean backtest; it ships as a
-  `/deep` line instead.
-- **Estimate dispersion** (Diether, Malloy & Scherbina 2002). No free per-analyst forecast data.
-- **A going-concern language flag.** It could not be validated: 0 of 228 names carried the
-  language.
+Declined and killed ideas are indexed in one place: the verdict register in
+[`audits/README.md`](audits/README.md).
 
 ## Literature behind the optional legs
 
