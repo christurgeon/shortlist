@@ -385,9 +385,10 @@ def test_xbrl_source_emits_ev_ebit_axes():
 def test_observe_uses_nominal_close_for_market_cap(monkeypatch):
     seen = {}
 
-    def fake_panel_to_metrics(panel, *, ticker, sic, price, price_at):
+    def fake_panel_to_metrics(panel, *, ticker, sic, price, price_at, split_ratio=None):
         seen["price"] = price
         seen["price_at"] = price_at(date(2020, 6, 30))
+        seen["split_ratio"] = split_ratio
         from shortlist.scoring import StockMetrics
         return StockMetrics(ticker=ticker)
 
@@ -402,7 +403,7 @@ def test_observe_uses_nominal_close_for_market_cap(monkeypatch):
 
     hist = PriceHistory("X", [date(2020, 6, 30), date(2021, 1, 4)],
                         closes=[45.0, 50.0],          # adjusted (post-split)
-                        nominal_closes=[90.0, 100.0])  # unadjusted (what a live observer saw)
+                        nominal_closes=[90.0, 100.0])  # traded (what a live observer saw)
     src = XbrlSignalSource(facts={"X": {"cik": "1"}}, histories={"X": hist}, thresholds={})
     with contextlib.suppress(KeyError):
         # empty thresholds{} trips the axis-scoring loop AFTER panel_to_metrics
@@ -410,3 +411,4 @@ def test_observe_uses_nominal_close_for_market_cap(monkeypatch):
         src.observe("X", date(2021, 1, 5))
     assert seen["price"] == 100.0          # nominal at as_of, NOT the adjusted 50.0
     assert seen["price_at"] == 90.0        # nominal at the historical PE-year date
+    assert seen["split_ratio"] == hist.split_ratio

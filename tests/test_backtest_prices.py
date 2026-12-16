@@ -222,4 +222,91 @@ def test_fetch_history_caches_good_payload(tmp_path):
                                    cache_dir=str(tmp_path), today="2026-07-10"))
     assert h1.closes == [100.0, 101.0] == h2.closes
     assert client.calls == 1                          # second run served from disk
-    assert (tmp_path / "AAA-fullhist-2026-07-10.json").exists()
+    assert (tmp_path / "AAA-fullhist-splits-2026-07-10.json").exists()
+
+
+# --- quote.close is split-adjusted: the nominal series is rebuilt from events.splits ---
+
+# NVDA around its 10-for-1 split (ex-date 2024-06-10), as Yahoo serves it: quote.close
+# already divided by 10 before the ex-date.
+_NVDA_TS = [1717767000, 1718026200]          # 2024-06-07, 2024-06-10 (13:30 UTC)
+
+
+def _split(ts, num, den):
+    return {str(ts): {"date": ts, "numerator": num, "denominator": den,
+                      "splitRatio": f"{num:g}:{den:g}"}}
+
+
+def test_parse_chart_rebuilds_nominal_before_a_split():
+    raw = _raw(_NVDA_TS, adj=[120.35, 121.25], nominal=[120.888, 121.79])
+    raw["chart"]["result"][0]["events"] = {"splits": _split(1718026200, 10.0, 1.0)}
+    dates, closes, nominal = parse_chart(raw)
+    assert dates == [date(2024, 6, 7), date(2024, 6, 10)]
+    assert closes == [120.35, 121.25]                    # adjusted series untouched
+    assert nominal[0] == 120.888 * 10                    # the ~$1,209 a live observer saw
+    assert nominal[1] == 121.79                          # ex-date bar is post-split already
+
+
+def test_parse_chart_compounds_every_later_split_and_handles_reverse_splits():
+    ts = [86400 * d for d in (10, 20, 30, 40)]
+    raw = _raw(ts, adj=[1.0] * 4, nominal=[5.0, 5.0, 5.0, 5.0])
+    raw["chart"]["result"][0]["events"] = {"splits": {
+        **_split(86400 * 20, 2.0, 1.0), **_split(86400 * 40, 1.0, 4.0)}}
+    _, _, nominal = parse_chart(raw)
+    assert nominal == [5.0 * 2 / 4, 5.0 / 4, 5.0 / 4, 5.0]
+
+
+def test_parse_splits_skips_malformed_events():
+    from shortlist.backtest.prices import parse_splits
+    raw = _raw([86400], adj=[1.0], nominal=[1.0])
+    raw["chart"]["result"][0]["events"] = {"splits": {
+        "a": {"date": 86400 * 5, "numerator": 3.0, "denominator": 2.0},
+        "b": {"date": 86400 * 6, "numerator": 0.0, "denominator": 1.0},
+        "c": {"date": None, "numerator": 2.0, "denominator": 1.0},
+        "d": "junk"}}
+    assert parse_splits(raw) == [(date(1970, 1, 6), 1.5)]
+
+
+def _split_hist():
+    # One 4-for-1 split, ex-date 2020-01-03. Nominal closes are the true prices.
+    return PriceHistory("X", [date(2020, 1, 2), date(2020, 1, 3)], [25.0, 26.0],
+                        nominal_closes=[100.0, 26.0], splits=[(date(2020, 1, 3), 4.0)])
+
+
+def test_split_ratio_is_directional():
+    h = _split_hist()
+    assert h.split_ratio(date(2020, 1, 1), date(2020, 1, 5)) == 4.0
+    assert h.split_ratio(date(2020, 1, 5), date(2020, 1, 1)) == 0.25
+    assert h.split_ratio(date(2020, 1, 3), date(2020, 1, 5)) == 1.0   # ex-date is (a, b]
+    assert h.split_ratio(date(2020, 1, 2), date(2020, 1, 3)) == 4.0
+
+
+def test_nominal_price_on_states_the_price_on_the_target_dates_share_basis():
+    h = _split_hist()
+    # Target 2020-01-02 is pre-split: a nearest bar after the ex-date is scaled back up.
+    assert h.nominal_price_on(date(2020, 1, 2)) == 100.0
+    assert PriceHistory("X", [date(2020, 1, 3)], [26.0], nominal_closes=[26.0],
+                        splits=[(date(2020, 1, 3), 4.0)]
+                        ).nominal_price_on(date(2020, 1, 1)) == 104.0
+    assert h.nominal_close_asof(date(2020, 1, 4)) == 26.0
+
+
+def test_fetch_history_requests_split_events_and_ignores_pre_split_caches(tmp_path):
+    seen = {}
+
+    class _Client:
+        async def get(self, url, *a, params=None, **k):
+            seen.update(params or {})
+            raw = _raw(_NVDA_TS, adj=[120.35, 121.25], nominal=[120.888, 121.79])
+            raw["chart"]["result"][0]["events"] = {"splits": _split(1718026200, 10.0, 1.0)}
+            return _FakeResp(raw)
+
+    # A cache file from before split events were requested carries no events key.
+    (tmp_path / "NVDA-fullhist-2026-12-16.json").write_text(
+        '{"chart": {"result": [{"timestamp": [1717767000], "indicators": '
+        '{"adjclose": [{"adjclose": [1.0]}], "quote": [{"close": [1.0]}]}}]}}')
+    h = asyncio.run(fetch_history("NVDA", _Client(), cache_dir=str(tmp_path),
+                                  today="2026-12-16"))
+    assert seen.get("events") == "splits"
+    assert h.nominal_closes[0] == 120.888 * 10
+    assert h.splits == [(date(2024, 6, 10), 10.0)]

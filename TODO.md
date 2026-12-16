@@ -70,15 +70,6 @@ the top.
 **Status:** blocked on calendar time: the store holds 42 names and ~3 non-overlapping monthly
 periods, far below the 24-period floor.
 
-## Yahoo "nominal" closes are split-adjusted (2026-12-15)
-
-- `backtest/prices.py` says `nominal_closes` is the unadjusted Yahoo `quote.close`. A live
-  check found that `quote.close` is split-adjusted (only dividends are not removed). If so,
-  point-in-time market_cap and P/E in the backtest are wrong before each split. Check one
-  name with a known split (for example NVDA, 10-for-1 in 2024). If confirmed, rebuild the
-  nominal series from the `events=splits` data and fix the docstrings. The forecast panel
-  already works around this: it skips names with a split in the trailing year.
-
 ## Waiting on calendar time
 
 - **SUE** no longer waits on snapshots: `shortlist-backtest --source sue` rebuilds it from
