@@ -43,7 +43,10 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   |t| ≥ 2. → `2026-08-18-net-debt-to-ebitda-remeasure.md`
 - **price-refinements** — 52-week-high and vol-scaled momentum duplicate scored legs; MAX effect
   flips sign; EV/EBIT, `share_count`, `asset_growth`, `shareholder_yield`, `piotroski` fail the
-  XS bar.
+  XS bar. `share_count` was measured on share counts that mix bases across splits: restate
+  them before any re-test.
+- **value-weight** — `value` keeps 0.22 (2026-12-16, pre-registered): IC positive on both
+  universes after the split fix; removing it lowers the composite on both. → `2026-12-16-value-weight.md`
 - **composite-real-leg** — "a composite must rest on a real leg" is a component count
   (`validity.min_composite_components`), not a confidence floor.
 - **backtest-fit-scope** — `shortlist-backtest --fit` fits only the four fundamental axis weights
@@ -164,6 +167,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-16 | `2026-12-16-value-weight.md` — does `value` earn its 0.22 weight after the Yahoo split fix? Pre-registered `no_value` variant on both universes; kept | pre-registration + verdict |
 | 2026-12-16 | `2026-12-16-macro-sensitivity-and-10b51-probes.md` — two `/deep` display-line ideas probed and declined: per-name macro betas (rate beta stable but sector; failed the 2022 test in large caps) and Item 408 10b5-1 plan disclosures (clean data, low value) | verdict |
 | 2026-12-15 | `2026-12-15-hidden-forecast-prereg.md` — does a price-blind next-quarter EPS forecast from filing text carry information that consensus lacks? A frozen 42-name panel, consensus frozen 10 days after the release, a per-group rank statistic after a linear first stage, one evaluation in 2029 | pre-registration |
 | 2026-12-14 | `2026-12-14-sue-alphavantage-prereg.md` — pass rules for the live SUE leg, rebuilt at past dates from free Alpha Vantage earnings history, fixed before any SUE observation | pre-registration |

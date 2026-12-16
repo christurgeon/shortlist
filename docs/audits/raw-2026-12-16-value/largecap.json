@@ -1,0 +1,626 @@
+{
+ "universe": "largecap",
+ "universe_n": 80,
+ "price_asof": "2026-12-16",
+ "xs_ic": {
+  "h1 comp_cur": {
+   "n": 201,
+   "mean": 0.0065,
+   "t": 0.55,
+   "hit": 0.517
+  },
+  "h1 comp_cur_r": {
+   "n": 201,
+   "mean": 0.0088,
+   "t": 0.74,
+   "hit": 0.522
+  },
+  "h1 comp_equal": {
+   "n": 201,
+   "mean": 0.0014,
+   "t": 0.11,
+   "hit": 0.478
+  },
+  "h1 comp_fund": {
+   "n": 201,
+   "mean": 0.0166,
+   "t": 1.42,
+   "hit": 0.527
+  },
+  "h1 comp_lit": {
+   "n": 201,
+   "mean": 0.0137,
+   "t": 1.18,
+   "hit": 0.527
+  },
+  "h1 comp_no_moat": {
+   "n": 201,
+   "mean": 0.0157,
+   "t": 1.31,
+   "hit": 0.542
+  },
+  "h1 comp_no_risk": {
+   "n": 201,
+   "mean": 0.0138,
+   "t": 1.18,
+   "hit": 0.552
+  },
+  "h1 comp_no_risk_r": {
+   "n": 201,
+   "mean": 0.0163,
+   "t": 1.39,
+   "hit": 0.537
+  },
+  "h1 comp_no_value": {
+   "n": 201,
+   "mean": 0.0106,
+   "t": 0.74,
+   "hit": 0.507
+  },
+  "h1 growth": {
+   "n": 201,
+   "mean": 0.026,
+   "t": 1.78,
+   "hit": 0.567
+  },
+  "h1 moat": {
+   "n": 201,
+   "mean": -0.009,
+   "t": -0.85,
+   "hit": 0.498
+  },
+  "h1 momentum": {
+   "n": 201,
+   "mean": -0.0004,
+   "t": -0.02,
+   "hit": 0.527
+  },
+  "h1 momentum_r": {
+   "n": 201,
+   "mean": 0.0146,
+   "t": 1.13,
+   "hit": 0.507
+  },
+  "h1 quality": {
+   "n": 201,
+   "mean": -0.0033,
+   "t": -0.25,
+   "hit": 0.473
+  },
+  "h1 risk": {
+   "n": 201,
+   "mean": -0.0372,
+   "t": -1.77,
+   "hit": 0.418
+  },
+  "h1 risk_dd": {
+   "n": 201,
+   "mean": -0.0252,
+   "t": -1.32,
+   "hit": 0.438
+  },
+  "h1 risk_vol": {
+   "n": 201,
+   "mean": -0.0428,
+   "t": -1.99,
+   "hit": 0.423
+  },
+  "h1 value": {
+   "n": 201,
+   "mean": 0.0021,
+   "t": 0.15,
+   "hit": 0.468
+  },
+  "h3 comp_cur": {
+   "n": 67,
+   "mean": 0.0005,
+   "t": 0.02,
+   "hit": 0.522
+  },
+  "h3 comp_cur_r": {
+   "n": 67,
+   "mean": 0.0032,
+   "t": 0.15,
+   "hit": 0.522
+  },
+  "h3 comp_equal": {
+   "n": 67,
+   "mean": -0.0101,
+   "t": -0.42,
+   "hit": 0.478
+  },
+  "h3 comp_fund": {
+   "n": 67,
+   "mean": 0.0169,
+   "t": 0.83,
+   "hit": 0.552
+  },
+  "h3 comp_lit": {
+   "n": 67,
+   "mean": 0.0096,
+   "t": 0.48,
+   "hit": 0.522
+  },
+  "h3 comp_no_moat": {
+   "n": 67,
+   "mean": 0.0147,
+   "t": 0.69,
+   "hit": 0.522
+  },
+  "h3 comp_no_risk": {
+   "n": 67,
+   "mean": 0.0127,
+   "t": 0.62,
+   "hit": 0.522
+  },
+  "h3 comp_no_risk_r": {
+   "n": 67,
+   "mean": 0.0161,
+   "t": 0.79,
+   "hit": 0.552
+  },
+  "h3 comp_no_value": {
+   "n": 67,
+   "mean": 0.0064,
+   "t": 0.25,
+   "hit": 0.522
+  },
+  "h3 growth": {
+   "n": 67,
+   "mean": 0.0287,
+   "t": 1.01,
+   "hit": 0.582
+  },
+  "h3 moat": {
+   "n": 67,
+   "mean": -0.0169,
+   "t": -0.88,
+   "hit": 0.418
+  },
+  "h3 momentum": {
+   "n": 67,
+   "mean": -0.0148,
+   "t": -0.53,
+   "hit": 0.522
+  },
+  "h3 momentum_r": {
+   "n": 67,
+   "mean": 0.0148,
+   "t": 0.63,
+   "hit": 0.522
+  },
+  "h3 quality": {
+   "n": 67,
+   "mean": -0.0091,
+   "t": -0.39,
+   "hit": 0.448
+  },
+  "h3 risk": {
+   "n": 67,
+   "mean": -0.0601,
+   "t": -1.7,
+   "hit": 0.448
+  },
+  "h3 risk_dd": {
+   "n": 67,
+   "mean": -0.0402,
+   "t": -1.26,
+   "hit": 0.463
+  },
+  "h3 risk_vol": {
+   "n": 67,
+   "mean": -0.0694,
+   "t": -1.89,
+   "hit": 0.403
+  },
+  "h3 value": {
+   "n": 67,
+   "mean": 0.0025,
+   "t": 0.1,
+   "hit": 0.448
+  },
+  "h6 comp_cur": {
+   "n": 33,
+   "mean": 0.0188,
+   "t": 0.62,
+   "hit": 0.515
+  },
+  "h6 comp_cur_r": {
+   "n": 33,
+   "mean": 0.0174,
+   "t": 0.57,
+   "hit": 0.455
+  },
+  "h6 comp_equal": {
+   "n": 33,
+   "mean": 0.0095,
+   "t": 0.26,
+   "hit": 0.455
+  },
+  "h6 comp_fund": {
+   "n": 33,
+   "mean": 0.0369,
+   "t": 1.25,
+   "hit": 0.667
+  },
+  "h6 comp_lit": {
+   "n": 33,
+   "mean": 0.0343,
+   "t": 1.15,
+   "hit": 0.545
+  },
+  "h6 comp_no_moat": {
+   "n": 33,
+   "mean": 0.0364,
+   "t": 1.2,
+   "hit": 0.545
+  },
+  "h6 comp_no_risk": {
+   "n": 33,
+   "mean": 0.0381,
+   "t": 1.28,
+   "hit": 0.606
+  },
+  "h6 comp_no_risk_r": {
+   "n": 33,
+   "mean": 0.0362,
+   "t": 1.22,
+   "hit": 0.667
+  },
+  "h6 comp_no_value": {
+   "n": 33,
+   "mean": 0.0322,
+   "t": 0.83,
+   "hit": 0.485
+  },
+  "h6 growth": {
+   "n": 33,
+   "mean": 0.0489,
+   "t": 1.12,
+   "hit": 0.485
+  },
+  "h6 moat": {
+   "n": 33,
+   "mean": -0.0153,
+   "t": -0.62,
+   "hit": 0.545
+  },
+  "h6 momentum": {
+   "n": 33,
+   "mean": -0.001,
+   "t": -0.03,
+   "hit": 0.515
+  },
+  "h6 momentum_r": {
+   "n": 33,
+   "mean": -0.0031,
+   "t": -0.09,
+   "hit": 0.485
+  },
+  "h6 quality": {
+   "n": 33,
+   "mean": 0.0012,
+   "t": 0.03,
+   "hit": 0.485
+  },
+  "h6 risk": {
+   "n": 33,
+   "mean": -0.0749,
+   "t": -1.36,
+   "hit": 0.364
+  },
+  "h6 risk_dd": {
+   "n": 33,
+   "mean": -0.0461,
+   "t": -0.97,
+   "hit": 0.455
+  },
+  "h6 risk_vol": {
+   "n": 33,
+   "mean": -0.0992,
+   "t": -1.75,
+   "hit": 0.364
+  },
+  "h6 value": {
+   "n": 33,
+   "mean": 0.0102,
+   "t": 0.37,
+   "hit": 0.545
+  },
+  "h12 comp_cur": {
+   "n": 16,
+   "mean": 0.0174,
+   "t": 0.32,
+   "hit": 0.438
+  },
+  "h12 comp_cur_r": {
+   "n": 16,
+   "mean": 0.0106,
+   "t": 0.19,
+   "hit": 0.438
+  },
+  "h12 comp_equal": {
+   "n": 16,
+   "mean": 0.0189,
+   "t": 0.35,
+   "hit": 0.5
+  },
+  "h12 comp_fund": {
+   "n": 16,
+   "mean": 0.0348,
+   "t": 0.68,
+   "hit": 0.562
+  },
+  "h12 comp_lit": {
+   "n": 16,
+   "mean": 0.035,
+   "t": 0.7,
+   "hit": 0.5
+  },
+  "h12 comp_no_moat": {
+   "n": 16,
+   "mean": 0.0395,
+   "t": 0.74,
+   "hit": 0.5
+  },
+  "h12 comp_no_risk": {
+   "n": 16,
+   "mean": 0.0346,
+   "t": 0.67,
+   "hit": 0.625
+  },
+  "h12 comp_no_risk_r": {
+   "n": 16,
+   "mean": 0.0335,
+   "t": 0.65,
+   "hit": 0.562
+  },
+  "h12 comp_no_value": {
+   "n": 16,
+   "mean": 0.0354,
+   "t": 0.63,
+   "hit": 0.625
+  },
+  "h12 growth": {
+   "n": 16,
+   "mean": 0.0673,
+   "t": 0.99,
+   "hit": 0.625
+  },
+  "h12 moat": {
+   "n": 16,
+   "mean": -0.0542,
+   "t": -1.59,
+   "hit": 0.438
+  },
+  "h12 momentum": {
+   "n": 16,
+   "mean": 0.0063,
+   "t": 0.13,
+   "hit": 0.5
+  },
+  "h12 momentum_r": {
+   "n": 16,
+   "mean": -0.0089,
+   "t": -0.21,
+   "hit": 0.562
+  },
+  "h12 quality": {
+   "n": 16,
+   "mean": 0.0031,
+   "t": 0.05,
+   "hit": 0.375
+  },
+  "h12 risk": {
+   "n": 16,
+   "mean": -0.0775,
+   "t": -1.07,
+   "hit": 0.375
+  },
+  "h12 risk_dd": {
+   "n": 16,
+   "mean": -0.0559,
+   "t": -0.95,
+   "hit": 0.312
+  },
+  "h12 risk_vol": {
+   "n": 16,
+   "mean": -0.0905,
+   "t": -1.18,
+   "hit": 0.375
+  },
+  "h12 value": {
+   "n": 16,
+   "mean": -0.0085,
+   "t": -0.24,
+   "hit": 0.5
+  }
+ },
+ "paired": {
+  "h1 comp_no_risk - comp_cur": {
+   "n": 201,
+   "mean": 0.0072,
+   "t": 1.81,
+   "hit": 0.572
+  },
+  "h1 comp_cur_r - comp_cur": {
+   "n": 201,
+   "mean": 0.0023,
+   "t": 1.02,
+   "hit": 0.493
+  },
+  "h1 comp_no_risk_r - comp_no_risk": {
+   "n": 201,
+   "mean": 0.0025,
+   "t": 1.05,
+   "hit": 0.512
+  },
+  "h1 comp_fund - comp_no_risk": {
+   "n": 201,
+   "mean": 0.0028,
+   "t": 1.21,
+   "hit": 0.522
+  },
+  "h1 momentum_r - momentum": {
+   "n": 201,
+   "mean": 0.015,
+   "t": 0.65,
+   "hit": 0.473
+  },
+  "h1 comp_no_moat - comp_no_risk": {
+   "n": 201,
+   "mean": 0.0019,
+   "t": 0.47,
+   "hit": 0.537
+  },
+  "h1 comp_no_value - comp_no_risk": {
+   "n": 201,
+   "mean": -0.0032,
+   "t": -0.34,
+   "hit": 0.522
+  },
+  "h3 comp_no_risk - comp_cur": {
+   "n": 67,
+   "mean": 0.0122,
+   "t": 1.61,
+   "hit": 0.627
+  },
+  "h3 comp_cur_r - comp_cur": {
+   "n": 67,
+   "mean": 0.0028,
+   "t": 0.7,
+   "hit": 0.522
+  },
+  "h3 comp_no_risk_r - comp_no_risk": {
+   "n": 67,
+   "mean": 0.0034,
+   "t": 0.8,
+   "hit": 0.478
+  },
+  "h3 comp_fund - comp_no_risk": {
+   "n": 67,
+   "mean": 0.0042,
+   "t": 1.0,
+   "hit": 0.507
+  },
+  "h3 momentum_r - momentum": {
+   "n": 67,
+   "mean": 0.0297,
+   "t": 0.7,
+   "hit": 0.552
+  },
+  "h3 comp_no_moat - comp_no_risk": {
+   "n": 67,
+   "mean": 0.002,
+   "t": 0.24,
+   "hit": 0.463
+  },
+  "h3 comp_no_value - comp_no_risk": {
+   "n": 67,
+   "mean": -0.0062,
+   "t": -0.34,
+   "hit": 0.522
+  },
+  "h6 comp_no_risk - comp_cur": {
+   "n": 33,
+   "mean": 0.0192,
+   "t": 1.76,
+   "hit": 0.667
+  },
+  "h6 comp_cur_r - comp_cur": {
+   "n": 33,
+   "mean": -0.0015,
+   "t": -0.28,
+   "hit": 0.576
+  },
+  "h6 comp_no_risk_r - comp_no_risk": {
+   "n": 33,
+   "mean": -0.0018,
+   "t": -0.33,
+   "hit": 0.485
+  },
+  "h6 comp_fund - comp_no_risk": {
+   "n": 33,
+   "mean": -0.0012,
+   "t": -0.22,
+   "hit": 0.515
+  },
+  "h6 momentum_r - momentum": {
+   "n": 33,
+   "mean": -0.0021,
+   "t": -0.03,
+   "hit": 0.455
+  },
+  "h6 comp_no_moat - comp_no_risk": {
+   "n": 33,
+   "mean": -0.0016,
+   "t": -0.16,
+   "hit": 0.455
+  },
+  "h6 comp_no_value - comp_no_risk": {
+   "n": 33,
+   "mean": -0.0059,
+   "t": -0.24,
+   "hit": 0.485
+  },
+  "h12 comp_no_risk - comp_cur": {
+   "n": 16,
+   "mean": 0.0173,
+   "t": 1.31,
+   "hit": 0.562
+  },
+  "h12 comp_cur_r - comp_cur": {
+   "n": 16,
+   "mean": -0.0068,
+   "t": -1.12,
+   "hit": 0.375
+  },
+  "h12 comp_no_risk_r - comp_no_risk": {
+   "n": 16,
+   "mean": -0.0011,
+   "t": -0.21,
+   "hit": 0.562
+  },
+  "h12 comp_fund - comp_no_risk": {
+   "n": 16,
+   "mean": 0.0002,
+   "t": 0.03,
+   "hit": 0.625
+  },
+  "h12 momentum_r - momentum": {
+   "n": 16,
+   "mean": -0.0152,
+   "t": -0.24,
+   "hit": 0.562
+  },
+  "h12 comp_no_moat - comp_no_risk": {
+   "n": 16,
+   "mean": 0.0049,
+   "t": 0.42,
+   "hit": 0.625
+  },
+  "h12 comp_no_value - comp_no_risk": {
+   "n": 16,
+   "mean": 0.0008,
+   "t": 0.03,
+   "hit": 0.438
+  }
+ },
+ "axis_corr": {
+  "quality~moat": 0.1293,
+  "quality~growth": 0.2722,
+  "quality~value": 0.1215,
+  "quality~momentum": 0.0198,
+  "quality~risk": 0.1184,
+  "moat~growth": 0.02,
+  "moat~value": 0.1557,
+  "moat~momentum": -0.0293,
+  "moat~risk": -0.0598,
+  "growth~value": -0.0676,
+  "growth~momentum": 0.0872,
+  "growth~risk": -0.2011,
+  "value~momentum": -0.27,
+  "value~risk": 0.0443,
+  "momentum~risk": 0.0851
+ }
+}

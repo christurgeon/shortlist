@@ -44,8 +44,13 @@ def parse_splits(raw: Any) -> list[tuple[date, float]]:
         ts, num, den = ev.get("date"), ev.get("numerator"), ev.get("denominator")
         if not (is_finite_number(ts) and is_finite_number(num) and is_finite_number(den)):
             continue
-        if num > 0 and den > 0:
-            out.append((_utc_day(ts), float(num) / float(den)))
+        if not (num > 0 and den > 0):
+            continue
+        try:
+            day = _utc_day(ts)
+        except (OverflowError, OSError, ValueError):
+            continue
+        out.append((day, float(num) / float(den)))
     return sorted(out)
 
 

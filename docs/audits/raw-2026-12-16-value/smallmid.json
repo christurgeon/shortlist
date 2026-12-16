@@ -1,0 +1,626 @@
+{
+ "universe": "smallmid",
+ "universe_n": 148,
+ "price_asof": "2026-12-16",
+ "xs_ic": {
+  "h1 comp_cur": {
+   "n": 176,
+   "mean": 0.0091,
+   "t": 0.9,
+   "hit": 0.511
+  },
+  "h1 comp_cur_r": {
+   "n": 176,
+   "mean": 0.0099,
+   "t": 0.99,
+   "hit": 0.483
+  },
+  "h1 comp_equal": {
+   "n": 176,
+   "mean": 0.0052,
+   "t": 0.46,
+   "hit": 0.511
+  },
+  "h1 comp_fund": {
+   "n": 176,
+   "mean": 0.0117,
+   "t": 1.22,
+   "hit": 0.523
+  },
+  "h1 comp_lit": {
+   "n": 176,
+   "mean": 0.0121,
+   "t": 1.22,
+   "hit": 0.5
+  },
+  "h1 comp_no_moat": {
+   "n": 176,
+   "mean": 0.0116,
+   "t": 1.2,
+   "hit": 0.511
+  },
+  "h1 comp_no_risk": {
+   "n": 176,
+   "mean": 0.0111,
+   "t": 1.16,
+   "hit": 0.517
+  },
+  "h1 comp_no_risk_r": {
+   "n": 176,
+   "mean": 0.0118,
+   "t": 1.24,
+   "hit": 0.534
+  },
+  "h1 comp_no_value": {
+   "n": 176,
+   "mean": 0.0027,
+   "t": 0.25,
+   "hit": 0.511
+  },
+  "h1 growth": {
+   "n": 176,
+   "mean": 0.0184,
+   "t": 1.85,
+   "hit": 0.58
+  },
+  "h1 moat": {
+   "n": 176,
+   "mean": -0.0053,
+   "t": -0.4,
+   "hit": 0.494
+  },
+  "h1 momentum": {
+   "n": 176,
+   "mean": -0.0098,
+   "t": -0.76,
+   "hit": 0.5
+  },
+  "h1 momentum_r": {
+   "n": 176,
+   "mean": 0.0119,
+   "t": 1.1,
+   "hit": 0.545
+  },
+  "h1 quality": {
+   "n": 176,
+   "mean": -0.0079,
+   "t": -0.88,
+   "hit": 0.517
+  },
+  "h1 risk": {
+   "n": 176,
+   "mean": -0.0152,
+   "t": -1.0,
+   "hit": 0.489
+  },
+  "h1 risk_dd": {
+   "n": 176,
+   "mean": -0.0153,
+   "t": -1.02,
+   "hit": 0.494
+  },
+  "h1 risk_vol": {
+   "n": 176,
+   "mean": -0.0087,
+   "t": -0.63,
+   "hit": 0.483
+  },
+  "h1 value": {
+   "n": 176,
+   "mean": 0.0144,
+   "t": 1.29,
+   "hit": 0.557
+  },
+  "h3 comp_cur": {
+   "n": 58,
+   "mean": 0.0165,
+   "t": 1.24,
+   "hit": 0.586
+  },
+  "h3 comp_cur_r": {
+   "n": 58,
+   "mean": 0.0208,
+   "t": 1.48,
+   "hit": 0.552
+  },
+  "h3 comp_equal": {
+   "n": 58,
+   "mean": 0.0071,
+   "t": 0.48,
+   "hit": 0.534
+  },
+  "h3 comp_fund": {
+   "n": 58,
+   "mean": 0.0238,
+   "t": 1.68,
+   "hit": 0.621
+  },
+  "h3 comp_lit": {
+   "n": 58,
+   "mean": 0.018,
+   "t": 1.34,
+   "hit": 0.552
+  },
+  "h3 comp_no_moat": {
+   "n": 58,
+   "mean": 0.0192,
+   "t": 1.39,
+   "hit": 0.569
+  },
+  "h3 comp_no_risk": {
+   "n": 58,
+   "mean": 0.02,
+   "t": 1.51,
+   "hit": 0.517
+  },
+  "h3 comp_no_risk_r": {
+   "n": 58,
+   "mean": 0.0245,
+   "t": 1.71,
+   "hit": 0.621
+  },
+  "h3 comp_no_value": {
+   "n": 58,
+   "mean": 0.0062,
+   "t": 0.42,
+   "hit": 0.483
+  },
+  "h3 growth": {
+   "n": 58,
+   "mean": 0.0303,
+   "t": 1.84,
+   "hit": 0.603
+  },
+  "h3 moat": {
+   "n": 58,
+   "mean": -0.0043,
+   "t": -0.19,
+   "hit": 0.483
+  },
+  "h3 momentum": {
+   "n": 58,
+   "mean": -0.0253,
+   "t": -1.13,
+   "hit": 0.466
+  },
+  "h3 momentum_r": {
+   "n": 58,
+   "mean": 0.0228,
+   "t": 1.08,
+   "hit": 0.586
+  },
+  "h3 quality": {
+   "n": 58,
+   "mean": -0.0091,
+   "t": -0.59,
+   "hit": 0.397
+  },
+  "h3 risk": {
+   "n": 58,
+   "mean": -0.0234,
+   "t": -0.87,
+   "hit": 0.483
+  },
+  "h3 risk_dd": {
+   "n": 58,
+   "mean": -0.0242,
+   "t": -0.9,
+   "hit": 0.414
+  },
+  "h3 risk_vol": {
+   "n": 58,
+   "mean": -0.0154,
+   "t": -0.64,
+   "hit": 0.431
+  },
+  "h3 value": {
+   "n": 58,
+   "mean": 0.0277,
+   "t": 1.56,
+   "hit": 0.655
+  },
+  "h6 comp_cur": {
+   "n": 29,
+   "mean": 0.0242,
+   "t": 1.23,
+   "hit": 0.586
+  },
+  "h6 comp_cur_r": {
+   "n": 29,
+   "mean": 0.0277,
+   "t": 1.36,
+   "hit": 0.621
+  },
+  "h6 comp_equal": {
+   "n": 29,
+   "mean": 0.017,
+   "t": 0.77,
+   "hit": 0.621
+  },
+  "h6 comp_fund": {
+   "n": 29,
+   "mean": 0.0293,
+   "t": 1.45,
+   "hit": 0.586
+  },
+  "h6 comp_lit": {
+   "n": 29,
+   "mean": 0.0276,
+   "t": 1.42,
+   "hit": 0.69
+  },
+  "h6 comp_no_moat": {
+   "n": 29,
+   "mean": 0.0297,
+   "t": 1.63,
+   "hit": 0.621
+  },
+  "h6 comp_no_risk": {
+   "n": 29,
+   "mean": 0.0264,
+   "t": 1.41,
+   "hit": 0.621
+  },
+  "h6 comp_no_risk_r": {
+   "n": 29,
+   "mean": 0.03,
+   "t": 1.48,
+   "hit": 0.586
+  },
+  "h6 comp_no_value": {
+   "n": 29,
+   "mean": 0.0083,
+   "t": 0.38,
+   "hit": 0.483
+  },
+  "h6 growth": {
+   "n": 29,
+   "mean": 0.0437,
+   "t": 1.76,
+   "hit": 0.655
+  },
+  "h6 moat": {
+   "n": 29,
+   "mean": -0.0115,
+   "t": -0.37,
+   "hit": 0.517
+  },
+  "h6 momentum": {
+   "n": 29,
+   "mean": -0.0173,
+   "t": -0.52,
+   "hit": 0.517
+  },
+  "h6 momentum_r": {
+   "n": 29,
+   "mean": 0.0519,
+   "t": 1.83,
+   "hit": 0.655
+  },
+  "h6 quality": {
+   "n": 29,
+   "mean": -0.0118,
+   "t": -0.56,
+   "hit": 0.414
+  },
+  "h6 risk": {
+   "n": 29,
+   "mean": -0.0207,
+   "t": -0.5,
+   "hit": 0.483
+  },
+  "h6 risk_dd": {
+   "n": 29,
+   "mean": -0.0259,
+   "t": -0.63,
+   "hit": 0.414
+  },
+  "h6 risk_vol": {
+   "n": 29,
+   "mean": -0.0064,
+   "t": -0.18,
+   "hit": 0.483
+  },
+  "h6 value": {
+   "n": 29,
+   "mean": 0.0357,
+   "t": 1.69,
+   "hit": 0.621
+  },
+  "h12 comp_cur": {
+   "n": 14,
+   "mean": 0.0289,
+   "t": 0.98,
+   "hit": 0.786
+  },
+  "h12 comp_cur_r": {
+   "n": 14,
+   "mean": 0.0367,
+   "t": 1.25,
+   "hit": 0.857
+  },
+  "h12 comp_equal": {
+   "n": 14,
+   "mean": 0.0179,
+   "t": 0.5,
+   "hit": 0.714
+  },
+  "h12 comp_fund": {
+   "n": 14,
+   "mean": 0.0348,
+   "t": 1.23,
+   "hit": 0.714
+  },
+  "h12 comp_lit": {
+   "n": 14,
+   "mean": 0.0301,
+   "t": 1.03,
+   "hit": 0.571
+  },
+  "h12 comp_no_moat": {
+   "n": 14,
+   "mean": 0.0403,
+   "t": 1.54,
+   "hit": 0.643
+  },
+  "h12 comp_no_risk": {
+   "n": 14,
+   "mean": 0.0296,
+   "t": 1.06,
+   "hit": 0.643
+  },
+  "h12 comp_no_risk_r": {
+   "n": 14,
+   "mean": 0.0351,
+   "t": 1.24,
+   "hit": 0.714
+  },
+  "h12 comp_no_value": {
+   "n": 14,
+   "mean": 0.0031,
+   "t": 0.09,
+   "hit": 0.5
+  },
+  "h12 growth": {
+   "n": 14,
+   "mean": 0.0468,
+   "t": 1.18,
+   "hit": 0.571
+  },
+  "h12 moat": {
+   "n": 14,
+   "mean": -0.038,
+   "t": -0.74,
+   "hit": 0.286
+  },
+  "h12 momentum": {
+   "n": 14,
+   "mean": -0.0362,
+   "t": -0.87,
+   "hit": 0.429
+  },
+  "h12 momentum_r": {
+   "n": 14,
+   "mean": 0.0799,
+   "t": 1.86,
+   "hit": 0.714
+  },
+  "h12 quality": {
+   "n": 14,
+   "mean": 0.0073,
+   "t": 0.23,
+   "hit": 0.5
+  },
+  "h12 risk": {
+   "n": 14,
+   "mean": -0.0177,
+   "t": -0.27,
+   "hit": 0.571
+  },
+  "h12 risk_dd": {
+   "n": 14,
+   "mean": -0.032,
+   "t": -0.52,
+   "hit": 0.5
+  },
+  "h12 risk_vol": {
+   "n": 14,
+   "mean": 0.004,
+   "t": 0.07,
+   "hit": 0.571
+  },
+  "h12 value": {
+   "n": 14,
+   "mean": 0.0502,
+   "t": 1.62,
+   "hit": 0.643
+  }
+ },
+ "paired": {
+  "h1 comp_no_risk - comp_cur": {
+   "n": 176,
+   "mean": 0.002,
+   "t": 0.66,
+   "hit": 0.523
+  },
+  "h1 comp_cur_r - comp_cur": {
+   "n": 176,
+   "mean": 0.0008,
+   "t": 0.42,
+   "hit": 0.528
+  },
+  "h1 comp_no_risk_r - comp_no_risk": {
+   "n": 176,
+   "mean": 0.0008,
+   "t": 0.4,
+   "hit": 0.5
+  },
+  "h1 comp_fund - comp_no_risk": {
+   "n": 176,
+   "mean": 0.0006,
+   "t": 0.31,
+   "hit": 0.489
+  },
+  "h1 momentum_r - momentum": {
+   "n": 176,
+   "mean": 0.0217,
+   "t": 1.22,
+   "hit": 0.534
+  },
+  "h1 comp_no_moat - comp_no_risk": {
+   "n": 176,
+   "mean": 0.0005,
+   "t": 0.11,
+   "hit": 0.477
+  },
+  "h1 comp_no_value - comp_no_risk": {
+   "n": 176,
+   "mean": -0.0084,
+   "t": -0.99,
+   "hit": 0.494
+  },
+  "h3 comp_no_risk - comp_cur": {
+   "n": 58,
+   "mean": 0.0034,
+   "t": 0.66,
+   "hit": 0.552
+  },
+  "h3 comp_cur_r - comp_cur": {
+   "n": 58,
+   "mean": 0.0043,
+   "t": 1.36,
+   "hit": 0.603
+  },
+  "h3 comp_no_risk_r - comp_no_risk": {
+   "n": 58,
+   "mean": 0.0045,
+   "t": 1.39,
+   "hit": 0.552
+  },
+  "h3 comp_fund - comp_no_risk": {
+   "n": 58,
+   "mean": 0.0038,
+   "t": 1.18,
+   "hit": 0.534
+  },
+  "h3 momentum_r - momentum": {
+   "n": 58,
+   "mean": 0.0482,
+   "t": 1.51,
+   "hit": 0.534
+  },
+  "h3 comp_no_moat - comp_no_risk": {
+   "n": 58,
+   "mean": -0.0008,
+   "t": -0.1,
+   "hit": 0.483
+  },
+  "h3 comp_no_value - comp_no_risk": {
+   "n": 58,
+   "mean": -0.0137,
+   "t": -1.14,
+   "hit": 0.448
+  },
+  "h6 comp_no_risk - comp_cur": {
+   "n": 29,
+   "mean": 0.0022,
+   "t": 0.32,
+   "hit": 0.586
+  },
+  "h6 comp_cur_r - comp_cur": {
+   "n": 29,
+   "mean": 0.0035,
+   "t": 0.76,
+   "hit": 0.483
+  },
+  "h6 comp_no_risk_r - comp_no_risk": {
+   "n": 29,
+   "mean": 0.0036,
+   "t": 0.72,
+   "hit": 0.586
+  },
+  "h6 comp_fund - comp_no_risk": {
+   "n": 29,
+   "mean": 0.0029,
+   "t": 0.58,
+   "hit": 0.586
+  },
+  "h6 momentum_r - momentum": {
+   "n": 29,
+   "mean": 0.0692,
+   "t": 1.48,
+   "hit": 0.586
+  },
+  "h6 comp_no_moat - comp_no_risk": {
+   "n": 29,
+   "mean": 0.0033,
+   "t": 0.31,
+   "hit": 0.448
+  },
+  "h6 comp_no_value - comp_no_risk": {
+   "n": 29,
+   "mean": -0.0181,
+   "t": -1.12,
+   "hit": 0.448
+  },
+  "h12 comp_no_risk - comp_cur": {
+   "n": 14,
+   "mean": 0.0007,
+   "t": 0.07,
+   "hit": 0.571
+  },
+  "h12 comp_cur_r - comp_cur": {
+   "n": 14,
+   "mean": 0.0078,
+   "t": 1.76,
+   "hit": 0.643
+  },
+  "h12 comp_no_risk_r - comp_no_risk": {
+   "n": 14,
+   "mean": 0.0055,
+   "t": 1.1,
+   "hit": 0.643
+  },
+  "h12 comp_fund - comp_no_risk": {
+   "n": 14,
+   "mean": 0.0052,
+   "t": 1.0,
+   "hit": 0.643
+  },
+  "h12 momentum_r - momentum": {
+   "n": 14,
+   "mean": 0.1161,
+   "t": 1.76,
+   "hit": 0.643
+  },
+  "h12 comp_no_moat - comp_no_risk": {
+   "n": 14,
+   "mean": 0.0107,
+   "t": 0.61,
+   "hit": 0.714
+  },
+  "h12 comp_no_value - comp_no_risk": {
+   "n": 14,
+   "mean": -0.0266,
+   "t": -1.52,
+   "hit": 0.5
+  }
+ },
+ "axis_corr": {
+  "quality~moat": 0.0379,
+  "quality~growth": 0.173,
+  "quality~value": 0.2563,
+  "quality~momentum": 0.0066,
+  "quality~risk": 0.1549,
+  "moat~growth": 0.2229,
+  "moat~value": -0.0534,
+  "moat~momentum": -0.0339,
+  "moat~risk": 0.0046,
+  "growth~value": 0.1082,
+  "growth~momentum": 0.0221,
+  "growth~risk": -0.1584,
+  "value~momentum": -0.2466,
+  "value~risk": -0.0275,
+  "momentum~risk": 0.2417
+ }
+}
