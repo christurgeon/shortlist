@@ -120,9 +120,9 @@ Run **one** bot instance — two concurrent `getUpdates` pollers 409.
 | The `shortlist/edgar/` client library | `edgar/__init__.py`, `docs/EDGAR_CLIENTS.md` |
 | The `/deep` research layer | `docs/RESEARCH.md`, then the `research/*.py` docstrings |
 | Deploying | `deploy/README.md` |
-| Open and declined ideas, signal literature | `docs/ROADMAP.md` |
+| Open ideas, signal literature | `docs/ROADMAP.md` |
 | Committed open work | `TODO.md` |
-| Whether a question is already settled | `docs/audits/README.md` — the verdict register; **read before opening any work item** |
+| Whether a question is already settled, or an idea was killed | `docs/audits/README.md` — the verdict register (one line each; long form in `register-detail.md`); **read before opening any work item** |
 | Why a past decision went the way it did | `docs/audits/YYYY-MM-DD-*.md` |
 
 **Three doc classes, and only one describes today.** `docs/SCORING.md`, `docs/RESEARCH.md`,
