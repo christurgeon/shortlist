@@ -209,6 +209,38 @@ def test_bridge_keeps_fmp_pe_when_present():
     assert (m.pe_ttm, m.pe_median_5y) == (30.0, 25.0)    # FMP untouched
 
 
+# A 10-for-1 split after the last 10-K: EDGAR EPS is still pre-split (10.0 = 1.0 post-split)
+# while the closes and FMP are post-split. EDGAR pairs agree with each other; mixed pairs do not.
+_SPLIT_STMTS = dict(diluted_eps=[10.0, 8.0], fiscal_period_end=["2024-12-31", "2023-12-31"])
+_SPLIT_PRICE = dict(price=20.0, monthly_closes=[["2023-12-29", 16.0], ["2024-12-31", 18.0]])
+
+
+def test_bridge_skips_the_edgar_pe_median_when_pe_ttm_is_from_fmp():
+    m = snapshot_to_metrics(TickerSnapshot(
+        ticker="X",
+        fundamentals=Fundamentals(pe_ttm=20.0, pe_median_5y=None),
+        statements=Statements(**_SPLIT_STMTS), price=Price(**_SPLIT_PRICE)))
+    assert m.pe_ttm == 20.0
+    assert m.pe_median_5y is None
+    assert m.pe_vs_history() is None
+
+
+def test_bridge_uses_the_edgar_pe_median_when_pe_ttm_is_from_edgar():
+    m = snapshot_to_metrics(TickerSnapshot(
+        ticker="X",
+        fundamentals=Fundamentals(pe_ttm=None, pe_median_5y=20.0),
+        statements=Statements(**_SPLIT_STMTS), price=Price(**_SPLIT_PRICE)))
+    assert m.pe_ttm == pytest.approx(2.0)                 # 20 / 10
+    assert m.pe_median_5y == pytest.approx(1.9)           # median([18/10, 16/8])
+    assert m.pe_vs_history() == pytest.approx(1.9 / 2.0 - 1)
+
+
+def test_bridge_keeps_the_fmp_pe_median_for_display_without_any_pe_ttm():
+    m = snapshot_to_metrics(TickerSnapshot(
+        ticker="X", fundamentals=Fundamentals(pe_ttm=None, pe_median_5y=20.0)))
+    assert m.pe_ttm is None and m.pe_median_5y == 20.0
+
+
 from shortlist.data.models import ShortInterest
 
 
