@@ -32,6 +32,13 @@ _DEFAULTS = {"enabled": False, "max_points": 6, "max_chars": 120_000, "timeout_s
 # A quarter that ended this recently may not have had its call yet; then the one before it
 # is tried. Beyond this age an empty answer means the vendor has no transcript.
 _FRESH_DAYS = 100
+NO_TIME_TEXT = "Not shown: too little time was left."
+# Time kept back from the research deadline for the brief write, and for the vendor request
+# before the summary.
+_WRITE_MARGIN_S = 30
+_FETCH_ALLOWANCE_S = 60
+_NO_TIME = object()
+_now = time.monotonic
 _QUOTE_MIN_WORDS = 6
 
 SYSTEM_PROMPT = (
@@ -152,14 +159,24 @@ def _best_turn(hits: list[int], turns: list, claimed: str) -> int:
     return hits[0]
 
 
+def _left(deadline: Optional[float]) -> float:
+    return float("inf") if deadline is None else deadline - _now()
+
+
 def summarize(ticker: str, label: str, turns: list, cfg: dict, model: str,
-              runner: Callable[..., claude_cli.CliResult] = claude_cli.run
-              ) -> tuple[Optional[list[TranscriptPoint]], int, float, str]:
-    """(points or None on failure, dropped, cost, failure detail)."""
+              runner: Callable[..., claude_cli.CliResult] = claude_cli.run,
+              deadline: Optional[float] = None
+              ) -> tuple[Optional[list[TranscriptPoint]], int, float, Any]:
+    """(points or None on failure, dropped, cost, failure detail). An attempt starts only
+    when its full `timeout_s` fits before `deadline` (a `time.monotonic()` value); the
+    detail is `_NO_TIME` when not even the first one fits."""
     system = SYSTEM_PROMPT.replace("{max_points}", str(int(cfg["max_points"])))
     prompt = _prompt(ticker, label, turns, int(cfg["max_chars"]))
     cost, detail = 0.0, ""
     for attempt in range(1, max(1, int(cfg["max_attempts"])) + 1):
+        # Not clamped: a summary killed at the deadline loses its cost and its reason.
+        if _left(deadline) < float(cfg["timeout_s"]) + _WRITE_MARGIN_S:
+            return None, 0, cost, detail if attempt > 1 else _NO_TIME
         t0 = time.monotonic()
         res = runner(prompt=prompt, system=system, model=model, timeout_s=cfg["timeout_s"])
         cost += res.cost_usd or 0.0
@@ -181,10 +198,12 @@ def summarize(ticker: str, label: str, turns: list, cfg: dict, model: str,
 
 def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estimate_rows: list,
                   *, calendar_reason: str = "", now: Optional[datetime] = None,
-                  runner: Callable[..., claude_cli.CliResult] = claude_cli.run
-                  ) -> TranscriptSection:
+                  runner: Callable[..., claude_cli.CliResult] = claude_cli.run,
+                  deadline: Optional[float] = None) -> TranscriptSection:
     """The section for the brief. Spends at most two vendor requests. `calendar_reason` says
-    why `estimate_rows` is empty. Never raises."""
+    why `estimate_rows` is empty. With `deadline` (a `time.monotonic()` value), no vendor
+    request or model call starts unless the summary can still finish before it. Never
+    raises."""
     now = now or datetime.now(timezone.utc)
     as_of = now.strftime("%Y-%m-%d %H:%M UTC")
     ticker = str(getattr(card, "ticker", "") or "")
@@ -195,8 +214,11 @@ def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estima
         if not ends:
             return TranscriptSection(UNAVAILABLE, calendar_reason or "Not shown: no fiscal "
                                      "calendar for this company.", as_of)
+        need = float(cfg["timeout_s"]) + _WRITE_MARGIN_S + _FETCH_ALLOWANCE_S
         res, end = None, ends[0]
         for e in ends:
+            if _left(deadline) < need:
+                return TranscriptSection(UNAVAILABLE, NO_TIME_TEXT, as_of)
             res = client.transcript(ticker, fiscal_quarter(e, fy))
             if res.status != av.EMPTY:
                 end = e
@@ -208,12 +230,18 @@ def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estima
                                      as_of, label, quarter)
         if res.status != av.OK:
             why = {av.QUOTA: "the Alpha Vantage request limit is reached",
-                   av.NO_KEY: "no Alpha Vantage key is set"}.get(res.status, res.status)
+                   av.NO_KEY: "no Alpha Vantage key is set",
+                   av.SCHEMA: "the vendor's answer was not usable",
+                   }.get(res.status, res.status)
             return TranscriptSection(UNAVAILABLE, f"Not shown: {why}.", as_of, label, quarter)
         turns = res.rows or []
         model = str(cfg.get("model") or ((config or {}).get("research") or {}).get("model")
                     or "claude-sonnet-5-5")
-        points, dropped, cost, detail = summarize(ticker, label, turns, cfg, model, runner)
+        points, dropped, cost, detail = summarize(ticker, label, turns, cfg, model, runner,
+                                                  deadline)
+        if detail is _NO_TIME:
+            return TranscriptSection(UNAVAILABLE, NO_TIME_TEXT, as_of, label, quarter,
+                                     turns=len(turns), cost_usd=cost)
         if points is None:
             return TranscriptSection(UNAVAILABLE, f"Not shown: the summary call failed ({detail}).",
                                      as_of, label, quarter, turns=len(turns), model=model,

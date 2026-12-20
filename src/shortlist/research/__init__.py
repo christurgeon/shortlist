@@ -112,7 +112,7 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
                 s.items, s.status, s.as_of, s.covers_from, s.truncated)
         if peers_on:
             assessment.peer_table = peer_table or peers.fetch_section(card, config)
-        estimate_rows = _alphavantage_sections(assessment, card, config)
+        estimate_rows = _alphavantage_sections(assessment, card, config, deadline)
         from . import capital_allocation
         bp = report.write(assessment, root, config,
                           capital_allocation=capital_allocation.section(card))
@@ -148,10 +148,12 @@ def _estimates(card, config: dict) -> list:
     return consensus.fetch(card, alphavantage.Client(acfg))[1]
 
 
-def _alphavantage_sections(assessment, card, config: dict) -> list:
+def _alphavantage_sections(assessment, card, config: dict,
+                           deadline: Optional[float] = None) -> list:
     """The consensus and earnings-call sections. Display-only, so they run after assess().
     Returns the vendor's estimate rows, [] without any. Never raises: a section must not drop
-    the brief."""
+    the brief. The earnings-call summary is skipped when it cannot finish before
+    `deadline`, so the brief is written in time."""
     rows: list = []
     try:
         rcfg = config.get("research") or {}
@@ -168,7 +170,8 @@ def _alphavantage_sections(assessment, card, config: dict) -> list:
             assessment.consensus = section
         if want_t:
             t = transcript.fetch_section(card, config, client, rows,
-                                         calendar_reason="" if rows else section.text)
+                                         calendar_reason="" if rows else section.text,
+                                         deadline=deadline)
             assessment.transcript = t
             # The summary is a second model call; the run's reported cost includes it.
             assessment.cost_usd = (assessment.cost_usd or 0.0) + (t.cost_usd or 0.0)

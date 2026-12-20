@@ -228,3 +228,89 @@ def test_a_malformed_block_never_drops_the_brief():
     research._alphavantage_sections(a, CARD, {"research": {"consensus": "yes"},
                                               "alphavantage": {"enabled": True}})
     assert a.consensus is None
+
+
+def _at(monkeypatch, t=1000.0):
+    monkeypatch.setattr(transcript, "_now", lambda: t)
+    return t
+
+
+def test_short_time_spends_no_vendor_request_and_no_model_call(monkeypatch):
+    t = _at(monkeypatch)
+    client = FakeClient(transcripts={"2027Q1": av.Result(av.OK, TURNS)})
+    run = _runner([])
+    s = transcript.fetch_section(CARD, {}, client, ROWS, now=NOW, runner=run,
+                                 deadline=t + 300 + 60)
+    assert s.status == transcript.UNAVAILABLE and s.text == transcript.NO_TIME_TEXT
+    assert client.asked == [] and run.prompts == []
+
+
+def test_a_summary_attempt_starts_only_with_its_full_timeout_left(monkeypatch):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(transcript, "_now", lambda: clock["t"])
+    seen = []
+
+    def slow_fail(prompt, system, model, timeout_s, **kw):
+        seen.append(timeout_s)
+        clock["t"] += 200
+        return CliResult(error="claude timed out", transient=True, cost_usd=0.03)
+    client = FakeClient(transcripts={"2027Q1": av.Result(av.OK, TURNS)})
+    s = transcript.fetch_section(CARD, {}, client, ROWS, now=NOW, runner=slow_fail,
+                                 deadline=1000.0 + 300 + 30 + 60 + 1)
+    assert seen == [300]                                 # never clamped, no second attempt
+    assert s.status == transcript.UNAVAILABLE and "summary call failed" in s.text
+    assert s.cost_usd == 0.03
+
+
+def test_without_a_deadline_both_attempts_run(monkeypatch):
+    _at(monkeypatch)
+    calls = []
+
+    def fail(**kw):
+        calls.append(kw["timeout_s"])
+        return CliResult(error="boom", transient=True)
+    client = FakeClient(transcripts={"2027Q1": av.Result(av.OK, TURNS)})
+    transcript.fetch_section(CARD, {}, client, ROWS, now=NOW, runner=fail)
+    assert calls == [300, 300]
+
+
+def test_summarize_reports_no_time_when_no_attempt_fits(monkeypatch):
+    t = _at(monkeypatch)
+    cfg = transcript.config_block({})
+    run = _runner([])
+    points, _, cost, detail = transcript.summarize("MSFT", "l", TURNS, cfg, "m", run,
+                                                   deadline=t + 100)
+    assert points is None and detail is transcript._NO_TIME and cost == 0 and run.prompts == []
+
+
+def test_an_unusable_vendor_answer_says_so():
+    client = FakeClient(transcripts={"2027Q1": av.Result(av.SCHEMA, detail="asked for ...")})
+    s = transcript.fetch_section(CARD, {}, client, ROWS, now=NOW, runner=_runner([]))
+    assert s.status == transcript.UNAVAILABLE and "not usable" in s.text
+
+
+def test_the_research_deadline_reaches_the_transcript_section(tmp_path, monkeypatch):
+    got = {}
+    monkeypatch.setattr(consensus, "fetch",
+                        lambda card, client: (consensus.section_from_rows(ROWS, NOW.date(), "a"),
+                                              ROWS))
+
+    def fake_transcript(card, config, client, rows, **kw):
+        got.update(kw)
+        return transcript.TranscriptSection(transcript.UNAVAILABLE, transcript.NO_TIME_TEXT, "a")
+    monkeypatch.setattr(transcript, "fetch_section", fake_transcript)
+    config = {"research": {"transcript": {"enabled": True}},
+              "alphavantage": {"enabled": True, "budget_path": str(tmp_path / "b.json"),
+                               "health_path": str(tmp_path / "h.json")}}
+    research._alphavantage_sections(_assessment(), CARD, config, 1234.5)
+    assert got["deadline"] == 1234.5
+
+
+def test_the_record_and_the_brief_are_both_written_atomically(tmp_path, monkeypatch):
+    from shortlist.research import report
+    written = []
+    real = report.atomic_write_text
+    monkeypatch.setattr(report, "atomic_write_text",
+                        lambda path, text: (written.append(Path(path).suffix), real(path, text)))
+    report.write(_assessment(), str(tmp_path), {})
+    assert written == [".json", ".md"]
