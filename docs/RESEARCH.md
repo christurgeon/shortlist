@@ -299,7 +299,8 @@ On by default (`research.transcript.enabled`, with `alphavantage.enabled`). The 
   year by the year it starts gets "no transcript". The newest quarter that ended
   before today is asked first. If it ended at most 100 days ago and has no transcript yet, the
   quarter before it is asked. Without the estimate rows there is no calendar, and the section
-  abstains without a request and gives the estimates feed's reason.
+  abstains without a request and gives the estimates feed's reason. An answer whose
+  `quarter` is not the quarter asked for is refused as an unexpected shape and is not cached.
 - **The summary.** A second `claude` call, after the brief's own call, with no tools. Each
   point must carry a quote of at least six words that is found in one transcript turn after
   the same normalization as quote verification. A point whose quote is not found is dropped,
@@ -311,6 +312,12 @@ On by default (`research.transcript.enabled`, with `alphavantage.enabled`). The 
 - **Failure and cost.** One or two vendor requests and one model call per brief, whose cost is
   added to the brief's. A transient CLI failure or an unparseable answer is tried again, up to
   `max_attempts` calls in total. Each failure is stated with its reason.
+- **Time limit.** The section runs before the brief is written, so it must not use up the
+  `/deep` time budget. A summary attempt starts only when its full `timeout_s`, plus a margin
+  for the write, is left before the deadline; the attempt timeout is never shortened. If too
+  little time is left, the section makes no vendor request and no model call and says "Not
+  shown: too little time was left.". The brief is cached with that text until its cache key
+  changes (at most `research.cache.max_age_days`). The CLI path has no deadline.
 
 ### Alpha Vantage requests, budget and health
 
@@ -321,7 +328,8 @@ share one budget. It spaces requests `min_interval_s` apart and retries once aft
 notice. It stops for the UTC day at `daily_budget` (`null` or 0: no cap). After a per-minute
 limit notice it waits `rate_retry_s` and retries once. After a daily limit notice it refuses
 requests for `quota_retry_s`, then sends one probe request, and repeats this while the vendor
-refuses. The vendor's day does not reset at UTC midnight. For a paid plan, set
+refuses. A probe that gets no vendor answer (a network error, an HTTP error or a burst notice)
+does not hold the back-off: the next request probes again. The vendor's day does not reset at UTC midnight. For a paid plan, set
 `daily_budget: null` and `min_interval_s` to 60 / (requests per minute). A request is made only on a
 brief cache miss and an HTTP-cache miss (`cache.py`: estimates for 1 day, transcripts for 30
 days). Only a valid, non-empty answer is cached; an empty answer is remembered until the next

@@ -215,8 +215,9 @@ def write(a: QualitativeAssessment, root, config=None,
     record["synthesis"] = a.thesis.takeaway   # asdict drops the property; preserve the key
     record["capital_allocation_line"], record["capital_allocation_status"] = (
         capital_allocation or ("", ""))
-    record_path(a.ticker, key, root).write_text(
-        json.dumps(record, indent=2, default=str), encoding="utf-8")
-    # Atomic: a truncated .md would read as "cached" forever.
+    # Atomic, both: a truncated .md would read as "cached" forever, and a timed-out worker
+    # can still be writing the record while the caller reads it.
+    atomic_write_text(record_path(a.ticker, key, root),
+                      json.dumps(record, indent=2, default=str))
     atomic_write_text(bp, to_markdown(a, config, capital_allocation))
     return bp

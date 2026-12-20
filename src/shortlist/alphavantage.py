@@ -124,7 +124,8 @@ class DailyBudget:
     count capped at `limit` (None or 0: no cap), spacing of `min_interval_s` between requests,
     and a vendor back-off. A back-off is not per day, because the vendor's day is not the UTC
     day. When it ends, one request goes out as a probe and holds the back-off for one more
-    interval until `clear_back_off` or `back_off` settles it."""
+    interval until `clear_back_off` or `back_off` settles it. A probe that gets no vendor
+    answer is released by `end_probe`, so the next request probes again."""
 
     def __init__(self, path: str, limit: Optional[int], *, min_interval_s: float,
                  quota_retry_s: float = 3600, reserve: int = 0,
@@ -134,6 +135,8 @@ class DailyBudget:
         self.reserve = int(reserve)
         self.min_interval_s, self.quota_retry_s = float(min_interval_s), float(quota_retry_s)
         self.clock, self.sleep = clock, sleep
+        # The probe this thread holds, if any; `end_probe` releases only its own probe.
+        self._local = threading.local()
 
     def _upgrade(self, s: dict) -> None:
         """An older file marks the vendor limit as `exhausted` for the rest of the UTC day.
@@ -160,7 +163,8 @@ class DailyBudget:
                 # A request that started before midnight must not reset a newer day.
                 if str(s.get("day") or "") < day:
                     s = {"day": day, "used": 0, "empty": {},
-                         **{k: s[k] for k in ("last", "backoff_until", "backoff_s") if k in s}}
+                         **{k: s[k] for k in ("last", "backoff_until", "backoff_s", "probe_until")
+                            if k in s}}
                 yield s
                 fh.seek(0)
                 fh.truncate()
@@ -186,8 +190,10 @@ class DailyBudget:
             until = float(s.get("backoff_until") or 0)
             if until > t:
                 return f"vendor limit; next try in {int(until - t) + 1} s"
+            self._local.probe = None
             if until:
-                s["backoff_until"] = t + float(s.get("backoff_s") or self.quota_retry_s)
+                s["backoff_until"] = s["probe_until"] = self._local.probe = (
+                    t + float(s.get("backoff_s") or self.quota_retry_s))
             wait = float(s.get("last") or 0) + self.min_interval_s - t
             if wait > 0:
                 self.sleep(min(wait, self.min_interval_s))
@@ -206,11 +212,25 @@ class DailyBudget:
         with self._state(now) as s:
             s["backoff_until"] = self.clock() + float(seconds)
             s["backoff_s"] = float(seconds)
+            s.pop("probe_until", None)
 
     def clear_back_off(self, now: datetime) -> None:
         with self._state(now) as s:
             s.pop("backoff_until", None)
             s.pop("backoff_s", None)
+            s.pop("probe_until", None)
+
+    def end_probe(self, now: datetime) -> None:
+        """Release this thread's probe when no vendor answer settled it: the back-off ends now,
+        so the next request probes again. No file access without a probe. A back-off that
+        another caller set since the probe started stays."""
+        token, self._local.probe = getattr(self._local, "probe", None), None
+        if token is None:
+            return
+        with self._state(now) as s:
+            if s.get("probe_until") == token and s.get("backoff_until") == token:
+                s["backoff_until"] = self.clock()
+                s.pop("probe_until", None)
 
     def is_empty(self, key: str, now: datetime) -> bool:
         """True when `key` got an empty answer earlier this UTC day."""
@@ -317,6 +337,15 @@ class Client:
         refusal = self.budget.acquire(now)
         if refusal:
             raise _Refused(QUOTA, refusal)
+        try:
+            return self._request(now, function, params, list_key, required)
+        finally:
+            # A network error, a bad HTTP status or a burst notice says nothing about the
+            # vendor limit; a probe must not hold the back-off for it.
+            self.budget.end_probe(now)
+
+    def _request(self, now: datetime, function: str, params: dict, list_key: str,
+                 required: tuple) -> Any:
         deadline = min(max(float(self.cfg["timeout"]), 0.1), MAX_DEADLINE_S)
         try:
             code, body = _http_get({"function": function, **params, "apikey": self.key},
@@ -348,6 +377,11 @@ class Client:
             # An empty answer is a healthy request; a bad shape is not.
             self._health(OK if r.status == EMPTY else r.status, f"{function}: {r.detail}")
             raise
+        asked, got = params.get("quarter"), body.get("quarter")
+        if asked and isinstance(got, str) and got.strip() and got.strip().upper() != asked.upper():
+            detail = f"asked for quarter {asked}, got {got.strip()}"
+            self._health(SCHEMA, f"{function}: {detail}")
+            raise _Refused(SCHEMA, detail)
         self._health(OK)
         return body
 

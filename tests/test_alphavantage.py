@@ -331,3 +331,115 @@ def test_the_background_reserve_comes_from_config():
     assert av.background_reserve(av.config_block({"alphavantage": {"reserve_for_deep": 4}})) == 4
     for cap in (None, 0):
         assert av.background_reserve(av.config_block({"alphavantage": {"daily_budget": cap}})) == 0
+
+
+def _probing(tmp_path, clock, bodies, status=200):
+    """A client whose next request is the probe after an expired daily-limit back-off."""
+    c, seen = _client(tmp_path, bodies, clock=clock, status=status)
+    c.budget.back_off(NOW, 3600)
+    clock.t += 3601
+    return c, seen
+
+
+@pytest.mark.parametrize("status", [500, 503])
+def test_a_probe_with_a_bad_http_status_lets_the_next_request_probe(tmp_path, status):
+    clock = _Clock()
+    c, seen = _probing(tmp_path, clock, [{}], status=status)
+    assert c.earnings_estimates("A").status == av.ERROR and len(seen) == 1
+    assert c.earnings_estimates("B").status == av.ERROR and len(seen) == 2
+    assert "probe_until" not in _state(tmp_path)
+
+
+def test_a_probe_with_a_network_error_lets_the_next_request_probe(tmp_path):
+    clock, calls = _Clock(), []
+
+    def handler(req):
+        calls.append(1)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(200, json=ESTIMATES)
+
+    cfg = {**av.config_block({}), "min_interval_s": 0.0, "budget_path": str(tmp_path / "b.json"),
+           "health_path": str(tmp_path / "health.json")}
+    c = av.Client(cfg, key="KEY123", transport=httpx.MockTransport(handler), cache=NoOpCache(),
+                  now=lambda: NOW, clock=clock, sleep=clock.sleep)
+    c.budget.back_off(NOW, 3600)
+    clock.t += 3601
+    assert c.earnings_estimates("A").status == av.ERROR
+    assert c.earnings_estimates("B").status == av.OK and len(calls) == 2
+    assert "backoff_until" not in _state(tmp_path, "b.json")
+
+
+def test_a_throttled_probe_still_gets_its_retry(tmp_path):
+    clock = _Clock()
+    c, seen = _probing(tmp_path, clock, [{"Information": BURST_TEXT}, ESTIMATES])
+    assert c.earnings_estimates("A").status == av.OK and len(seen) == 2
+    assert "backoff_until" not in _state(tmp_path)
+
+
+def test_a_probe_answered_with_the_limit_still_holds_the_back_off(tmp_path):
+    clock = _Clock()
+    c, seen = _probing(tmp_path, clock, [{"Information": QUOTA_TEXT}, ESTIMATES])
+    assert c.earnings_estimates("A").status == av.QUOTA
+    assert c.earnings_estimates("B").status == av.QUOTA and len(seen) == 1
+
+
+def test_end_probe_keeps_a_back_off_set_by_another_caller(tmp_path):
+    clock = _Clock()
+    path = str(tmp_path / "b.json")
+    a = av.DailyBudget(path, 25, min_interval_s=0.0, clock=clock, sleep=clock.sleep)
+    b = av.DailyBudget(path, 25, min_interval_s=0.0, clock=clock, sleep=clock.sleep)
+    a.back_off(NOW, 3600)
+    clock.t += 3601
+    assert a.acquire(NOW) is None                       # a probes
+    b.back_off(NOW, 60)                                 # b gets a per-minute notice
+    a.end_probe(NOW)
+    assert "vendor limit" in a.acquire(NOW)
+    assert json.loads((tmp_path / "b.json").read_text())["backoff_until"] == clock.t + 60
+
+
+def test_end_probe_releases_only_the_callers_own_probe(tmp_path):
+    clock = _Clock()
+    path = str(tmp_path / "b.json")
+    a = av.DailyBudget(path, 25, min_interval_s=0.0, clock=clock, sleep=clock.sleep)
+    b = av.DailyBudget(path, 25, min_interval_s=0.0, clock=clock, sleep=clock.sleep)
+    assert b.acquire(NOW) is None                       # an ordinary request, no probe
+    a.back_off(NOW, 3600)
+    clock.t += 3601
+    assert a.acquire(NOW) is None                       # a probes
+    b.end_probe(NOW)                                    # b's request fails: not b's probe
+    assert "vendor limit" in b.acquire(NOW)
+
+
+def test_end_probe_without_a_probe_touches_no_file(tmp_path):
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0)
+    b.end_probe(NOW)
+    assert not (tmp_path / "b.json").exists()
+
+
+def test_a_probe_marker_survives_the_utc_day(tmp_path):
+    clock = _Clock()
+    b = av.DailyBudget(str(tmp_path / "b.json"), 25, min_interval_s=0.0, clock=clock,
+                       sleep=clock.sleep)
+    b.back_off(NOW, 3600)
+    clock.t += 3601
+    assert b.acquire(NOW) is None
+    b.end_probe(NOW.replace(day=15))
+    assert b.acquire(NOW.replace(day=15)) is None
+
+
+def test_a_transcript_for_another_quarter_is_refused_and_not_cached(tmp_path):
+    cache = HttpCache(tmp_path / "cache")
+    wrong = {**TRANSCRIPT, "quarter": "2026Q4"}
+    c, seen = _client(tmp_path, [wrong, wrong], cache=cache)
+    r = c.transcript("MSFT", "2027Q1")
+    assert r.status == av.SCHEMA and "2026Q4" in r.detail
+    assert c.transcript("MSFT", "2027Q1").status == av.SCHEMA and len(seen) == 2
+    assert _health(tmp_path)["status"] == av.SCHEMA
+
+
+def test_a_transcript_with_the_quarter_or_without_one_is_accepted(tmp_path):
+    for body in ({**TRANSCRIPT, "quarter": " 2027q1 "},
+                 {k: v for k, v in TRANSCRIPT.items() if k != "quarter"}):
+        c, _ = _client(tmp_path, [body])
+        assert c.transcript("MSFT", "2027Q1").status == av.OK
