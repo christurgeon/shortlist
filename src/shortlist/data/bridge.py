@@ -297,10 +297,15 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:  # noqa: C901 —
         if m.fcf_yield is None and fcf0 is not None and m.market_cap:
             m.fcf_yield = fcf0 / m.market_cap
         # FMP-gating fallback. pe_ttm uses the latest annual EPS as a TTM proxy.
+        # pe_vs_history divides the two, so the median takes pe_ttm's source. After a split,
+        # EDGAR EPS stays on the old share basis until the next 10-K; FMP restates at once.
         eps, ends = st.diluted_eps, st.fiscal_period_end
-        if m.pe_ttm is None and pr and pr.price and eps and eps[0]:
+        ttm_from_edgar = m.pe_ttm is None and bool(pr and pr.price and eps and eps[0])
+        if ttm_from_edgar:
             m.pe_ttm = pr.price / eps[0]
-        if m.pe_median_5y is None and pr and eps and ends and len(eps) == len(ends):
+            m.pe_median_5y = None
+        if (m.pe_median_5y is None and (ttm_from_edgar or m.pe_ttm is None)
+                and pr and eps and ends and len(eps) == len(ends)):
             annual_pe = []
             for e, end in zip(eps, ends, strict=True):
                 px = _close_near(pr.monthly_closes, end)
