@@ -221,6 +221,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     av.add_argument("--cache-dir", dest="cache_dir", default="~/.cache/shortlist/av_earnings")
     av.add_argument("--config", default=str(Path(__file__).parents[3] / "config.yaml"))
 
+    pc = sub.add_parser("prune-cache",
+                        help="delete old day-stamped price and short-interest cache files")
+    pc.add_argument("--cache-root", dest="cache_root", default=".cache")
+    pc.add_argument("--dry-run", dest="dry_run", action="store_true",
+                    help="report what a run would delete, and delete nothing")
+
     st = sub.add_parser("status", help="progress toward the backtest 24-date threshold")
     st.add_argument("--watchlist", default="default")
     st.add_argument("--tickers")
@@ -259,11 +265,21 @@ def _av_earnings(args) -> int:
     return 0
 
 
+def _prune_cache(args) -> int:
+    from .cache_prune import prune
+    verb = "would delete" if args.dry_run else "deleted"
+    for name, p in prune(args.cache_root, utc_today(), dry_run=args.dry_run).items():
+        print(f"prune-cache {name}: {verb} {p.files} file(s), {p.bytes / 1e6:.1f} MB")
+    return 0
+
+
 def main(argv=None) -> int:
     load_env()
     args = build_arg_parser().parse_args(argv)
     if args.cmd == "av-earnings":
         return _av_earnings(args)
+    if args.cmd == "prune-cache":
+        return _prune_cache(args)
     tickers = load_watchlist(args.tickers or args.watchlist)
 
     if args.cmd == "run":

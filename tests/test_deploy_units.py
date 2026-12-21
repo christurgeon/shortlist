@@ -333,11 +333,12 @@ def test_alert_script_clamps_oversize_journal(tmp_path: Path) -> None:
     assert 0 < len(payload.encode()) <= 3900
 
 
-def test_the_earnings_pull_runs_first_and_cannot_fail_the_capture() -> None:
+def test_the_earnings_pull_and_the_prune_cannot_fail_the_capture() -> None:
     lines = _unit_sections(_heredoc("shortlist-accumulate.service"))["Service"]
     starts = [ln for ln in lines if ln.startswith("ExecStart=")]
     assert "av-earnings" in starts[0] and starts[0].startswith("ExecStart=-")
-    assert " run " in starts[1]
+    assert starts[1].endswith("prune-cache") and starts[1].startswith("ExecStart=-")
+    assert " run " in starts[2]
 
 
 def test_the_forecast_panel_has_its_own_unit_and_timer() -> None:

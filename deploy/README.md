@@ -9,6 +9,8 @@ Systemd units for shortlist's background jobs, plus the installer that wires the
   when enabled (see [Snapshot accumulation](#snapshot-accumulation-disabled-by-default)).
   The installed unit first runs `shortlist-accumulate av-earnings --max-calls 10`, which fills
   the SUE backtest's Alpha Vantage earnings histories; a failure there does not stop the capture.
+  It then runs `shortlist-accumulate prune-cache`, which deletes old `yahoo` and `finra` cache
+  files. Run it with `--dry-run` in a checkout to see what it would delete.
 - **`shortlist-forecast.{service,timer}`** — the hidden EPS forecast panel, nightly at
   19:00 UTC, so its one-hour limit ends before the 21:30 capture. Generated and enabled on every
   deploy, even after a manual disable: the off switch is `forecast.enabled` in `config.yaml`. It writes to `forecast.output_root`

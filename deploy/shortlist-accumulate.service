@@ -8,5 +8,6 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory=<REPO_ROOT>
 ExecStart=-/usr/bin/env uv run shortlist-accumulate av-earnings --max-calls 10
+ExecStart=-/usr/bin/env uv run shortlist-accumulate prune-cache
 ExecStart=/usr/bin/env uv run shortlist-accumulate run --root <STORE_ROOT> --max-tickers 42
 Nice=10
