@@ -21,8 +21,8 @@ from typing import Any, Callable, Optional
 from .._util import atomic_write_text
 from ..env import redact_secrets
 from . import claude_cli, eightk, expectations, guidance_text, industry
+from .abstain import log_abstain
 from .assess import _parse_payload
-from .filings import log_abstain
 from .industry import NOT_SHOWN, SHOWN, UNAVAILABLE, IndustrySection
 from .models import EightKText
 

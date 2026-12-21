@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, NamedTuple, Optional
 
 from .._util import finite_number, utc_today
+from .abstain import log_abstain
 from .consensus import _date, _money, num
 from .industry import GuidanceRow, IndustrySection
 
@@ -270,7 +271,6 @@ def _fred(series_id: str) -> list[tuple[str, float]]:
 def add_context(section: IndustrySection, card: Any, estimates: Optional[list[dict]],
                 config: Optional[dict]) -> None:
     """Add the consensus to the guidance rows and the lines to `context`. Never raises."""
-    from .filings import log_abstain
 
     def vendor() -> list[str]:
         bodies = _vendor_bodies(ticker, section.companies, config)

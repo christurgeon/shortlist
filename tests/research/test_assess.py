@@ -477,22 +477,30 @@ def test_assess_sets_cache_key():
     assert a is not None and a.cache_key == "acc+q"
 
 
-def test_render_series_columns_and_the_cache_key_digest_stay_in_sync():
-    """`cachekey.context_digest` hashes a HARD-CODED column tuple and its comment
-    claims it covers "every column _render_series prints". Nothing enforced that, so
-    adding a column to one list and not the other would silently stop busting the brief
-    cache on a value the model can now see. This is that enforcement."""
-    import inspect
-    import re
-    from shortlist.research import assess, cachekey
-    rendered = set(re.findall(r'\("(?:[A-Za-z]+)", "([a-z_]+)"\)',
-                              inspect.getsource(assess._render_series)))
-    hashed = set(re.findall(r'"([a-z_]+)"',
-                            inspect.getsource(cachekey.context_digest)
-                            .split("cols = (")[1].split(")")[0]))
-    assert rendered, "regex found no rendered columns — the source shape changed"
-    missing = rendered - hashed
-    assert not missing, f"columns rendered into the prompt but not hashed: {missing}"
+def test_a_change_in_any_rendered_series_column_moves_the_context_digest():
+    """A column that the prompt prints and the digest does not hash gives a stale brief."""
+    from shortlist.research import assess as A
+    from shortlist.research import cachekey
+
+    read = set()
+
+    class _Row(dict):
+        def get(self, key, default=None):
+            read.add(key)
+            return super().get(key, default)
+
+    A._render_series([_Row(revenue=1e9)])
+    assert {"revenue", "total_debt", "diluted_eps", "period_end"} <= read
+
+    def digest(row):
+        m = type("M", (), {"financial_series": [row]})()
+        return cachekey.context_digest(type("C", (), {"metrics": m})())
+
+    base = dict.fromkeys(read, 2e9)
+    for key in read:
+        changed = {**base, key: 3e9}
+        assert A._render_series([changed]) != A._render_series([base]), key
+        assert digest(changed) != digest(base), key
 
 
 def test_render_series_shows_cash_beside_debt():
@@ -843,3 +851,16 @@ def test_price_trend_line_is_empty_without_finite_inputs():
     assert _price_trend_line(StockMetrics(ticker="X")) == ""
     assert _price_trend_line(StockMetrics(
         ticker="X", price_vs_200dma=float("nan"), rel_strength_6m=float("inf"))) == ""
+
+
+def test_assess_retries_a_payload_with_a_number_where_a_list_is_required():
+    prompts = []
+
+    def runner(prompt, system, model, timeout_s, **kw):
+        prompts.append(prompt)
+        payload = {**GOOD, "risks": 5} if len(prompts) == 1 else GOOD
+        return CliResult(text=json.dumps(payload), model=model)
+
+    a = assess(None, BUNDLE, CONFIG, runner=runner)
+    assert a is not None and len(a.risks) == 1
+    assert "risks must be a list" in prompts[1]

@@ -18,7 +18,7 @@ from typing import Optional
 
 import httpx
 
-from .._util import utc_today
+from .._util import atomic_write_text, utc_today
 from ..env import redact_secrets
 from .cik_tickers import _PREF_SUFFIX, _UNIT_SUFFIX, _norm_cik, build_cik_to_ticker, load_cik_to_ticker
 
@@ -106,9 +106,8 @@ def cdx_snapshots(*, cache_dir: str, client: Optional[httpx.Client] = None,
             import warnings
             warnings.warn("symbology: CDX response hit the row cap — snapshot list may be "
                           "truncated (raise the limit)", stacklevel=2)
-        cp.parent.mkdir(parents=True, exist_ok=True)
-        cp.write_text(json.dumps({"fetched": ref.isoformat(),
-                                  "snapshots": [[ts, d.isoformat()] for ts, d in snaps]}))
+        atomic_write_text(cp, json.dumps({"fetched": ref.isoformat(),
+                                          "snapshots": [[ts, d.isoformat()] for ts, d in snaps]}))
         return snaps
     except Exception as exc:  # noqa: BLE001 — degrade, never crash the backfill
         import warnings
@@ -135,8 +134,7 @@ def _raw_snapshot(timestamp: str, *, cache_dir: str, client: Optional[httpx.Clie
                               headers={"Accept-Encoding": "gzip"})
             if resp.status_code == 200:
                 raw = resp.json()
-                cp.parent.mkdir(parents=True, exist_ok=True)
-                cp.write_text(json.dumps(raw))
+                atomic_write_text(cp, json.dumps(raw))
                 return raw
         except Exception:  # noqa: BLE001
             pass

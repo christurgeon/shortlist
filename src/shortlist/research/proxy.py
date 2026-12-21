@@ -16,7 +16,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .filings import acceptance_date, exact_form_newest_first, log_abstain, require_identity
+from .abstain import log_abstain
+from .filings import acceptance_date, exact_form_newest_first, require_identity
 
 # edgartools' "<1% / *" beneficial-ownership sentinel (NOT a literal 0.5%).
 _SENTINEL_PCT = 0.5

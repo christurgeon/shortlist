@@ -49,7 +49,7 @@ def test_detects_the_not_found_shape_without_importing_edgartools():
 
 
 def test_unresolvable_ticker_reports_once_with_an_actionable_message(monkeypatch):
-    monkeypatch.setattr(EdgarSource, "_fetch_insider", _insider_not_found, raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_insider", _insider_not_found)
     res = _src()._fetch_sync("MMC")
     assert len(res.errors) == 1, f"expected one error, got {res.errors}"
     msg = res.errors[0]
@@ -69,11 +69,11 @@ def test_a_real_transient_failure_keeps_the_isolated_per_section_behaviour(monke
         r = SourceResult(source="edgar")
         r.partial = TickerSnapshot(ticker=t, insider=Insider(buy_count=3, sell_count=0))
         return r
-    monkeypatch.setattr(EdgarSource, "_fetch_insider", ok_insider, raising=False)
-    monkeypatch.setattr(EdgarSource, "_fetch_sic", lambda self, t: "3711", raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_insider", ok_insider)
+    monkeypatch.setattr(EdgarSource, "_fetch_sic", lambda self, t: "3711")
     monkeypatch.setattr(EdgarSource, "_fetch_financials_object",
-                        lambda self, t: (_ for _ in ()).throw(RuntimeError("SEC 503")), raising=False)
-    monkeypatch.setattr(EdgarSource, "_fetch_filings_index", lambda self, t: [], raising=False)
+                        lambda self, t: (_ for _ in ()).throw(RuntimeError("SEC 503")))
+    monkeypatch.setattr(EdgarSource, "_fetch_filings_index", lambda self, t: [])
 
     res = _src()._fetch_sync("AAPL")
     assert res.partial.insider.buy_count == 3
@@ -83,7 +83,7 @@ def test_a_real_transient_failure_keeps_the_isolated_per_section_behaviour(monke
 
 @pytest.mark.parametrize("ticker", ["MMC", "AMED"])
 def test_fetch_surfaces_the_message_through_the_async_entry_point(monkeypatch, ticker):
-    monkeypatch.setattr(EdgarSource, "_fetch_insider", _insider_not_found, raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_insider", _insider_not_found)
     res = asyncio.run(EdgarSource.fetch(_src(), ticker))
     assert len(res.errors) == 1
     assert "SEC" in res.errors[0]

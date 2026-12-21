@@ -3,10 +3,13 @@ disk-cached companyfacts fetch. Keyless; SEC fair-access requires a descriptive
 User-Agent carrying a contact email (SEC_IDENTITY)."""
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 from pathlib import Path
 from typing import Optional
 
+from .._util import atomic_write_text
 from ..edgar.sec_throttle import sec_throttle
 
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -57,12 +60,9 @@ def _facts_cache_path(cache_dir: str, cik: str, month: str) -> Path:
 _NO_US_GAAP = {"_shortlist_no_us_gaap": True}
 
 
-def _write_facts_cache(cp: Path, cache_dir: str, payload: dict) -> None:
-    try:
-        Path(cache_dir).mkdir(parents=True, exist_ok=True)
-        cp.write_text(json.dumps(payload))
-    except Exception:
-        pass  # cache write failure is non-fatal
+def _write_cache(cp: Path, payload: dict) -> None:
+    with contextlib.suppress(Exception):   # cache write failure is non-fatal
+        atomic_write_text(cp, json.dumps(payload))
 
 
 _MISS = object()
@@ -109,9 +109,9 @@ async def fetch_companyfacts(cik: str, client, *, cache_dir: str,
     resp.raise_for_status()
     raw = resp.json()
     if not raw or "us-gaap" not in raw.get("facts", {}):
-        _write_facts_cache(cp, cache_dir, _NO_US_GAAP)
+        _write_cache(cp, _NO_US_GAAP)
         return None
-    _write_facts_cache(cp, cache_dir, raw)
+    _write_cache(cp, raw)
     return raw
 
 
@@ -124,19 +124,21 @@ async def fetch_cik_index(client, *, cache_dir: str, month: str) -> dict[str, st
 
 async def fetch_company_tickers_raw(client, *, cache_dir: str, month: str) -> dict:
     """Raw SEC company_tickers.json, month-cached on disk. Callers build whichever
-    index they need (build_cik_index / build_name_index) from the one payload."""
+    index they need (build_cik_index / build_name_index) from the one payload.
+    SEC_IDENTITY, when set, replaces the client's User-Agent on this request only: some
+    callers use the same client for hosts that must not get the contact email."""
     cp = Path(cache_dir) / f"company_tickers-{month}.json"
     try:
         if cp.exists():
             return json.loads(cp.read_text())
     except (ValueError, OSError):
         pass
-    resp = await client.get(_TICKERS_URL)
+    # httpx quotes an illegal header value in its error, and stray whitespace makes one.
+    identity = " ".join(os.environ.get("SEC_IDENTITY", "").split())
+    sec_throttle()("backtest_company_tickers")
+    resp = await client.get(_TICKERS_URL,
+                            headers={"User-Agent": identity} if identity else None)
     resp.raise_for_status()
     raw = resp.json()
-    try:
-        Path(cache_dir).mkdir(parents=True, exist_ok=True)
-        cp.write_text(json.dumps(raw))
-    except Exception:
-        pass
+    _write_cache(cp, raw)
     return raw

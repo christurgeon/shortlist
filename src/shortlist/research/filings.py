@@ -7,8 +7,9 @@ from datetime import date
 from typing import Any, Optional
 
 from ..edgar.registrant import company_for
-from ..env import redact_secrets
-from . import riskdiff, textsim
+from . import eightk, riskdiff, textsim
+from . import notes as stmt_notes
+from .abstain import log_abstain
 from .models import FilingBundle, FilingText
 
 
@@ -270,14 +271,6 @@ def require_identity(identity: Optional[str] = None) -> None:
     set_identity(ident)
 
 
-def log_abstain(action: str, ticker: str, e: Exception) -> None:
-    """stderr line for the 'never raises, degrade to the abstain value' contract
-    shared by several EDGAR fetchers here and in proxy.py: a systematic failure
-    must not silently look identical to 'no data for this ticker'."""
-    print(f"research: {action} for {ticker}: "
-          f"{type(e).__name__}: {redact_secrets(str(e))[:200]}", file=sys.stderr)
-
-
 def filing_text_change(
     ticker: str,
     form: str = "10-K",
@@ -443,8 +436,6 @@ def fetch_bundle(ticker: str, identity: Optional[str] = None,
     if tenk is None:
         return None
 
-    # Imported here, not at module scope: `notes` imports log_abstain from this module.
-    from . import notes as stmt_notes
     ncfg = stmt_notes.config_block(config)
     debt_notes = stmt_notes.collect(tenk_obj, "10-K", tenk.accession, ticker, ncfg)
     exposure_notes = stmt_notes.collect_exposures(
@@ -481,8 +472,6 @@ def fetch_bundle(ticker: str, identity: Optional[str] = None,
         similarity = textsim.combined_similarity(
             tenk.risk_factors, prior_1a, tenk.mda, prior_mda)
 
-    # Imported here, not at module scope: `eightk` imports log_abstain from this module.
-    from . import eightk
     eightks = eightk.fetch_eightks(ticker, config)
 
     cache_key = f"{tenk.accession}+{tenq_acc}" if tenq_acc else tenk.accession

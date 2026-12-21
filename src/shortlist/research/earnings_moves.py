@@ -30,6 +30,7 @@ from typing import Any, Optional
 
 from .._util import utc_today
 from ..data.diskcache import read_json_cache, write_json_cache
+from .abstain import log_abstain
 
 # Item codes as filed, e.g. "2.02,9.01". Anchored so it does not match 12.02 or 2.021.
 _ITEM_202 = re.compile(r"(?<![\d.])2\.02(?![\d])")
@@ -155,7 +156,6 @@ def fetch_moves(ticker: str, cfg: Optional[dict] = None,
     POINT-IN-TIME: the price series is fetched live and has no as-of control, so a past
     `as_of` abstains rather than splicing today's prices into a historical snapshot —
     the same guard as `options.fetch_surface`."""
-    from .filings import log_abstain
 
     cfg = cfg or {}
     today = today or utc_today()

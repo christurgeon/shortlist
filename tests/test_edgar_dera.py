@@ -98,12 +98,12 @@ def test_load_index_round_trips_through_its_json_cache(tmp_path, monkeypatch):
     monkeypatch.setattr("shortlist.edgar.dera._index_from_zip", spy_index_from_zip)
 
     cache_dir = str(tmp_path / "cache")
-    first, n_missing = load_index(cache_dir, ["2025q1"])
+    first, n_missing = load_index(cache_dir, ["2025q1"], "ua")
     assert len(parse_calls) == 1
     assert first == {"0002021774": {(2025, 3)}}
     assert n_missing == 0
 
-    second, n_missing2 = load_index(cache_dir, ["2025q1"])
+    second, n_missing2 = load_index(cache_dir, ["2025q1"], "ua")
     assert second == first
     assert n_missing2 == 0
     assert len(parse_calls) == 1  # cache hit -- ZIP not re-parsed
@@ -123,12 +123,12 @@ def test_load_index_never_caches_a_partial_result_and_retries_next_call(tmp_path
     monkeypatch.setattr("shortlist.edgar.dera.ensure_quarters", fake_ensure_quarters)
     cache_dir = str(tmp_path / "cache")
 
-    first, n_missing = load_index(cache_dir, ["2025q1", "2025q2"])
+    first, n_missing = load_index(cache_dir, ["2025q1", "2025q2"], "ua")
     assert first == {}
     assert n_missing == 2
     assert list(Path(cache_dir).glob("index-*.json")) == []   # nothing written
 
-    second, n_missing2 = load_index(cache_dir, ["2025q1", "2025q2"])
+    second, n_missing2 = load_index(cache_dir, ["2025q1", "2025q2"], "ua")
     assert n_missing2 == 2
     assert len(calls) == 2   # retried on the second call -- NOT short-circuited by a cache
 
@@ -151,7 +151,7 @@ def test_load_index_unlinks_a_corrupt_cache_and_rebuilds(tmp_path, monkeypatch):
     corrupt = cache_dir / "index-2025q1.json"
     corrupt.write_text("{not valid json")
 
-    idx, n_missing = load_index(str(cache_dir), ["2025q1"])
+    idx, n_missing = load_index(str(cache_dir), ["2025q1"], "ua")
     assert n_missing == 0
     assert idx == {"0002021774": {(2025, 3)}}
     assert len(calls) == 1
@@ -177,7 +177,7 @@ def test_partial_success_caches_under_the_contributed_quarters(tmp_path, monkeyp
     from shortlist.edgar import dera
     monkeypatch.setattr(dera, "ensure_quarters",
                         lambda qs, cd, identity=None: [_zip_at(tmp_path / "2025q1_form345.zip")])
-    idx, missing = dera.load_index(str(tmp_path), ["2025q1", "2025q2"])
+    idx, missing = dera.load_index(str(tmp_path), ["2025q1", "2025q2"], "ua")
     assert idx and missing == 1
     assert (tmp_path / "index-2025q1.json").exists(), "partial success must still cache"
     assert not (tmp_path / "index-2025q1-2025q2.json").exists(), "key must use CONTRIBUTED only"
@@ -190,10 +190,10 @@ def test_total_failure_never_caches_and_retries(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(dera, "ensure_quarters",
                         lambda qs, cd, identity=None: calls.append(1) or [])
-    idx, missing = dera.load_index(str(tmp_path), ["2025q1", "2025q2"])
+    idx, missing = dera.load_index(str(tmp_path), ["2025q1", "2025q2"], "ua")
     assert idx == {} and missing == 2
     assert list(tmp_path.glob("index-*.json")) == []
-    dera.load_index(str(tmp_path), ["2025q1", "2025q2"])
+    dera.load_index(str(tmp_path), ["2025q1", "2025q2"], "ua")
     assert len(calls) == 2, "a failed build must retry, never short-circuit on a cache"
 
 
@@ -210,7 +210,7 @@ def test_a_non_zip_response_is_not_cached(tmp_path, monkeypatch):
 
     monkeypatch.setattr(dera.urllib.request, "urlopen",
                         lambda *a, **k: _Resp(b"<html>Request Rate Threshold Exceeded</html>"))
-    got = dera.ensure_quarters(["2025q1"], str(tmp_path))
+    got = dera.ensure_quarters(["2025q1"], str(tmp_path), "ua")
     assert got == []
     assert list(tmp_path.glob("*.zip")) == [], "a non-ZIP payload must not be persisted"
 
@@ -226,7 +226,7 @@ def test_one_corrupt_archive_degrades_only_its_own_quarter(tmp_path, monkeypatch
     with zipfile.ZipFile(bad, "w") as z:
         z.writestr("UNEXPECTED.tsv", "not what the parser wants")
     monkeypatch.setattr(dera, "ensure_quarters", lambda qs, cd, identity=None: [good, bad])
-    idx, missing = dera.load_index(str(tmp_path), ["2025q1", "2025q2"])
+    idx, missing = dera.load_index(str(tmp_path), ["2025q1", "2025q2"], "ua")
     assert idx, "the good quarter must still contribute"
     assert missing == 1
     assert not bad.exists(), "the corrupt archive must unlink itself for retry"
@@ -270,6 +270,14 @@ def test_load_index_failed_cache_replace_raises_and_leaves_no_temp(tmp_path, mon
     monkeypatch.setattr(os, "replace", boom)
     cache_dir = tmp_path / "cache"
     with pytest.raises(OSError):
-        load_index(str(cache_dir), ["2025q1"])
+        load_index(str(cache_dir), ["2025q1"], "ua")
     assert not list(cache_dir.glob("*.tmp"))
     assert not list(cache_dir.glob("index-*.json"))
+
+
+def test_the_sec_identity_has_no_default():
+    import inspect
+
+    from shortlist.edgar import dera
+    for fn in (dera.ensure_quarters, dera.load_index):
+        assert inspect.signature(fn).parameters["identity"].default is inspect.Parameter.empty

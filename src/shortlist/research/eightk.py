@@ -24,7 +24,8 @@ from datetime import date, timedelta
 from typing import Any, Optional
 
 from .._util import utc_today
-from .filings import log_abstain
+from ..config import default_on_block
+from .abstain import log_abstain
 from .models import ELISION as _ELISION
 from .models import EightKText
 
@@ -52,8 +53,7 @@ def config_block(config: Optional[dict]) -> dict:
     """The merged `research.eightk` block. An ABSENT block is NOT a no-op — the
     feature ships ON (docs/audits/2026-08-13-eightk-text-in-deep-design.md §3.6)
     — but `enabled: false` is byte-identical."""
-    block = ((config or {}).get("research") or {}).get("eightk") or {}
-    return {**_DEFAULTS, **block}
+    return default_on_block(((config or {}).get("research") or {}).get("eightk"), _DEFAULTS)
 
 
 def _norm_ws(text: Any) -> str:

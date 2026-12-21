@@ -2,7 +2,6 @@
 recorded in the brief JSON, and hashed with the brief's wording."""
 from __future__ import annotations
 
-import inspect
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,8 +9,10 @@ from types import SimpleNamespace
 
 from shortlist import research
 from shortlist.config import load_config
+from shortlist.models import StockMetrics
 from shortlist.research import assess as assess_mod
 from shortlist.research import cachekey, capital_allocation, news, report
+from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import FilingBundle, FilingText, Moat, QualitativeAssessment, Thesis
 
 _TS = int(datetime(2026, 10, 15, 12, tzinfo=timezone.utc).timestamp())
@@ -32,7 +33,7 @@ def _bundle():
                         filing_date="2026-02-19")
 
 
-def _enrich(tmp_path, monkeypatch, *, enabled):
+def _enrich(tmp_path, monkeypatch, *, enabled, assess_fn=None):
     calls = []
 
     def fake_assess(card, bundle, config, **kw):
@@ -46,10 +47,11 @@ def _enrich(tmp_path, monkeypatch, *, enabled):
 
     monkeypatch.setattr(news, "fetch_section", fake_section)
     card = SimpleNamespace(ticker="ACME", composite=90.0, confidence=1.0, scored=True, gates=[],
-                           passed=True, metrics=SimpleNamespace(name="Acme Inc.", sic="3674"))
+                           passed=True, flags=[], sic_bucket=None,
+                           metrics=StockMetrics(ticker="ACME", name="Acme Inc.", sic="3674"))
     config = {"research": {"output_root": str(tmp_path), "news": {"enabled": enabled}}}
     (result,) = research.enrich([card], config, top_n=1, fetch=lambda t, **k: _bundle(),
-                                assess_fn=fake_assess)
+                                assess_fn=assess_fn or fake_assess)
     return result, calls
 
 
@@ -75,11 +77,27 @@ def test_the_section_is_fetched_after_the_model_call_and_recorded(tmp_path, monk
     assert record["news_items"][0]["headline"] == "Acme sued by FTC over subscription billing"
 
 
-def test_the_model_never_sees_the_section():
-    source = inspect.getsource(assess_mod)
-    for name in ("news_items", "news_status", "fetch_section", "research.news", "company-news"):
-        assert name not in source, name
-    assert "news" not in " ".join(inspect.signature(assess_mod._build_user_prompt).parameters)
+def test_the_model_never_sees_the_section(tmp_path, monkeypatch):
+    headline = ARTICLES[0]["headline"]
+    payload = {"business_model_summary": "x", "moat": {"summary": "m"}, "red_flags": [],
+               "risks": [{"claim": "Sued", "evidence": headline}],
+               "management_capital_allocation": "y", "thesis": {"takeaway": "t"}}
+    sent, records = [], []
+
+    def runner(prompt, system, model, timeout_s, **kw):
+        sent.append((prompt, system))
+        return CliResult(text=json.dumps(payload), model=model)
+
+    def real_assess(card, bundle, config, **kw):
+        return assess_mod.assess(card, bundle, config, runner=runner, **kw)
+
+    for enabled in (False, True):
+        result, _ = _enrich(tmp_path / str(enabled), monkeypatch, enabled=enabled,
+                            assess_fn=real_assess)
+        records.append(json.loads(Path(result.brief_path).with_suffix(".json").read_text()))
+    assert records[1]["news_items"][0]["headline"] == headline
+    assert sent[0] == sent[1] and headline not in "".join(sent[1])
+    assert records[1]["risks"][0]["verified"] is False
 
 
 def test_the_section_wording_is_in_the_cache_fingerprint():

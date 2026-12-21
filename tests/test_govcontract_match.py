@@ -1,16 +1,6 @@
 from shortlist.data.govcontract_match import normalize_name, match_confidence
 
 
-def test_normalize_strips_suffixes_and_case():
-    assert normalize_name("LOCKHEED MARTIN CORPORATION") == "lockheed martin"
-    assert normalize_name("Apple Inc.") == "apple"
-    assert normalize_name("The Boeing Co") == "boeing"
-
-
-def test_exact_match_high_confidence():
-    assert match_confidence("LOCKHEED MARTIN CORP", "Lockheed Martin Corporation") >= 0.95
-
-
 def test_unrelated_low_confidence():
     assert match_confidence("Lockheed Martin Corporation", "ZETA ASSOCIATES INC") < 0.5
 

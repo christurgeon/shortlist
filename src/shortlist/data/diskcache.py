@@ -6,9 +6,12 @@ treat it as a miss; write it back without ever letting a cache failure break a l
 
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 from typing import Any, Optional
+
+from .._util import atomic_write_text
 
 
 def read_json_cache(path: Path) -> Optional[Any]:
@@ -27,8 +30,5 @@ def read_json_cache(path: Path) -> Optional[Any]:
 def write_json_cache(path: Path, obj: Any) -> None:
     """Best-effort write of ``obj`` as JSON to ``path``, creating parent dirs.
     A write failure is non-fatal — it is swallowed and the next run refetches."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(obj))
-    except (OSError, TypeError, ValueError):
-        pass  # cache write failure is non-fatal
+    with contextlib.suppress(OSError, TypeError, ValueError):   # cache write failure is non-fatal
+        atomic_write_text(path, json.dumps(obj))

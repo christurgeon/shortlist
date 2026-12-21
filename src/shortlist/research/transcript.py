@@ -17,6 +17,7 @@ from typing import Any, Callable, Optional
 from .. import alphavantage as av
 from .._util import period_month
 from . import claude_cli
+from .abstain import log_abstain
 from .assess import _locate, _norm, _parse_payload
 from .consensus import _date
 
@@ -251,7 +252,6 @@ def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estima
                                  "transcript.", as_of, label, quarter, points, dropped,
                                  len(turns), model, cost)
     except Exception as e:  # noqa: BLE001 — never-raises contract
-        from .filings import log_abstain
         log_abstain("transcript section failed", ticker or "?", e)
         return TranscriptSection(UNAVAILABLE, "Not shown: the section failed.", as_of)
 

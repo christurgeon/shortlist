@@ -56,3 +56,16 @@ def test_write_swallows_errors(tmp_path):
     cp = blocker / "sub.json"
     write_json_cache(cp, {"v": 1})  # must not raise
     assert read_json_cache(cp) is None
+
+
+def test_a_failed_write_keeps_the_old_cache_and_leaves_no_temp(tmp_path, monkeypatch):
+    import os
+    cp = tmp_path / "x.json"
+    write_json_cache(cp, {"v": 1})
+
+    def boom(*args, **kwargs):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    write_json_cache(cp, {"v": 2})
+    assert read_json_cache(cp) == {"v": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["x.json"]

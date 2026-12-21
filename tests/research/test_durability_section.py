@@ -1,6 +1,5 @@
 """The "ROIC persistence" section: what it says, what it must always say, and that fetching it
 can never cost a brief."""
-import inspect
 import itertools
 import json
 import sys
@@ -15,9 +14,11 @@ import pytest
 from shortlist import durability_profile as dp
 from shortlist import research
 from shortlist.config import load_config
+from shortlist.models import StockMetrics
 from shortlist.research import assess as assess_mod
 from shortlist.research import cachekey, capital_allocation, report
 from shortlist.research import durability as rd
+from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import FilingBundle, FilingText, Moat, QualitativeAssessment, Thesis
 
 TODAY = date(2026, 3, 15)
@@ -586,10 +587,12 @@ def _assessment():
 
 def _rank_card():
     return SimpleNamespace(ticker="TEST", composite=90.0, confidence=1.0, scored=True, gates=[],
-                           passed=True, metrics=SimpleNamespace(sic="3674"))
+                           passed=True, flags=[], sic_bucket=None,
+                           metrics=StockMetrics(ticker="TEST", sic="3674"))
 
 
-def _enrich(tmp_path, monkeypatch, *, enabled, section=("- This company: a body", dp.SHOWN)):
+def _enrich(tmp_path, monkeypatch, *, enabled, section=("- This company: a body", dp.SHOWN),
+            assess_fn=None):
     calls = []
 
     def fake_assess(card, bundle, config, **kw):
@@ -603,7 +606,7 @@ def _enrich(tmp_path, monkeypatch, *, enabled, section=("- This company: a body"
     monkeypatch.setattr(rd, "fetch_section", fake_section)
     config = {"research": {"output_root": str(tmp_path), "durability": {"enabled": enabled}}}
     (result,) = research.enrich([_rank_card()], config, top_n=1, fetch=lambda t, **k: _bundle(),
-                                assess_fn=fake_assess)
+                                assess_fn=assess_fn or fake_assess)
     return result, calls
 
 
@@ -635,19 +638,30 @@ def test_a_name_the_study_does_not_cover_still_gets_its_sentence(tmp_path, monke
     assert f"## {rd.HEADING}\n{text}\n" in Path(result.brief_path).read_text()
 
 
-def test_the_model_never_sees_the_section():
-    # assess.py builds both prompts. It does not know the section exists, so the prompts are
-    # byte-identical with the flag on and off. Giving the line to the model is a separate
-    # decision (docs/audits/2026-10-08-moat-durability-phase1.md).
-    source = inspect.getsource(assess_mod)
-    for name in ("durability_line", "durability_status", "fetch_section", "brief_section",
-                 "ROIC persistence", "durability_profile"):
-        assert name not in source, name
-    assert not hasattr(assess_mod, "durability")
+def test_the_model_never_sees_the_section(tmp_path, monkeypatch):
+    # Giving the line to the model is a separate decision
+    # (docs/audits/2026-10-08-moat-durability-phase1.md).
     body = rd.brief_section(_profile(), TABLE)
-    bundle = _bundle()
-    assert all(body not in text and "ROIC persistence" not in text for _, text in bundle.segments())
-    assert "durability" not in " ".join(inspect.signature(assess_mod._build_user_prompt).parameters)
+    payload = {"business_model_summary": "x", "moat": {"summary": "m"}, "red_flags": [],
+               "risks": [{"claim": "Durable", "evidence": body}],
+               "management_capital_allocation": "y", "thesis": {"takeaway": "t"}}
+    sent, records = [], []
+
+    def runner(prompt, system, model, timeout_s, **kw):
+        sent.append((prompt, system))
+        return CliResult(text=json.dumps(payload), model=model)
+
+    def real_assess(card, bundle, config, **kw):
+        return assess_mod.assess(card, bundle, config, runner=runner, **kw)
+
+    for enabled in (False, True):
+        result, _ = _enrich(tmp_path / str(enabled), monkeypatch, enabled=enabled,
+                            section=(body, dp.SHOWN), assess_fn=real_assess)
+        records.append(json.loads(Path(result.brief_path).with_suffix(".json").read_text()))
+    assert records[1]["durability_line"] == body
+    assert sent[0] == sent[1]
+    assert body not in "".join(sent[1]) and "ROIC persistence" not in "".join(sent[1])
+    assert records[1]["risks"][0]["verified"] is False
 
 
 def test_the_shipped_config_has_the_section_on_and_the_studys_sector_mask():

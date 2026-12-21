@@ -92,3 +92,37 @@ def test_fetch_companyfacts_draws_on_the_shared_sec_throttle_only_on_a_miss(tmp_
     for _ in range(2):
         asyncio.run(fetch_companyfacts("0000000001", client, cache_dir=str(tmp_path), month="2026-06"))
     assert labels == ["backtest_companyfacts"]
+
+
+class _HeaderClient(_FakeClient):
+    async def get(self, url, *a, **k):
+        self.headers = k.get("headers")
+        return await super().get(url)
+
+
+def _fetch_tickers(tmp_path, client):
+    from shortlist.backtest.xbrl import fetch_company_tickers_raw
+    return asyncio.run(fetch_company_tickers_raw(client, cache_dir=str(tmp_path), month="2026-06"))
+
+
+def test_company_tickers_fetch_draws_on_the_shared_sec_throttle_only_on_a_miss(tmp_path, monkeypatch):
+    import shortlist.backtest.xbrl as xbrl
+    labels = []
+    monkeypatch.setattr(xbrl, "sec_throttle", lambda: labels.append)
+    for _ in range(2):
+        assert _fetch_tickers(tmp_path, _FakeClient(_RAW)) == _RAW
+    assert labels == ["backtest_company_tickers"]
+
+
+def test_company_tickers_request_carries_the_sec_identity(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEC_IDENTITY", " test test@example.com \n")
+    client = _HeaderClient(_RAW)
+    _fetch_tickers(tmp_path, client)
+    assert client.headers == {"User-Agent": "test test@example.com"}
+
+
+def test_company_tickers_request_keeps_the_client_user_agent_without_an_identity(tmp_path, monkeypatch):
+    monkeypatch.delenv("SEC_IDENTITY", raising=False)
+    client = _HeaderClient(_RAW)
+    assert _fetch_tickers(tmp_path, client) == _RAW
+    assert not client.headers

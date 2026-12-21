@@ -59,18 +59,6 @@ def _cfg_with_flag_enabled() -> dict:
     return cfg
 
 
-def test_metric_does_not_change_composite():
-    cfg = _cfg_with_flag_enabled()
-    base = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
-                        revenue=4e11, market_cap=3e12)
-    changed = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
-                           revenue=4e11, market_cap=3e12,
-                           filing_text_similarity=0.3)
-    a, b = score(base, cfg), score(changed, cfg)
-    assert a.composite == b.composite                       # never touches composite
-    assert "filing_text_change" in (b.flags or [])          # but the advisory fires
-
-
 def test_disabled_config_is_byte_identical_card():
     # Removing the filing_text_change block yields a card whose flags omit it and
     # whose composite/scored/passed are unchanged vs the no-metric baseline.

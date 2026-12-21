@@ -481,25 +481,41 @@ def test_composite_is_zero_when_nothing_is_scorable():
     assert score(StockMetrics(ticker="EMPTY"), CONFIG).composite == 0.0
 
 
-@pytest.mark.parametrize("extra", [
-    {"financial_series": [{"fiscal_year": 2025, "revenue": 1.0e9, "net_income": 2.0e8}]},
-    "reverse_dcf",
-])
-def test_research_only_inputs_do_not_affect_scoring(extra):
-    m = StockMetrics(ticker="X", revenue_cagr=0.1, net_margin=0.2, roic=0.2,
-                     gross_margin=0.4, fcf_yield=0.05, market_cap=2000e6,
-                     financial_series=[{"free_cash_flow": 100e6}])
-    base = score(m, CONFIG)
-    if extra == "reverse_dcf":
-        after = score(m, _with(research={"reverse_dcf": {
-            "enabled": True, "discount_rate": 0.99, "base_years": 1}}))
-    else:
-        after = score(dataclasses.replace(m, **extra), CONFIG)
+def _score_fields(c: ScoreCard) -> tuple:
+    return (c.composite, c.quality, c.moat, c.growth, c.momentum, c.value, c.insider, c.risk,
+            c.gates, c.confidence, c.scored, c.passed)
 
-    def fields(c):
-        return (c.composite, c.quality, c.moat, c.growth, c.momentum,
-                c.value, c.insider, c.risk, c.gates, c.flags)
-    assert fields(base) == fields(after)
+
+_UNSCORED_BASE = StockMetrics(ticker="X", revenue_cagr=0.1, net_margin=0.2, roic=0.2,
+                              gross_margin=0.4, fcf_yield=0.05, revenue=6.5e10,
+                              market_cap=1.1e11, financial_series=[{"free_cash_flow": 100e6}])
+
+
+@pytest.mark.parametrize("extra,new_flags", [
+    ({"financial_series": [{"fiscal_year": 2025, "revenue": 1.0e9, "net_income": 2.0e8}]}, []),
+    ({"gov_contract_ttm_usd": 3e10, "gov_contract_yoy_growth": 0.4,
+      "gov_contract_to_revenue": 0.46, "gov_contract_match_confidence": 0.99}, []),
+    ({"lobbying_ttm_usd": 1.3e7, "lobbying_yoy_growth": 0.2,
+      "lobbying_match_confidence": 0.99}, []),
+    ({"earnings_beat_rate": 1.0, "earnings_avg_surprise_pct": 5.0, "earnings_quarters": 4,
+      "earnings_days_to_next": 10}, []),
+    ({"news_count_7d": 40, "news_flow_rising": True, "news_data_age_days": 0}, ["news_spike"]),
+    ({"filing_text_similarity": 0.3}, ["filing_text_change"]),
+], ids=["statements", "gov_contracts", "lobbying", "earnings", "news", "filing_text"])
+def test_unscored_inputs_change_no_score_and_only_their_own_flag(extra, new_flags):
+    cfg = _shipped()
+    cfg["flags"]["filing_text_change"] = {"max_similarity": 0.7}    # ships disabled
+    base = score(_UNSCORED_BASE, cfg)
+    after = score(dataclasses.replace(_UNSCORED_BASE, **extra), cfg)
+    assert _score_fields(after) == _score_fields(base)
+    assert after.flags == base.flags + new_flags
+
+
+def test_the_reverse_dcf_config_does_not_affect_scoring():
+    dcf = _with(research={"reverse_dcf": {"enabled": True, "discount_rate": 0.99,
+                                          "base_years": 1}})
+    a, b = score(_UNSCORED_BASE, CONFIG), score(_UNSCORED_BASE, dcf)
+    assert _score_fields(a) == _score_fields(b) and a.flags == b.flags
 
 
 # --- gates ----------------------------------------------------------------
@@ -794,14 +810,6 @@ def test_altman_distress_off_without_an_enabled_block(cfg):
     assert "altman_distress" not in score(_m(altman_z=0.5), cfg).flags
 
 
-def test_altman_distress_is_advisory_only():
-    base = score(_m(altman_z=0.5), CONFIG)
-    flagged = score(_m(altman_z=0.5), _with(flags=AZ_CFG))
-    assert "altman_distress" in flagged.flags
-    assert (flagged.passed, flagged.composite, flagged.scored, flagged.gates) == \
-        (base.passed, base.composite, base.scored, base.gates)
-
-
 def test_shipped_config_enables_altman_distress_and_masks_its_input():
     cfg = _shipped()
     assert cfg["flags"]["altman_distress"]["max_z"] == 1.81
@@ -837,14 +845,6 @@ def test_beneish_masked_bucket_abstains():
     CONFIG, _with(flags={"beneish_manipulation": {"min_m": -1.78, "enabled": False}})])
 def test_beneish_off_without_an_enabled_block(cfg):
     assert "beneish_manipulation" not in score(_m(beneish_m=0.0), cfg).flags
-
-
-def test_beneish_is_advisory_only():
-    base = score(_m(beneish_m=0.0), CONFIG)
-    flagged = score(_m(beneish_m=0.0), _with(flags=BM_CFG))
-    assert "beneish_manipulation" in flagged.flags
-    assert (flagged.passed, flagged.composite, flagged.scored, flagged.gates) == \
-        (base.passed, base.composite, base.scored, base.gates)
 
 
 def test_shipped_config_enables_beneish_and_masks_its_input():
@@ -925,12 +925,13 @@ def test_falling_knife_off_without_an_enabled_block(cfg):
     assert "falling_knife" not in score(_knife(), cfg).flags
 
 
-def test_falling_knife_is_advisory_only():
-    base = score(_knife(), CONFIG)
-    flagged = score(_knife(), _with(flags=FK_CFG))
-    assert "falling_knife" in flagged.flags
-    assert (flagged.passed, flagged.composite, flagged.scored, flagged.gates) == \
-        (base.passed, base.composite, base.scored, base.gates)
+@pytest.mark.parametrize("m,flags_cfg", [
+    (_m(altman_z=0.5), AZ_CFG), (_m(beneish_m=0.0), BM_CFG), (_knife(), FK_CFG),
+], ids=["altman_distress", "beneish_manipulation", "falling_knife"])
+def test_score_level_flags_are_advisory_only(m, flags_cfg):
+    base, flagged = score(m, CONFIG), score(m, _with(flags=flags_cfg))
+    assert flagged.flags == base.flags + list(flags_cfg)
+    assert _score_fields(flagged) == _score_fields(base)
 
 
 def test_shipped_config_enables_falling_knife():
@@ -1132,6 +1133,7 @@ BAND_AXES = [
     ("price_vs_200dma_score", "price_vs_200dma", [-0.10, 0.30], -0.10, 0.30),
     ("rel_strength_6m_score", "rel_strength_6m", [-0.15, 0.25], -0.15, 0.25),
     ("net_debt_to_ebitda_score", "net_debt_to_ebitda", [4.0, 0.0], 4.0, 0.0),
+    ("net_debt_to_ebitda_score", "net_debt_to_ebitda", [4.0, 0.0], 4.0, -2.0),   # net cash
     ("ebit_ev_yield_score", "ebit_ev_yield", [0.04, 0.12], 0.04, 0.12),
 ]
 

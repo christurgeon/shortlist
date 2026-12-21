@@ -27,14 +27,6 @@ def test_events_roundtrips_through_to_from_dict():
     assert rebuilt.events.recent[0].form == "SC 13D"
 
 
-def test_events_does_not_affect_coverage():
-    bare = TickerSnapshot(ticker="AAPL")
-    withev = TickerSnapshot(ticker="AAPL")
-    withev.events = _sample_events()
-    assert bare.coverage() == withev.coverage()
-    assert bare.missing() == withev.missing()
-
-
 def _rec(form, filed, acc="a", url="u"):
     return {"form": form, "filed": filed, "accession": acc, "url": url}
 

@@ -41,7 +41,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from .filings import log_abstain
+from ..config import default_on_block
+from .abstain import log_abstain
 from .models import StatementNote
 
 _DEFAULTS = {
@@ -106,13 +107,8 @@ _MIN_USEFUL_CHARS = 200
 
 
 def _config_block(config: Optional[dict], family: _Family) -> dict:
-    """A scalar block (`notes: false`) is read as `enabled`, not merged."""
-    block = ((config or {}).get("research") or {}).get(family.config_key)
-    if block is None:
-        block = {}
-    elif not isinstance(block, dict):
-        block = {"enabled": bool(block)}
-    return {**family.defaults, **block}
+    return default_on_block(((config or {}).get("research") or {}).get(family.config_key),
+                            family.defaults)
 
 
 def config_block(config: Optional[dict]) -> dict:

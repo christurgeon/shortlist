@@ -19,7 +19,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from .._util import finite_number, is_finite_number
+from .._util import atomic_write_text, finite_number, is_finite_number
 
 _BASE = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
 _UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) shortlist/0.1"
@@ -241,8 +241,7 @@ async def fetch_history(symbol: str, client, *, cache_dir: str, today: str,
         definitive = bool(dates) or isinstance(
             (raw or {}).get("chart") if isinstance(raw, dict) else None, dict)
         if definitive:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(raw))
+            atomic_write_text(path, json.dumps(raw))
         if not dates:
             print(f"backtest: empty{'' if definitive else '/unparseable'} Yahoo "
                   f"history for {symbol} — "

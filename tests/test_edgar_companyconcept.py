@@ -293,7 +293,7 @@ def test_fallback_fires_and_populates_diluted_shares(monkeypatch):
     src.name = "edgar"
     monkeypatch.setattr(
         EdgarSource, "_fetch_diluted_shares_concept",
-        lambda self, ticker, *a, **kw: _concept_payload_matching_spine(), raising=False)
+        lambda self, ticker, *a, **kw: _concept_payload_matching_spine())
 
     fin = _FakeFinancials(_income_no_share_row())
     snap = src._build_financials_snapshot("HON", fin)
@@ -329,7 +329,7 @@ def test_fallback_partial_spine_coverage_abstains_at_the_wiring_level(monkeypatc
     src.name = "edgar"
     monkeypatch.setattr(
         EdgarSource, "_fetch_diluted_shares_concept",
-        lambda self, ticker, *a, **kw: _concept_payload_partial_spine(), raising=False)
+        lambda self, ticker, *a, **kw: _concept_payload_partial_spine())
 
     fin = _FakeFinancials(_income_no_share_row())
     snap = src._build_financials_snapshot("HON", fin)
@@ -345,8 +345,7 @@ def test_fallback_partial_spine_coverage_abstains_at_the_wiring_level(monkeypatc
 def test_fallback_does_not_fire_when_extraction_already_has_values(monkeypatch):
     src = EdgarSource.__new__(EdgarSource)
     src.name = "edgar"
-    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _raise_if_called,
-                        raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _raise_if_called)
 
     fin = _FakeFinancials(_income_with_share_row())
     snap = src._build_financials_snapshot("AAPL", fin)   # would raise via the double if called
@@ -357,8 +356,7 @@ def test_fallback_does_not_fire_when_extraction_already_has_values(monkeypatch):
 def test_fallback_does_not_fire_when_fiscal_period_end_empty(monkeypatch):
     src = EdgarSource.__new__(EdgarSource)
     src.name = "edgar"
-    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _raise_if_called,
-                        raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _raise_if_called)
 
     fin = _FakeFinancials(pd.DataFrame())   # no FY columns at all -> fiscal_period_end == []
     snap = src._build_financials_snapshot("ZZZ", fin)   # would raise via the double if called
@@ -373,7 +371,7 @@ def test_seam_raising_leaves_diluted_shares_empty_and_rest_of_statements_intact(
     def _boom(self, ticker, *a, **kw):
         raise RuntimeError("SEC 503")
 
-    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _boom, raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _boom)
 
     fin = _FakeFinancials(_income_no_share_row())
     snap = src._build_financials_snapshot("HON", fin)   # must not raise/propagate
@@ -395,7 +393,7 @@ def test_seam_failure_appends_a_diagnostic_when_an_errors_list_is_supplied(monke
     def _boom(self, ticker, *a, **kw):
         raise RuntimeError("SEC 503")
 
-    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _boom, raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _boom)
 
     fin = _FakeFinancials(_income_no_share_row())
     errors: list[str] = []
@@ -419,7 +417,7 @@ def test_no_errors_list_supplied_is_still_non_fatal(monkeypatch):
     def _boom(self, ticker, *a, **kw):
         raise RuntimeError("SEC 503")
 
-    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _boom, raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", _boom)
 
     fin = _FakeFinancials(_income_no_share_row())
     snap = src._build_financials_snapshot("HON", fin)   # no errors list -> must not raise

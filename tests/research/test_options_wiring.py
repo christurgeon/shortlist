@@ -166,3 +166,22 @@ def test_addendum_is_keyed_on_the_surface_not_the_config():
     is not there — the same rule EIGHTK_SYSTEM_ADDENDUM follows."""
     sysp = _system({"enabled": True, "require_in_thesis": True}, None)
     assert "MUST account for it in `thesis`" not in sysp
+
+
+def test_the_request_to_cboe_carries_no_contact_email(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("SEC_IDENTITY", "Jane Doe jane@example.com")
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(403)
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    assert options.fetch_surface("ACME", {}) is None
+    (request,) = sent
+    assert request.headers["user-agent"].startswith("shortlist")
+    assert "jane" not in str(request.headers).lower()

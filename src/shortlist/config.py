@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -73,3 +74,13 @@ def load_config(path: str | Path, required_keys: Iterable[str] = ()) -> dict:
         raise ConfigError(f"config file {p} is missing required "
                           f"key(s): {', '.join(missing)}")
     return config
+
+
+def default_on_block(block: Any, defaults: dict) -> dict:
+    """`block` over `defaults`, for a feature that is on when its block is absent. A scalar
+    block (`false`, `true`) is read as `enabled`."""
+    if block is None:
+        block = {}
+    elif not isinstance(block, dict):
+        block = {"enabled": bool(block)}
+    return {**defaults, **block}

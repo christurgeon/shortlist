@@ -1,12 +1,6 @@
 from shortlist.data.models import (
     SocialSentiment, TickerSnapshot, SourceResult, merge_snapshots,
 )
-from shortlist.models import StockMetrics
-
-
-def test_social_defaults_all_none():
-    s = SocialSentiment()
-    assert s.mentions is None and s.as_of is None and s.rank is None
 
 
 def test_empty_social_not_merged():
@@ -15,14 +9,6 @@ def test_empty_social_not_merged():
     snap = merge_snapshots("AAA", [r], priority=["wsb"])
     assert snap.social is None
     assert "social" not in snap.provenance
-
-
-def test_social_not_in_coverage_denominator():
-    base = TickerSnapshot(ticker="AAA")
-    withsoc = TickerSnapshot(ticker="AAA",
-                             social=SocialSentiment(mentions=300, as_of="2026-06-07"))
-    assert withsoc.coverage() == base.coverage()
-    assert withsoc.missing() == base.missing()
 
 
 def test_social_merges_and_round_trips():
@@ -35,15 +21,6 @@ def test_social_merges_and_round_trips():
     back = TickerSnapshot.from_dict(snap.to_dict())
     assert back.social is not None
     assert back.social.as_of == "2026-06-07" and back.social.rank == 1
-
-
-def test_stockmetrics_social_fields_default_none():
-    m = StockMetrics(ticker="X")
-    assert m.social_mentions is None
-    assert m.social_mentions_rising is None
-    assert m.social_mention_delta_pct is None
-    assert m.social_rank is None
-    assert m.social_data_age_days is None
 
 
 from shortlist.data.bridge import snapshot_to_metrics

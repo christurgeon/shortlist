@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from .. import alphavantage as av
+from .abstain import log_abstain
 
 HEADING = "Consensus estimates — vendor data (Alpha Vantage), not seen by the model"
 NOTE = ("Alpha Vantage EARNINGS_ESTIMATES as of {as_of}. Revisions count the analysts who "
@@ -142,7 +143,6 @@ def fetch(card: Any, client: "av.Client", *, now: Optional[datetime] = None
         res = client.earnings_estimates(str(getattr(card, "ticker", "") or ""))
         return section_from_result(res, now.date(), as_of), (res.rows or [])
     except Exception as e:  # noqa: BLE001 — never-raises contract
-        from .filings import log_abstain
         log_abstain("consensus section failed", str(getattr(card, "ticker", "?")), e)
         return ConsensusSection(UNAVAILABLE, UNAVAILABLE_TEXT.format(why="error"), as_of), []
 

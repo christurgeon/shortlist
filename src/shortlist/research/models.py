@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Optional
 
+from .abstain import log_abstain
+
 if TYPE_CHECKING:
     from .consensus import ConsensusSection
     from .transcript import TranscriptSection
@@ -419,6 +421,22 @@ def _text(v) -> str:
     return "" if v is None else str(v)
 
 
+def _list(raw, name: str) -> list:
+    """`raw`, or [] when it is missing, null or another empty value. Any other type raises
+    ValueError, the only shape error that `assess` retries."""
+    if not raw:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError(f"{name} must be a list")
+    return raw
+
+
+def _list_or_text(raw, name: str) -> list:
+    """`_list` for a field whose items can be plain text: a bare string is one item, so a
+    repeated shape error does not lose the brief."""
+    return [raw] if isinstance(raw, str) and raw else _list(raw, name)
+
+
 def _finding_from(item: dict) -> Finding:
     return Finding(claim=_text(item.get("claim")), evidence=_text(item.get("evidence")))
 
@@ -448,7 +466,7 @@ def _evidence_pairs(raw, limit: Optional[int] = None) -> list[Finding]:
 
 def _findings(payload: dict, key: str, limit: Optional[int] = None) -> list[Finding]:
     out: list[Finding] = []
-    for item in (payload.get(key) or []):
+    for item in _list(payload.get(key), key):
         if limit is not None and len(out) >= limit:
             break
         if not isinstance(item, dict):
@@ -461,7 +479,8 @@ def _added_risks(payload: dict, limit: int) -> list[Finding]:
     """Tolerant parse of the optional `added_risks` list (YoY new risks). Missing
     key -> []; malformed (non-dict) items are skipped, never raised — this advisory
     section must not sink an otherwise-valid brief. Truncated to `limit`."""
-    items = [i for i in (payload.get("added_risks") or []) if isinstance(i, dict)]
+    raw = payload.get("added_risks")
+    items = [i for i in (raw if isinstance(raw, list) else []) if isinstance(i, dict)]
     return [_finding_from(i) for i in items[:max(limit, 0)]]
 
 
@@ -480,7 +499,6 @@ def _exposures(payload: dict, limit: int, ticker: str = "") -> list[Exposure]:
     """Tolerant parse of the optional `exposures` list. Missing key -> []; a non-dict
     item, or a `kind` outside EXPOSURE_KINDS after case and alias folding, is dropped
     with a stderr line, never raised. Truncated to `limit`, the hard ceiling."""
-    from .filings import log_abstain  # local: filings imports this module
     out: list[Exposure] = []
     raw = payload.get("exposures")
     for item in (raw if isinstance(raw, list) else []):
@@ -506,28 +524,37 @@ def _thesis(payload: dict, max_falsifiers: int = 3) -> "Thesis":
     raw = payload.get("thesis")
     if not isinstance(raw, dict):
         raise ValueError("thesis must be an object")
-    cmm = [str(x) for x in (raw.get("what_would_change_my_mind") or [])][:max_falsifiers]
+    key = "what_would_change_my_mind"
+    cmm = [str(x) for x in _list_or_text(raw.get(key), key) if x is not None][:max_falsifiers]
     return Thesis(
-        bull_case=str(raw.get("bull_case", "")),
-        bear_case=str(raw.get("bear_case", "")),
+        bull_case=_text(raw.get("bull_case")),
+        bear_case=_text(raw.get("bear_case")),
         what_would_change_my_mind=cmm,
-        takeaway=str(raw.get("takeaway", "")),
+        takeaway=_text(raw.get("takeaway")),
     )
 
 
 def _reconciliation(payload: dict, *, valid_signals: set[str],
-                    max_conflicts: int = 3) -> list[Conflict]:
+                    max_conflicts: int = 3, ticker: str = "") -> list[Conflict]:
     """Build the reconciliation list, best-effort. Fully optional: a missing key →
-    []. A malformed/unresolved-signal conflict is DROPPED (never raises, unlike
-    _findings). Bad verdict is coerced to 'silent'. Truncated to max_conflicts."""
+    []. A malformed/unresolved-signal conflict is DROPPED with a stderr line (never
+    raises, unlike _findings). Bad verdict is coerced to 'silent'. Truncated to max_conflicts."""
     out: list[Conflict] = []
-    for item in (payload.get("reconciliation") or []):
+    raw = payload.get("reconciliation")
+    if raw is not None and not isinstance(raw, list):
+        log_abstain("reconciliation entry dropped", ticker, ValueError("not a list"))
+        raw = None
+    for item in raw or []:
         if len(out) >= max_conflicts:
             break
         if not isinstance(item, dict):
+            log_abstain("reconciliation entry dropped", ticker,
+                        ValueError("item is not an object"))
             continue
         signal = str(item.get("signal", ""))
         if signal not in valid_signals:
+            log_abstain("reconciliation entry dropped", ticker,
+                        ValueError(f"signal {signal[:40]!r} is not a valid signal"))
             continue
         verdict = item.get("verdict")
         if verdict not in VERDICTS:
@@ -559,22 +586,25 @@ def assessment_from_payload(payload: dict, *, ticker: str, as_of: str, accession
         raise ValueError("moat must be an object")
     trajectory = moat_raw.get("trajectory")
     moat = Moat(
-        summary=str(moat_raw.get("summary", "")),
-        sources=_evidence_pairs(moat_raw.get("sources"), max_moat_sources),
+        summary=_text(moat_raw.get("summary")),
+        sources=_evidence_pairs(_list_or_text(moat_raw.get("sources"), "moat.sources"),
+                                max_moat_sources),
         trajectory=trajectory if trajectory in TRAJECTORIES else None,
     )
     vs = valid_signals if valid_signals is not None else default_valid_signals()
     return QualitativeAssessment(
         ticker=ticker, as_of=as_of, filing_accession=accession, filing_date=filing_date,
         model=model, cost_usd=cost_usd, stop_reason=stop_reason,
-        business_model_summary=str(payload["business_model_summary"]),
+        business_model_summary=_text(payload["business_model_summary"]),
         moat=moat,
         risks=_findings(payload, "risks", max_risks),
         red_flags=_findings(payload, "red_flags", max_red_flags),
-        management_capital_allocation=str(payload["management_capital_allocation"]),
-        management_findings=_evidence_pairs(payload.get("management_findings"),
-                                            max_management_findings),
-        reconciliation=_reconciliation(payload, valid_signals=vs, max_conflicts=max_conflicts),
+        management_capital_allocation=_text(payload["management_capital_allocation"]),
+        management_findings=_evidence_pairs(
+            _list_or_text(payload.get("management_findings"), "management_findings"),
+            max_management_findings),
+        reconciliation=_reconciliation(payload, valid_signals=vs, max_conflicts=max_conflicts,
+                                       ticker=ticker),
         thesis=_thesis(payload, max_falsifiers=max_falsifiers),
         added_risks=_added_risks(payload, max_added_risks),
         exposures=_exposures(payload, max_exposures, ticker),

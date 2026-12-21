@@ -1,6 +1,6 @@
 import json
 from types import SimpleNamespace
-from shortlist.research.assess import assess
+from shortlist.research.assess import SYSTEM_PROMPT, assess
 from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import FilingText, FilingBundle
 
@@ -60,11 +60,19 @@ def test_call_parsed_and_guarded_when_enabled():
     assert a.screening_call.as_of_price == 10.0
 
 
-def test_disabled_is_noop():
-    cfg = {"research": {"screening_call": {"enabled": False}}}
-    a = assess(_card(), _bundle(), cfg, runner=_runner_returning(_PAYLOAD))
-    assert a is not None
-    assert a.screening_call is None
+def test_disabled_makes_no_call_and_adds_nothing_to_the_prompt():
+    captured = {}
+
+    def runner(prompt, system, model, timeout_s):
+        captured.update(prompt=prompt, system=system)
+        return _runner_returning(_PAYLOAD)(prompt, system, model, timeout_s)
+
+    # A gated card with a null sub-score is the case that would add DATA GAPS.
+    a = assess(_card(value=None, gates=["negative_fcf"], confidence=0.3), _bundle(),
+               {"research": {"screening_call": {"enabled": False}}}, runner=runner)
+    assert a is not None and a.screening_call is None
+    assert captured["system"] == SYSTEM_PROMPT
+    assert "DATA GAPS" not in captured["prompt"]
 
 
 def test_enabled_injects_data_gaps_and_addendum():

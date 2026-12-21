@@ -55,12 +55,13 @@ class _LoadOnce:
 class _KeyedHttpSource(Source):
     """Shared scaffolding for keyed JSON-over-HTTP sources (FMP, Finnhub): env-key
     resolution, a lazy httpx ``AsyncClient``, and a cache-delegating GET with optional
-    Retry-After-aware backoff. Subclasses set ``BASE`` / ``_AUTH_PARAM`` / ``_ENV_VAR``
-    / ``_PROVIDER`` and implement ``fetch``. ``_max_retries`` defaults to 0 (one
-    attempt); a subclass opts in by raising it."""
+    Retry-After-aware backoff. Subclasses set ``BASE`` / ``_ENV_VAR`` / ``_PROVIDER`` and
+    one of ``_AUTH_HEADER`` / ``_AUTH_PARAM``, and implement ``fetch``. ``_max_retries``
+    defaults to 0 (one attempt); a subclass opts in by raising it."""
 
     BASE: str = ""
-    _AUTH_PARAM: str = ""    # query param that carries the key ("apikey" / "token")
+    _AUTH_HEADER: str = ""   # header that carries the key
+    _AUTH_PARAM: str = ""    # query param that carries the key, for a host with no header
     _ENV_VAR: str = ""       # env var holding the key
     _PROVIDER: str = ""      # cache provider tag
 
@@ -69,7 +70,14 @@ class _KeyedHttpSource(Source):
         if not self.key:
             raise RuntimeError(f"{self._ENV_VAR} not set")
         import httpx  # lazy: only needed for live runs
-        self._client = httpx.AsyncClient(timeout=timeout)
+        headers = None
+        if self._AUTH_HEADER:
+            key = self.key.strip()
+            # httpx quotes an illegal header value in its error, so a bad key must not reach it.
+            if not (key.isascii() and key.isprintable()) or " " in key:
+                raise RuntimeError(f"{self._ENV_VAR} contains an illegal character")
+            headers = {self._AUTH_HEADER: key}
+        self._client = httpx.AsyncClient(timeout=timeout, headers=headers)
         self._cache = cache
         self._max_retries = 0   # subclasses opt into retry
 
@@ -77,7 +85,8 @@ class _KeyedHttpSource(Source):
         await self._client.aclose()
 
     async def _get(self, path: str, **params: Any) -> Any:
-        params[self._AUTH_PARAM] = self.key
+        if self._AUTH_PARAM:
+            params[self._AUTH_PARAM] = self.key
 
         async def fetch():
             for attempt in range(self._max_retries + 1):

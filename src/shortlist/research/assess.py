@@ -34,6 +34,12 @@ from .models import (
     default_valid_signals,
 )
 
+# (renderer module, `research` config key) for each auxiliary quant-context line, in prompt
+# order. `cachekey` hashes the same lines, so a line added here is also in the brief key.
+CONTEXT_LINES = ((gov_contracts_ctx, "gov_contracts"), (lobbying_ctx, "lobbying"),
+                 (earnings_ctx, "earnings"), (inventory_ctx, "inventory"),
+                 (analyst_revision_ctx, "analyst_revision"), (beneish_ctx, "beneish"))
+
 # Evidence quotes shorter than this are too trivial to count as grounding.
 _MIN_EVIDENCE_CHARS = 12
 
@@ -513,9 +519,7 @@ def _build_user_prompt(bundle: FilingBundle, config: dict, card=None,
     scfg = (config.get("research") or {}).get("screening_call") or {}
     gaps_line = _data_gaps_line(card) if (scfg.get("enabled", True) and card is not None) else ""
     quant = _quant_context(card, gaps_line, rcfg.get("reverse_dcf"),
-                           rcfg.get("gov_contracts"), rcfg.get("lobbying"),
-                           rcfg.get("earnings"), rcfg.get("inventory"),
-                           rcfg.get("analyst_revision"), rcfg.get("beneish"))
+                           *(rcfg.get(key) for _, key in CONTEXT_LINES))
     events_line = ""
     if filing_events:
         # Item codes come free from the filings index; Item 4.02 (non-reliance) matters most.
@@ -754,24 +758,11 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
                 _fcf_col(series), getattr(m, "market_cap", None), rdcfg)
             if ig is not None:
                 lines.append(reverse_dcf.format_line(ig))
-        gc_line = gov_contracts_ctx.context_line(m, gcfg)
-        if gc_line:
-            lines.append(gc_line)
-        lb_line = lobbying_ctx.context_line(m, lbcfg)
-        if lb_line:
-            lines.append(lb_line)
-        e_line = earnings_ctx.context_line(m, ecfg)
-        if e_line:
-            lines.append(e_line)
-        inv_line = inventory_ctx.context_line(m, invcfg)
-        if inv_line:
-            lines.append(inv_line)
-        ar_line = analyst_revision_ctx.context_line(m, arcfg)
-        if ar_line:
-            lines.append(ar_line)
-        bm_line = beneish_ctx.context_line(m, bmcfg)
-        if bm_line:
-            lines.append(bm_line)
+        for (mod, _), cfg in zip(CONTEXT_LINES, (gcfg, lbcfg, ecfg, invcfg, arcfg, bmcfg),
+                                 strict=True):
+            line = mod.context_line(m, cfg)
+            if line:
+                lines.append(line)
     if card.gates:
         lines.append("Tripped gates: " + ", ".join(card.gates) + ".")
     if card.flags:
