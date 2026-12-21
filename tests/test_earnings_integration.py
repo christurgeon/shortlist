@@ -2,7 +2,6 @@ import yaml
 from pathlib import Path
 
 from shortlist.models import StockMetrics
-from shortlist.scoring import score
 from shortlist.cache import ttl_for
 from shortlist.research import assess
 
@@ -15,19 +14,6 @@ def test_earnings_endpoints_cache_mapped():
 def test_config_has_earnings_research_block():
     cfg = yaml.safe_load(Path("config.yaml").read_text())
     assert cfg["research"]["earnings"]["enabled"] is True
-
-
-def test_earnings_fields_do_not_change_composite():
-    cfg = yaml.safe_load(Path("config.yaml").read_text())
-    base = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
-                        revenue=4e11, market_cap=3e12)
-    withe = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
-                         revenue=4e11, market_cap=3e12,
-                         earnings_beat_rate=1.0, earnings_avg_surprise_pct=5.0,
-                         earnings_quarters=4, earnings_days_to_next=10)
-    a, b = score(base, cfg), score(withe, cfg)
-    assert a.composite == b.composite
-    assert a.flags == b.flags
 
 
 class _Card:

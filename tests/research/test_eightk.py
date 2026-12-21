@@ -395,3 +395,19 @@ def test_ex99_after_xbrl_files_is_found_when_exhibits_drops_it():
                              _Att("EX-99.1", "Net sales were $922 million."),
                              _Att("GRAPHIC", "")])
     assert eightk._exhibit_text(f) == ("EX-99.1", "Net sales were $922 million.")
+
+
+@pytest.mark.parametrize("value, enabled", [(False, False), (True, True)])
+def test_a_scalar_config_block_is_read_as_enabled(value, enabled):
+    assert config_block({"research": {"eightk": value}}) == {**CFG, "enabled": enabled}
+
+
+@pytest.mark.parametrize("research", [{}, {"eightk": None}, {"eightk": {}}])
+def test_an_absent_or_empty_config_block_is_on(research):
+    assert config_block({"research": research}) == CFG and CFG["enabled"] is True
+
+
+def test_false_makes_no_request():
+    def _no(ticker):
+        raise AssertionError("no 8-K request when the feature is off")
+    assert fetch_eightks("X", {"research": {"eightk": False}}, company_factory=_no) == []

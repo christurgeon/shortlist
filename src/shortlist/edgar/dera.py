@@ -24,8 +24,6 @@ from .sec_throttle import sec_throttle
 _BASE = ("https://www.sec.gov/files/structureddata/data/"
          "insider-transactions-data-sets")
 
-_UA = "shortlist turgechr@duck.com"
-
 _MONTHS = {m: i + 1 for i, m in enumerate(
     ["JAN", "FEB", "MAR", "APR", "MAY", "JUN",
      "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
@@ -142,7 +140,7 @@ def quarters_back(as_of: date, n: int) -> list[str]:
     return out
 
 
-def ensure_quarters(quarters, cache_dir: str, identity: str = _UA) -> list[Path]:
+def ensure_quarters(quarters, cache_dir: str, identity: str) -> list[Path]:
     """Download each quarterly ZIP to `cache_dir` if absent; return the paths that exist.
 
     Cached forever by filename: a published quarter is immutable. A 404 means "not
@@ -201,7 +199,7 @@ def _index_from_zip(path: Path) -> list[InsiderTxn]:
             io.TextIOWrapper(t, "utf-8", errors="replace"))
 
 
-def load_index(cache_dir: str, quarters, identity: str = _UA) -> tuple[dict, int]:
+def load_index(cache_dir: str, quarters, identity: str) -> tuple[dict, int]:
     """Trade-month index across `quarters`, disk-cached as compact JSON.
 
     Returns (index, n_missing): `n_missing` counts requested quarters that did not

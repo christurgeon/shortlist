@@ -30,7 +30,7 @@ _NEWS_TRUNCATE_AT = 240    # a list this long is almost certainly capped
 class FinnhubSource(_KeyedHttpSource):
     name = "finnhub"
     BASE = "https://finnhub.io/api/v1"
-    _AUTH_PARAM = "token"
+    _AUTH_HEADER = "X-Finnhub-Token"
     _ENV_VAR = "FINNHUB_API_KEY"
     _PROVIDER = "finnhub"
     # No retry: the 60/min limit is comfortable, so the base default is intentional.

@@ -8,10 +8,10 @@ from typing import Any, Callable, Optional
 from ..env import redact_secrets
 from ..models import rank_key
 from . import cachekey, claude_cli, report
+from .abstain import log_abstain as _log_abstain
 from .assess import assess as _assess
 from .filings import cap_bundle
 from .filings import fetch_bundle as _fetch_bundle
-from .filings import log_abstain as _log_abstain
 from .filings import no_10k_reason as _no_10k_reason
 
 __all__ = ["enrich", "ResearchResult", "is_available"]

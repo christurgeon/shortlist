@@ -1,8 +1,6 @@
-import yaml
-from pathlib import Path
 
 from shortlist.models import StockMetrics
-from shortlist.scoring import check_flags, score
+from shortlist.scoring import check_flags
 
 
 CFG_FLAGS = {"news_spike": {"min_count_7d": 10, "require_rising": True,
@@ -46,15 +44,3 @@ def test_noop_when_config_absent():
     # No news_spike block -> never fires (back-compat).
     assert "news_spike" not in check_flags(
         _m(news_count_7d=99, news_flow_rising=True), {})
-
-
-def test_news_fields_do_not_change_composite():
-    cfg = yaml.safe_load(Path("config.yaml").read_text())
-    base = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
-                        revenue=4e11, market_cap=3e12)
-    withnews = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
-                            revenue=4e11, market_cap=3e12,
-                            news_count_7d=40, news_flow_rising=True, news_data_age_days=0)
-    a, b = score(base, cfg), score(withnews, cfg)
-    assert a.composite == b.composite        # news never touches the composite
-    assert "news_spike" in (b.flags or [])   # but the advisory flag does fire

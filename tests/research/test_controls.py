@@ -178,3 +178,8 @@ def test_the_quote_is_bounded():
                  "reporting was not effective as of December 31, 2025" + " and more" * 300)
     got = controls.detect(long_text, date(2025, 12, 31), {**_CFG, "max_quote_chars": 200})
     assert got is not None and len(got.quote) <= 200
+
+
+@pytest.mark.parametrize("value, enabled", [(False, False), (True, True)])
+def test_a_scalar_config_block_is_read_as_enabled(value, enabled):
+    assert controls.config_block({"research": {"controls": value}}) == {**_CFG, "enabled": enabled}

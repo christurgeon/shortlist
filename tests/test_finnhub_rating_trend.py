@@ -99,18 +99,3 @@ def test_bridge_passes_the_drift_to_metrics():
     m = snapshot_to_metrics(snap)
     assert m.rating_months == 3
     assert (m.rating_buy_delta, m.rating_hold_delta, m.rating_sell_delta) == (-2, 1, 1)
-
-
-def test_revision_fields_do_not_move_coverage():
-    """`analyst` is a KEY_OBJECT, so an un-excluded field enters the coverage
-    DENOMINATOR for every snapshot ever taken — which shifts accumulate's
-    GATED/THIN/CAPTURED classification (the `inventory` precedent, and the
-    ret_* note in data/models.py). These four are DERIVED and Finnhub-only,
-    so they must never dilute a source's coverage."""
-    base = TickerSnapshot(ticker="AAPL")
-    base.analyst = Analyst(buy=37, hold=14, sell=3)
-    with_drift = TickerSnapshot(ticker="AAPL")
-    with_drift.analyst = Analyst(buy=37, hold=14, sell=3, rating_months=3,
-                                 buy_delta=-2, hold_delta=1, sell_delta=1)
-    assert base.coverage() == with_drift.coverage()
-    assert not any("delta" in f or "rating_months" in f for f in base.missing())

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from .._util import utc_today
+from .._util import atomic_write_text, utc_today
 from .sec_throttle import sec_throttle
 
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -139,8 +139,7 @@ def load_raw_company_tickers(identity: str, *, cache_dir: str = ".cache/sec_tick
                 raw = resp.json()
                 if not raw:
                     raise ValueError("empty company_tickers payload")
-                cp.parent.mkdir(parents=True, exist_ok=True)
-                cp.write_text(json.dumps(raw))
+                atomic_write_text(cp, json.dumps(raw))
                 return raw
             except Exception:  # noqa: BLE001 — retry transient SEC failures (429/5xx/timeout)
                 if attempt < _MAX_ATTEMPTS - 1:

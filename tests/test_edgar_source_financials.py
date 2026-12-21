@@ -105,9 +105,9 @@ def test_financials_failure_does_not_drop_insider(monkeypatch):
         r = SourceResult(source="edgar")
         r.partial = TickerSnapshot(ticker=ticker, insider=Insider(buy_count=3, sell_count=0))
         return r
-    monkeypatch.setattr(EdgarSource, "_fetch_insider", fake_insider, raising=False)
+    monkeypatch.setattr(EdgarSource, "_fetch_insider", fake_insider)
     monkeypatch.setattr(EdgarSource, "_fetch_financials_object",
-                        lambda self, t: (_ for _ in ()).throw(RuntimeError("SEC 503")), raising=False)
+                        lambda self, t: (_ for _ in ()).throw(RuntimeError("SEC 503")))
 
     res = src._fetch_sync("AAPL")
     assert res.partial.insider.buy_count == 3            # insider survived

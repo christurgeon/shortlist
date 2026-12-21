@@ -17,7 +17,14 @@ from typing import Callable, Optional
 
 import pandas as pd
 
-from ..stats import _consecutive_ends, accruals, asset_growth, beneish_indices
+from ..stats import (
+    _FY_MAX_DAYS,
+    _FY_MIN_DAYS,
+    _consecutive_ends,
+    accruals,
+    asset_growth,
+    beneish_indices,
+)
 from ._gaap_tags import (
     COGS_TAGS,
     CONTINUING_INCOME_TAG,
@@ -708,9 +715,6 @@ def extract_financials(
 # tag. Fallback only: EdgarSource calls it when statement extraction returned [].
 # See docs/design/PLAN_EDGAR_ROOT_CAUSE_B.md for the evidence behind each guard below.
 
-# The band admits 52-week (363) and 53-week (370) filers as well as 364/365-day years.
-_ANNUAL_MIN_DAYS, _ANNUAL_MAX_DAYS = 350, 380
-
 
 def diluted_shares_from_concept(payload: dict, fiscal_period_end: list[str]) -> list[float]:
     """Weighted-average diluted share counts from an SEC `companyconcept` payload,
@@ -749,7 +753,7 @@ def diluted_shares_from_concept(payload: dict, fiscal_period_end: list[str]) -> 
             if not start or not end:
                 continue
             days = (date.fromisoformat(end) - date.fromisoformat(start)).days
-            if not (_ANNUAL_MIN_DAYS <= days <= _ANNUAL_MAX_DAYS):
+            if not (_FY_MIN_DAYS <= days <= _FY_MAX_DAYS):
                 continue
             filed = str(r.get("filed") or "")
             val = float(r["val"])

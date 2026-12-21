@@ -80,6 +80,17 @@ def test_fy_span_window_single_sourced_in_stats():
     assert (stats._FY_MIN_DAYS, stats._FY_MAX_DAYS) == (350, 380)
 
 
+def test_diluted_shares_fallback_uses_the_shared_fy_window():
+    from shortlist.providers import _edgar_facts as ef
+    assert ef._FY_MIN_DAYS is stats._FY_MIN_DAYS
+    assert ef._FY_MAX_DAYS is stats._FY_MAX_DAYS
+    for end, counted in (("2023-12-16", False), ("2023-12-17", True),
+                         ("2024-01-16", True), ("2024-01-17", False)):
+        payload = {"units": {"shares": [
+            {"form": "10-K", "start": "2023-01-01", "end": end, "filed": "2024-02-01", "val": 5}]}}
+        assert ef.diluted_shares_from_concept(payload, [end]) == ([5.0] if counted else [])
+
+
 def test_family_values_pinned():
     # The exact live-verified tag sets (regression pin — values, not just identity).
     assert g.DIVIDEND_TAGS == (

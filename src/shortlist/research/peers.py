@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from .._util import finite_number
+from .abstain import log_abstain
 from .models import PeerRow, PeerTable
 
 BASE = "https://finnhub.io/api/v1"
@@ -502,7 +503,6 @@ def fetch_section(card: Any, config: Optional[dict], *, now: Optional[datetime] 
                   transport: Any = None) -> PeerTable:
     """The section for the brief. Never raises. The calls run in a daemon thread and the caller
     waits `timeout` (at most 45 s) of wall clock; past it the thread makes no further call."""
-    from .filings import log_abstain
 
     now = now or datetime.now(timezone.utc)
     as_of = now.strftime("%Y-%m-%d %H:%M UTC")

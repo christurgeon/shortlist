@@ -2,7 +2,9 @@ import pathlib
 # tests/research/test_cachekey.py
 from datetime import date
 
+from shortlist.models import StockMetrics
 from shortlist.research import cachekey
+from shortlist.research.models import FilingBundle, FilingText
 
 
 class _M:
@@ -350,3 +352,22 @@ def test_digest_buckets_the_price_trend_like_price():
 def test_digest_drops_the_price_trend_when_the_price_band_is_zero():
     cfg = {"research": {"cache": {"max_age_days": 1, "price_band_pct": 0}}}
     assert _trend_key(cfg) == _trend_key(cfg, price_vs_200dma=-0.40, rel_strength_6m=0.20)
+
+
+def test_each_prompt_context_line_is_in_the_digest(monkeypatch):
+    """`_aux_lines` turns a renderer error into "", so check the text, not only the count."""
+    from shortlist.research import assess
+
+    keys = [key for _, key in assess.CONTEXT_LINES]
+    assert keys == ["gov_contracts", "lobbying", "earnings", "inventory", "analyst_revision",
+                    "beneish"]
+    for mod, key in assess.CONTEXT_LINES:
+        monkeypatch.setattr(mod, "context_line", lambda m, cfg, _k=key: f"{_k} line {cfg['v']}")
+    config = {"research": {k: {"v": i} for i, k in enumerate(keys)}}
+    lines = [f"{k} line {i}" for i, k in enumerate(keys)]
+    assert cachekey._aux_lines(_M(), config) == lines
+
+    tenk = FilingText("X", "acc", "d", business="b")
+    bundle = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc", filing_date="d")
+    prompt = assess._build_user_prompt(bundle, config, _Card(metrics=StockMetrics(ticker="X")))
+    assert "\n".join(lines) in prompt

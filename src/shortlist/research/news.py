@@ -20,6 +20,7 @@ from typing import Any, Optional
 
 from .._util import utc_today
 from ..data.sources.finnhub import _NEWS_TRUNCATE_AT as TRUNCATE_AT
+from .abstain import log_abstain
 from .models import NewsItem
 
 URL = "https://finnhub.io/api/v1/company-news"
@@ -366,7 +367,6 @@ def fetch_articles(ticker: str, cfg: dict, *, today: Optional[date] = None,
     """The raw `company-news` list for the lookback window, or None. Never raises. The key
     travels in a header, never the URL, so no error string can carry it. No retry: a 429 is
     simply unavailable."""
-    from .filings import log_abstain
 
     key = os.environ.get("FINNHUB_API_KEY")
     if not key:
@@ -425,7 +425,6 @@ def fetch_section(card: Any, config: Optional[dict], *, now: Optional[datetime] 
         covers_from, truncated = _covered(articles, window_start)
         return NewsSection(items, SHOWN if items else NONE, as_of, covers_from, truncated)
     except Exception as e:      # noqa: BLE001 — never-raises contract
-        from .filings import log_abstain
         log_abstain("news section failed", ticker or "?", e)
         return NewsSection(as_of=as_of)
 

@@ -31,6 +31,7 @@ import re
 from datetime import date
 from typing import Optional
 
+from ..config import default_on_block
 from .models import ControlsFinding
 
 # Adverse-conclusion phrasings only. The plural ICFR variant is not redundant: some
@@ -67,8 +68,7 @@ _MIN_QUOTE_CHARS = 40
 def config_block(config: Optional[dict]) -> dict:
     """The merged `research.controls` block. An ABSENT block is NOT a no-op — the
     feature ships ON — but `enabled: false` is byte-identical."""
-    block = ((config or {}).get("research") or {}).get("controls") or {}
-    return {**_DEFAULTS, **block}
+    return default_on_block(((config or {}).get("research") or {}).get("controls"), _DEFAULTS)
 
 
 def _norm(text: str) -> str:

@@ -23,6 +23,26 @@ Ideas that are not yet work items live in `docs/ROADMAP.md`.
 
 ---
 
+# 7. Maintainability review (2026-12-20)
+
+The evidence for each item code is in `docs/design/REFACTOR_REVIEW_2026-12-20.md`.
+
+- **Duplicate fiscal years (owner decision, it can change scores):** `fmp.py:_year` and
+  `data/sources/edgar.py` label a year by the calendar year of its end date. A 52/53-week filer
+  can then have two rows for one year (JNJ: `2023-01-01` and `2023-12-31`), and
+  `_merge_statements` rejects its FMP backfill. A fix must change both sources together.
+- **Owner decisions:** A4 (backtest `momentum` axis omits the live residual leg; do not change
+  it before the SUE evaluation in §3), A5 (a wider `/deep` signal set can change the screening
+  call), C5 and H9 (remove unused fields and the unused `requests` and `fredapi` packages),
+  C6 (bridge split), R5 (unused config knobs) and S5 (old `Provider` classes).
+- **Larger refactors:** H1 to H6, H8, C1 to C3, C8, C9, R1, R3, R4, R7, S1 to S3, T10, T11 and
+  T13. H4 (delete old cache files) gives the most value, because the disk is small.
+
+**Status:** open. The first group and the decisions need the owner. The refactors are not simple
+fixes, so the owner must select them. Delete this entry when each item ships or is declined.
+
+---
+
 # 5. Discoverability (2026-10-19)
 
 - **Publish to PyPI** so `uvx shortlist --demo` works without a clone. The name `shortlist`

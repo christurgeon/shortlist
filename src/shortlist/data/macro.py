@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from .._util import utc_today
+from .._util import atomic_write_text, utc_today
 from ..env import redact_secrets
 
 _CACHE_DIR = Path(".cache/fred")
@@ -93,8 +93,7 @@ def fetch_macro(config: dict) -> MacroContext | None:
                 if d is not None and (as_of is None or d > as_of):
                     as_of = d
             raw["as_of"] = as_of
-            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            cache.write_text(json.dumps(raw))
+            atomic_write_text(cache, json.dumps(raw))
 
         vals = {k: raw.get(k) for k in series}
         regime, off = classify_regime(vals, cfg["risk_off"], cfg["risk_on"])

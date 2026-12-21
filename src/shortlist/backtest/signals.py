@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date
-from typing import Optional, Protocol
+from typing import Callable, Optional, Protocol
 
 from .. import scoring
 from ..data.bridge import snapshot_to_metrics
@@ -37,21 +37,46 @@ class SignalSource(Protocol):
     def observe(self, ticker: str, as_of: date) -> Optional[Observation]: ...
 
 
+_AXIS_SCORERS: dict[str, Callable[..., Optional[float]]] = {
+    "residual_momentum": scoring.residual_momentum_score,
+    "pct_to_52w_high": scoring.pct_to_52w_high_score,
+    "max_daily_return": scoring.max_daily_return_score,
+    "vol_scaled_momentum": scoring.vol_scaled_momentum_score,
+    "price_vs_200dma": scoring.price_vs_200dma_score,
+    "rel_strength_6m": scoring.rel_strength_6m_score,
+    "quality": scoring.quality_score,
+    "moat": scoring.moat_score,
+    "growth": scoring.growth_score,
+    "value": scoring.value_score,
+    "piotroski": scoring.piotroski_score,
+    "share_count": scoring.share_count_score,
+    "net_debt_to_ebitda": scoring.net_debt_to_ebitda_score,
+    "ebit_ev_yield": scoring.ebit_ev_yield_score,
+    "value_fcf_yield": scoring.value_fcf_yield_score,
+    "value_pe_vs_history": scoring.value_pe_vs_history_score,
+    "value_plus_evebit": scoring.value_plus_evebit_score,
+    "asset_growth": scoring.asset_growth_score,
+    "accruals": scoring.accruals_score,
+    "shareholder_yield": scoring.shareholder_yield_score,
+}
+
+
 def _score_axes(m, thresholds: dict, axes: tuple[str, ...]) -> dict[str, float]:
-    """{axis: score} for every `axis` in `axes` whose `scoring.<axis>_score(m,
-    thresholds)` is not None (dropped, never zeroed)."""
+    """{axis: score} for every `axis` in `axes` whose scorer does not return None
+    (dropped, never zeroed)."""
     sig: dict[str, float] = {}
     for axis in axes:
-        v = getattr(scoring, f"{axis}_score")(m, thresholds)
+        v = _AXIS_SCORERS[axis](m, thresholds)
         if v is not None:
             sig[axis] = v
     return sig
 
 
 class MomentumSignalSource:
-    """Reconstructs the production momentum sub-score at a historical date from
+    """Reconstructs the base-leg momentum sub-score at a historical date from
     price history alone — by reusing snapshot_from_closes -> snapshot_to_metrics
     -> scoring.momentum_score on closes truncated at `as_of`. No reimplementation.
+    Omits the optional legs that production adds (`docs/BACKTEST.md`).
     """
     name = "momentum"
     _AXES = ("residual_momentum", "pct_to_52w_high", "max_daily_return",
@@ -88,7 +113,7 @@ class MomentumSignalSource:
 class SueSignalSource:
     """Reconstructs the SUE axis at a historical date from Alpha Vantage earnings history
     (`backtest/earnings_history.py`) through the live bridge and scorer, beside the
-    production momentum sub-score for the `sue~momentum` pair. `earnings` maps a ticker to
+    base-leg momentum sub-score for the `sue~momentum` pair. `earnings` maps a ticker to
     its cached `quarterlyEarnings` rows. The decay anchor is the true report date, not the
     live leg's quarter-end proxy (see the pre-registration).
     """

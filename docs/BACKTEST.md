@@ -101,10 +101,16 @@ Histories are cached one file per ticker under `--av-cache-dir` (default
 verdict; snapshot replay also emits `sue`.
 
 **Residual momentum IS a live-price axis.** `MomentumSignalSource` date-inner-joins the stock
-and SPY series (`stats.join_on_dates`) and emits `residual_momentum` beside the production
-`momentum` sub-score, with the `residual_momentum~momentum` pair. It passed the
+and SPY series (`stats.join_on_dates`) and emits `residual_momentum` beside the `momentum`
+axis, with the `residual_momentum~momentum` pair. It passed the
 cross-sectional bar, so `config.yaml: momentum.residual.enabled` ships `true`. See
 `docs/SCORING.md` → Optional legs and `docs/ROADMAP.md` → Literature.
+
+**The `momentum` axis is not the production sub-score.** `--source momentum` and `--source sue`
+emit `scoring.momentum_score`, which uses only the base legs. When `momentum.residual` is
+enabled, production also averages in the `residual_momentum` leg, so the two values differ. Only
+`--source snapshot` emits the production `momentum` sub-score. Do not change the axis before the
+SUE verdict: the pre-registered test uses its correlation with `sue`.
 
 ```bash
 uv run shortlist-backtest --source xbrl --universe largecap --horizons 3,6,12 --json

@@ -10,9 +10,9 @@ from ._util import is_finite_number
 # Consecutive-fiscal-end spacing window for the asset-growth / accruals signals.
 # Admits 52/53-week years; excludes gap-spanning ratios (a missing year would put
 # the prior end ~2yr back) and transition/stub-period annuals. SINGLE SOURCE for
-# this window: providers/_xbrl_facts.py imports these for its annual_series
-# period guard (same window, applied there to duration spans and here to INSTANT
-# balance-sheet dates, which annual_series does not length-check).
+# this window: providers/_xbrl_facts.py (annual_series) and providers/_edgar_facts.py
+# (diluted-shares fallback) apply it to duration spans, and this module to INSTANT
+# balance-sheet dates.
 _FY_MIN_DAYS = 350
 _FY_MAX_DAYS = 380
 

@@ -111,46 +111,22 @@ def test_parse_residualize_ok():
     assert controls == ["growth", "quality"]
 
 
-def test_parse_residualize_rejects_no_tilde():
+@pytest.mark.parametrize("spec", ["target_with_no_tilde", "a~b~c", "~ctrl1,ctrl2", "target~"])
+def test_parse_residualize_rejects_a_bad_spec(spec):
     with pytest.raises(ValueError):
-        _parse_residualize("target_with_no_tilde")
-
-
-def test_parse_residualize_rejects_two_tildes():
-    with pytest.raises(ValueError):
-        _parse_residualize("a~b~c")
-
-
-def test_parse_residualize_rejects_empty_target():
-    with pytest.raises(ValueError):
-        _parse_residualize("~ctrl1,ctrl2")
-
-
-def test_parse_residualize_rejects_empty_controls():
-    with pytest.raises(ValueError):
-        _parse_residualize("target~")
+        _parse_residualize(spec)
 
 
 # --- main()-level validation: argparse .error -> SystemExit(2) -------------
 
-def test_main_rejects_residualize_bad_spec():
+@pytest.mark.parametrize("argv", [
+    ["--residualize", "bad_spec_no_tilde"],
+    ["--residualize", "net_debt_to_ebitda~growth,quality", "--step-months", "2"],
+    ["--source", "xbrl", "--residualize", "not_a_real_axis~growth,quality"],
+])
+def test_main_rejects_a_bad_residualize_request(argv):
     with pytest.raises(SystemExit) as exc:
-        main(["--tickers", "AAPL", "--residualize", "bad_spec_no_tilde"])
-    assert exc.value.code == 2
-
-
-def test_main_rejects_residualize_with_explicit_step_months():
-    # The step-months guard must fire before any network/env dependency.
-    with pytest.raises(SystemExit) as exc:
-        main(["--tickers", "AAPL", "--residualize", "net_debt_to_ebitda~growth,quality",
-              "--step-months", "2"])
-    assert exc.value.code == 2
-
-
-def test_main_rejects_residualize_unknown_xbrl_axis():
-    with pytest.raises(SystemExit) as exc:
-        main(["--tickers", "AAPL", "--source", "xbrl",
-              "--residualize", "not_a_real_axis~growth,quality"])
+        main(["--tickers", "AAPL", *argv])
     assert exc.value.code == 2
 
 

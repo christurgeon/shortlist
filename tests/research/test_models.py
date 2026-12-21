@@ -352,3 +352,78 @@ def test_a_null_quote_is_an_empty_quote_not_the_text_none():
     _verify_grounding(a, FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc",
                                       filing_date="d"))
     assert a.inference_count == 1
+
+
+def _parse(**over):
+    return assessment_from_payload({**PAYLOAD, **over}, ticker="ACME", as_of="t", accession="a",
+                                   filing_date="d", model="m", cost_usd=None, stop_reason=None)
+
+
+def test_a_null_text_field_is_empty_not_the_word_none():
+    a = _parse(business_model_summary=None, management_capital_allocation=None,
+               moat={"summary": None, "sources": None},
+               thesis={"bull_case": None, "bear_case": None, "takeaway": None,
+                       "what_would_change_my_mind": [None, "margins fall"]})
+    assert (a.business_model_summary, a.management_capital_allocation, a.moat.summary) == ("", "", "")
+    assert (a.thesis.bull_case, a.thesis.bear_case, a.thesis.takeaway) == ("", "", "")
+    assert a.thesis.what_would_change_my_mind == ["margins fall"]
+
+
+_TEXT_LISTS = ["management_findings", "sources", "what_would_change_my_mind"]
+
+
+def _parse_list_field(key, value):
+    a = _parse(**{"sources": {"moat": {"summary": "m", "sources": value}},
+                  "what_would_change_my_mind": {"thesis": {"what_would_change_my_mind": value}},
+                  }.get(key, {key: value}))
+    if key == "sources":
+        return a.moat.sources
+    return getattr(a.thesis if key == "what_would_change_my_mind" else a, key)
+
+
+@pytest.mark.parametrize("key, bad", [
+    *((k, b) for k in ["risks", "red_flags", *_TEXT_LISTS] for b in (5, {"claim": "c"}, True)),
+    ("risks", "some text"), ("red_flags", "some text")])
+def test_a_list_field_that_is_not_a_list_raises_value_error(key, bad):
+    with pytest.raises(ValueError, match=f"{key} must be a list"):
+        _parse_list_field(key, bad)
+
+
+@pytest.mark.parametrize("empty", [None, "", {}, [], False, 0])
+@pytest.mark.parametrize("key", ["risks", "red_flags", *_TEXT_LISTS])
+def test_an_empty_value_in_a_list_field_does_not_lose_the_brief(key, empty):
+    assert _parse_list_field(key, empty) == []
+
+
+@pytest.mark.parametrize("key", _TEXT_LISTS)
+def test_a_bare_string_in_a_text_list_is_one_item(key):
+    (item,) = _parse_list_field(key, "some text")
+    assert getattr(item, "claim", item) == "some text"
+
+
+@pytest.mark.parametrize("bad", ["some text", 5, {"claim": "c"}, True])
+@pytest.mark.parametrize("key", ["added_risks", "reconciliation", "exposures"])
+def test_an_advisory_list_that_is_not_a_list_is_empty(key, bad):
+    assert getattr(_parse(**{key: bad}), key) == []
+
+
+def test_each_dropped_reconciliation_entry_is_logged_and_redacted(capsys):
+    keep = PAYLOAD["reconciliation"][0]
+    a = _parse(reconciliation=[{**keep, "signal": "flag:dilution"}, "text",
+                               {**keep, "signal": "https://x.test/?apikey=SECRET123"}, keep])
+    assert [c.signal for c in a.reconciliation] == ["value"]
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 3
+    assert all(ln.startswith("research: reconciliation entry dropped for ACME:") for ln in lines)
+    assert "'flag:dilution'" in lines[0] and "not an object" in lines[1]
+    assert "SECRET123" not in lines[2]
+
+
+def test_a_reconciliation_that_is_not_a_list_is_logged(capsys):
+    _parse(reconciliation="text")
+    assert "research: reconciliation entry dropped for ACME:" in capsys.readouterr().err
+
+
+def test_kept_reconciliation_entries_log_nothing(capsys):
+    assert _parse().reconciliation
+    assert capsys.readouterr().err == ""

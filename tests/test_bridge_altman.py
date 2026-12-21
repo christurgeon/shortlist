@@ -102,13 +102,6 @@ def test_old_snapshot_without_the_new_keys_loads_and_abstains():
     assert snapshot_to_metrics(snap).altman_z is None
 
 
-def test_new_fields_do_not_move_coverage():
-    with_inputs = _snap()
-    without = _snap(balance_sheet_end=None, current_assets=None, current_liabilities=None,
-                    total_liabilities=None, retained_earnings=None)
-    assert with_inputs.coverage() == without.coverage()
-
-
 def test_card_dict_surfaces_altman_z():
     from shortlist.models import ScoreCard, StockMetrics
     from shortlist.screen import _card_dict

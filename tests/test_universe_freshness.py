@@ -74,8 +74,8 @@ def test_a_stale_universe_aborts_the_run_and_names_the_offenders(monkeypatch, ca
     The guard is source-independent; the test must be too."""
     from shortlist.backtest import cli
     monkeypatch.delenv("SEC_IDENTITY", raising=False)     # no cross-test leakage either way
-    monkeypatch.setattr(cli, "_known_symbols", lambda cache_dir: KNOWN, raising=False)
-    monkeypatch.setattr(cli, "load_universe", lambda spec: ["AAPL", "MMC", "AMED"], raising=False)
+    monkeypatch.setattr(cli, "_known_symbols", lambda cache_dir: KNOWN)
+    monkeypatch.setattr(cli, "load_universe", lambda spec: ["AAPL", "MMC", "AMED"])
     rc = cli.main(["--universe", "largecap", "--horizons", "12"])
     err = capsys.readouterr().err
     assert rc == 2
@@ -87,14 +87,14 @@ def test_a_stale_universe_aborts_the_run_and_names_the_offenders(monkeypatch, ca
 def test_the_escape_hatch_lets_a_deliberate_run_through(monkeypatch):
     """Getting past the guard must not require editing the committed universe."""
     from shortlist.backtest import cli
-    monkeypatch.setattr(cli, "_known_symbols", lambda cache_dir: KNOWN, raising=False)
+    monkeypatch.setattr(cli, "_known_symbols", lambda cache_dir: KNOWN)
     called = {}
-    monkeypatch.setattr(cli, "load_universe", lambda spec: ["AAPL", "MMC"], raising=False)
+    monkeypatch.setattr(cli, "load_universe", lambda spec: ["AAPL", "MMC"])
 
     def _stop(*a, **k):
         called["ran"] = True
         raise SystemExit(99)                        # past the guard; stop cheaply
-    monkeypatch.setattr(cli, "_load_histories", _stop, raising=False)
+    monkeypatch.setattr(cli, "_load_histories", _stop)
     with pytest.raises(SystemExit):
         cli.main(["--universe", "largecap", "--allow-stale-universe", "--horizons", "12"])
     assert called.get("ran") is True
@@ -107,12 +107,11 @@ def test_an_ad_hoc_ticker_list_is_NOT_guarded(monkeypatch):
     from shortlist.backtest import cli
     called = {}
     monkeypatch.setattr(cli, "_known_symbols",
-                        lambda cache_dir: called.setdefault("fetched", True) or KNOWN,
-                        raising=False)
+                        lambda cache_dir: called.setdefault("fetched", True) or KNOWN)
 
     def _stop(*a, **k):
         raise SystemExit(99)
-    monkeypatch.setattr(cli, "_load_histories", _stop, raising=False)
+    monkeypatch.setattr(cli, "_load_histories", _stop)
     with pytest.raises(SystemExit):
         cli.main(["--tickers", "T00,T01", "--horizons", "12"])
     assert "fetched" not in called, "the guard must not touch the network for an ad-hoc list"

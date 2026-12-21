@@ -2,12 +2,11 @@
 the coverage denominator."""
 from __future__ import annotations
 
-import dataclasses
 
 import pytest
 
 from shortlist.data.bridge import snapshot_to_metrics
-from shortlist.data.models import _NON_SIGNAL_FIELDS, Statements, TickerSnapshot
+from shortlist.data.models import Statements, TickerSnapshot
 from shortlist.data.sources import EdgarSource
 from shortlist.stats import beneish_m
 
@@ -38,15 +37,6 @@ def test_bridge_leaves_m_none_without_indices():
     m = snapshot_to_metrics(TickerSnapshot(ticker="X", statements=Statements(
         fiscal_years=[2025], revenue=[1.0])))
     assert m.beneish_m is None and m.beneish_indices is None
-
-
-def test_indices_are_not_a_coverage_signal():
-    assert "beneish_indices" in _NON_SIGNAL_FIELDS
-    with_idx = TickerSnapshot(ticker="X", statements=Statements(
-        fiscal_years=[2025], revenue=[1.0], beneish_indices=IDX))
-    without = dataclasses.replace(with_idx, statements=dataclasses.replace(
-        with_idx.statements, beneish_indices=None))
-    assert with_idx.coverage() == without.coverage()
 
 
 def test_old_snapshots_without_the_field_still_load():

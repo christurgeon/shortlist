@@ -80,19 +80,10 @@ def test_fit_prior_is_only_the_fit_axes():
 
 # --- CLI clean-exit guards: bad/empty horizons, start>end, SPY fail -----------
 
-def test_main_rejects_non_integer_horizons():
+@pytest.mark.parametrize("horizons", ["3,abc", "", "0"])
+def test_main_rejects_bad_horizons(horizons):
     from shortlist.backtest.cli import main
-    assert main(["--tickers", "AAPL", "--horizons", "3,abc"]) == 2
-
-
-def test_main_rejects_empty_horizons():
-    from shortlist.backtest.cli import main
-    assert main(["--tickers", "AAPL", "--horizons", ""]) == 2
-
-
-def test_main_rejects_non_positive_horizons():
-    from shortlist.backtest.cli import main
-    assert main(["--tickers", "AAPL", "--horizons", "0"]) == 2
+    assert main(["--tickers", "AAPL", "--horizons", horizons]) == 2
 
 
 def test_main_rejects_start_after_end(monkeypatch):
@@ -165,29 +156,19 @@ def test_main_collinearity_emitted_for_momentum_source(monkeypatch, capsys):
 
 # --- guarded config / date / fit-horizon parsing -----------------------------
 
-def test_main_rejects_missing_config(tmp_path, capsys):
+@pytest.mark.parametrize("name, text, message", [
+    ("nope.yaml", None, "nope.yaml"),
+    ("empty.yaml", "", "empty.yaml"),
+    ("broken.yaml", "thresholds: [unclosed\n", "broken.yaml"),
+    ("partial.yaml", "weights: {}\n", "thresholds"),
+])
+def test_main_rejects_a_bad_config(tmp_path, capsys, name, text, message):
     from shortlist.backtest.cli import main
-    rc = main(["--tickers", "AAPL", "--config", str(tmp_path / "nope.yaml")])
-    assert rc == 2
-    assert "nope.yaml" in capsys.readouterr().err
-
-
-def test_main_rejects_empty_yaml_config(tmp_path, capsys):
-    from shortlist.backtest.cli import main
-    cfg = tmp_path / "empty.yaml"
-    cfg.write_text("")           # yaml.safe_load -> None
-    rc = main(["--tickers", "AAPL", "--config", str(cfg)])
-    assert rc == 2
-    assert "empty.yaml" in capsys.readouterr().err
-
-
-def test_main_rejects_config_missing_thresholds(tmp_path, capsys):
-    from shortlist.backtest.cli import main
-    cfg = tmp_path / "partial.yaml"
-    cfg.write_text("weights: {}\n")   # no 'thresholds'
-    rc = main(["--tickers", "AAPL", "--config", str(cfg)])
-    assert rc == 2
-    assert "thresholds" in capsys.readouterr().err
+    cfg = tmp_path / name
+    if text is not None:
+        cfg.write_text(text)
+    assert main(["--tickers", "AAPL", "--config", str(cfg)]) == 2
+    assert message in capsys.readouterr().err
 
 
 def test_main_accepts_thresholds_only_config(tmp_path, capsys, monkeypatch):
@@ -209,43 +190,17 @@ def test_main_accepts_thresholds_only_config(tmp_path, capsys, monkeypatch):
     assert "no price history" in err
 
 
-def test_main_rejects_invalid_yaml_config(tmp_path, capsys):
+@pytest.mark.parametrize("flag, value, args", [
+    ("--start", "not-a-date", ["--tickers", "AAPL"]),
+    ("--end", "2026-13-99", ["--tickers", "AAPL"]),
+    # Horizon 0 would never advance observation_grid. The check must not need SEC_IDENTITY.
+    ("--fit-horizon", "0", ["--source", "xbrl", "--fit"]),
+    ("--fit-horizon", "-3", ["--source", "xbrl", "--fit"]),
+])
+def test_main_rejects_a_bad_value_and_names_its_flag(capsys, flag, value, args):
     from shortlist.backtest.cli import main
-    cfg = tmp_path / "broken.yaml"
-    cfg.write_text("thresholds: [unclosed\n")
-    rc = main(["--tickers", "AAPL", "--config", str(cfg)])
-    assert rc == 2
-    assert "broken.yaml" in capsys.readouterr().err
-
-
-def test_main_rejects_malformed_start_date(capsys):
-    from shortlist.backtest.cli import main
-    rc = main(["--tickers", "AAPL", "--start", "not-a-date"])
-    assert rc == 2
-    assert "--start" in capsys.readouterr().err
-
-
-def test_main_rejects_malformed_end_date(capsys):
-    from shortlist.backtest.cli import main
-    rc = main(["--tickers", "AAPL", "--end", "2026-13-99"])
-    assert rc == 2
-    assert "--end" in capsys.readouterr().err
-
-
-def test_fit_horizon_zero_rejected(capsys):
-    # horizon 0 would spin observation_grid forever (_add_months(cur, 0) never
-    # advances) — the arg check must fire before ANY work, without SEC_IDENTITY.
-    from shortlist.backtest.cli import main
-    rc = main(["--source", "xbrl", "--fit", "--fit-horizon", "0"])
-    assert rc == 2
-    assert "--fit-horizon" in capsys.readouterr().err
-
-
-def test_fit_horizon_negative_rejected(capsys):
-    from shortlist.backtest.cli import main
-    rc = main(["--source", "xbrl", "--fit", "--fit-horizon", "-3"])
-    assert rc == 2
-    assert "--fit-horizon" in capsys.readouterr().err
+    assert main([*args, flag, value]) == 2
+    assert flag in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("argv", [

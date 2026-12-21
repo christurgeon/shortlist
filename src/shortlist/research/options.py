@@ -34,11 +34,11 @@ four earnings cycles and is tighter across the cross-section. This module uses t
 from __future__ import annotations
 
 import datetime
-import os
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from .._util import finite_number, utc_today
+from .abstain import log_abstain
 
 # CBOE's delayed-quote chain. Keyless, no signup. One request per deep dive.
 CHAIN_URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{}.json"
@@ -362,7 +362,6 @@ def fetch_surface(ticker: str, cfg: Optional[dict] = None,
     request per deep dive, and a 429 abstains rather than retries — this line is optional
     and must never spend a brief's latency on a retry storm.
     """
-    from .filings import log_abstain
 
     today = today or _today()
     if as_of and as_of[:10] != today.isoformat():
@@ -370,9 +369,7 @@ def fetch_surface(ticker: str, cfg: Optional[dict] = None,
     cfg = cfg or {}
     try:
         import httpx
-        headers = {"User-Agent": f"shortlist/0.1 (options research; "
-                                 f"{os.environ.get('SEC_IDENTITY', 'contact unset')})",
-                   "Accept": "application/json"}
+        headers = {"User-Agent": "shortlist/0.1 (options research)", "Accept": "application/json"}
         with httpx.Client(timeout=float(cfg.get("timeout", 20)), headers=headers,
                           follow_redirects=True) as client:
             r = client.get(CHAIN_URL.format(ticker.upper()))
