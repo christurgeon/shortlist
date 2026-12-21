@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any, Optional
 
 from ..._util import first as _first
+from ..._util import fiscal_year as _year
 from ..._util import pct as _pct
 from ..._util import utc_today
 from ...providers._fmp_insider import classify_tx, tx_value
@@ -233,13 +234,6 @@ def _insider(raw: dict[str, Any]) -> Optional[Insider]:
                 shares=tx.get("securitiesTransacted"), price=tx.get("price"), value=val,
             ))
     return Insider(net_value_6m=net, buy_count=buys, sell_count=sells, recent=recent)
-
-
-def _year(d: Any) -> Optional[int]:
-    try:
-        return int(str(d)[:4])
-    except (TypeError, ValueError):
-        return None
 
 
 def _match(rows: Any, income_row: dict) -> Optional[dict]:

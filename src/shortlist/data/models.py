@@ -508,8 +508,7 @@ def _newest_year(years: list[Optional[int]]) -> Optional[int]:
 
 def _usable_years(st: "Statements") -> Optional[list[Optional[int]]]:
     """A Statements' fiscal-year spine, or None when it cannot be a join key:
-    empty, or containing duplicates (a 52/53-week fiscal year can put two period
-    ends in one calendar year).
+    empty, or containing duplicates.
 
     An all-`None` spine is not rejected: `_reindex_by_year` lands nothing from it
     and returns [], which reads as absent."""
