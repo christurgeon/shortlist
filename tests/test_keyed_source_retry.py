@@ -1,17 +1,24 @@
-"""FMPSource._get: Retry-After-aware 429/5xx backoff (config: fmp.max_retries)."""
+"""_KeyedHttpSource._get retries, for FMP (config: fmp.max_retries) and Finnhub."""
 import asyncio
 
 import httpx
 import pytest
 
 from shortlist.cache import NoOpCache
-from shortlist.data.sources import FMPSource
+from shortlist.data.sources import FinnhubSource, FMPSource
 
 OK = httpx.Response(200, json=[{"ok": True}])
 
 
 def _src(handler, *, config=None):
-    src = FMPSource(api_key="k", cache=NoOpCache(), config=config)
+    return _wire(FMPSource(api_key="k", cache=NoOpCache(), config=config), handler)
+
+
+def _finnhub(handler):
+    return _wire(FinnhubSource(api_key="k", cache=NoOpCache()), handler)
+
+
+def _wire(src, handler):
     # Swap the real AsyncClient for one wired to a deterministic mock transport.
     src._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return src
@@ -73,3 +80,60 @@ def test_fetch_redacts_apikey_from_section_errors():
     joined = " ".join(res.errors)
     assert "SUPERSECRETKEY" not in joined
     assert "<redacted>" in joined
+
+
+@pytest.mark.parametrize("make", [_src, _finnhub])
+@pytest.mark.parametrize("failure", [
+    httpx.ReadTimeout(""), httpx.ConnectError("refused"),
+    httpx.Response(502), httpx.Response(503), httpx.Response(429),
+])
+def test_both_vendors_recover_from_one_transient_failure(make, failure):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) > 1:
+            return OK
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    assert asyncio.run(make(handler)._get("quote", symbol="AAPL")) == [{"ok": True}]
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("make, attempts", [
+    (_src, 2),
+    (_finnhub, 2),
+    (lambda h: _src(h, config={"fmp": {"max_retries": 0}}), 1),
+])
+def test_a_persistent_timeout_gets_at_most_one_retry(make, attempts):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("")
+
+    with pytest.raises(httpx.ReadTimeout):
+        asyncio.run(make(handler)._get("quote", symbol="AAPL"))
+    assert len(calls) == attempts
+
+
+def test_finnhub_does_not_retry_a_client_error():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(403)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(_finnhub(handler)._get("quote", symbol="AAPL"))
+    assert len(calls) == 1
+
+
+def test_a_timeout_is_named_in_the_section_error():
+    def handler(request):
+        raise httpx.ReadTimeout("")
+
+    res = asyncio.run(_finnhub(handler).fetch("AAPL"))
+    assert "finnhub.metric: ReadTimeout" in res.errors
