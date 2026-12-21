@@ -44,6 +44,15 @@ def period_month(d: date) -> tuple[int, int]:
     return d.year, d.month
 
 
+def fiscal_year(end: Any) -> Optional[int]:
+    """The fiscal-year label of an ISO period end, or None if it is not a date. The
+    statements merge joins sources on this label, so every source must use this function."""
+    try:
+        return period_month(date.fromisoformat(str(end)[:10]))[0]
+    except ValueError:
+        return None
+
+
 def utc_today() -> date:
     """Today's date in UTC. Not the same as ``date.today()``, which uses the local zone."""
     return datetime.now(timezone.utc).date()

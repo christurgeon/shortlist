@@ -95,8 +95,8 @@ aligns by list index — `piotroski_f` takes five parallel series, `_financial_s
 (`bridge.py:61`) zips ten columns by index, `cagr()` walks each series, the leverage block
 reads `[0]` as "latest". FMP typically carries 5 fiscal years and EDGAR ~3, so a positional
 backfill would pair FMP's 2022 revenue with EDGAR's 2023 share count — silently, with no
-test failing. Both sides derive `fiscal_years` as `int(date_string[:4])` (the calendar year
-of the period end), so the key is well-defined.
+test failing. Both sides derive `fiscal_years` with `_util.fiscal_year` (the calendar year of the period
+end, but an end on 1 to 7 January belongs to the year before), so the key is well-defined.
 
 **Scalars.** `asset_growth`, `accruals`, `dividends_paid`, `repurchases`,
 `debt_repayments`, `debt_issuance` — an explicit named tuple, mirroring

@@ -6,7 +6,7 @@ import os
 from datetime import date, timedelta
 from typing import Any, Optional
 
-from ..._util import utc_today
+from ..._util import fiscal_year, utc_today
 from ...edgar.sec_throttle import sec_throttle
 from ...env import redact_secrets
 from ...providers._gaap_tags import DILUTED_SHARES_TAG
@@ -295,7 +295,7 @@ class EdgarSource(Source):
         snap = TickerSnapshot(ticker=ticker)
         if ef.fiscal_period_end:
             snap.statements = Statements(
-                fiscal_years=[int(d[:4]) for d in ef.fiscal_period_end],
+                fiscal_years=[fiscal_year(d) for d in ef.fiscal_period_end],
                 fiscal_period_end=ef.fiscal_period_end,
                 revenue=ef.revenue,
                 net_income=ef.net_income,
