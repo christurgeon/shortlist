@@ -9,7 +9,6 @@ import csv
 import io
 import json
 import os
-import urllib.request
 import warnings
 import zipfile
 from datetime import date
@@ -160,9 +159,16 @@ def ensure_quarters(quarters, cache_dir: str, identity: str) -> list[Path]:
             try:
                 # www.sec.gov draws on the shared budget: few but very large requests.
                 sec_throttle()("dera")
-                req = urllib.request.Request(dera_zip_url(q), headers={"User-Agent": identity})
-                with urllib.request.urlopen(req, timeout=120) as r:
-                    tmp.write_bytes(r.read())
+                import httpx  # lazy: only for live runs
+                # httpx quotes an illegal header value in its error, and stray whitespace
+                # makes one. Bytes, because httpx accepts only ASCII in a str value.
+                agent = identity.strip().encode("latin-1")
+                with httpx.stream("GET", dera_zip_url(q), headers={"User-Agent": agent},
+                                  timeout=120, follow_redirects=True) as r:
+                    r.raise_for_status()
+                    with tmp.open("wb") as fh:
+                        for chunk in r.iter_bytes():
+                            fh.write(chunk)
                 # A 200 can carry an SEC block page or an error body that is not a ZIP.
                 # Cached, it would raise BadZipFile on every later run. The atomic write
                 # guards truncation, not complete garbage.
@@ -179,7 +185,9 @@ def ensure_quarters(quarters, cache_dir: str, identity: str) -> list[Path]:
                               stacklevel=2)
                 continue
             except Exception as exc:  # noqa: BLE001 -- absent quarter degrades history
-                warnings.warn(f"dera: {q} unavailable: {redact_secrets(str(exc))}",
+                # An httpx timeout can have no text, so name its type.
+                warnings.warn(f"dera: {q} unavailable: "
+                              f"{redact_secrets(str(exc)) or type(exc).__name__}",
                               stacklevel=2)
                 continue
             finally:

@@ -2,6 +2,9 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
+import httpx
+import pytest
+
 from shortlist.edgar import dera
 from shortlist.edgar.dera import dera_zip_url, load_index, parse_dera_tsvs, quarters_back
 from shortlist.edgar.insider import parse_form4_xml
@@ -197,22 +200,67 @@ def test_total_failure_never_caches_and_retries(tmp_path, monkeypatch):
     assert len(calls) == 2, "a failed build must retry, never short-circuit on a cache"
 
 
+def _serve(monkeypatch, handler):
+    """Route `httpx.stream` through a MockTransport."""
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(httpx, "stream", client.stream)
+
+
+def test_download_streams_the_exact_bytes(tmp_path, monkeypatch):
+    body = _zip_at(tmp_path / "source.zip").read_bytes()
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, content=iter([body[:100], body[100:]]))
+
+    _serve(monkeypatch, handler)
+    cache = tmp_path / "cache"
+    got = dera.ensure_quarters(["2025q1"], str(cache), "  Name me@x.com\n")
+    assert got == [cache / "2025q1_form345.zip"]
+    assert got[0].read_bytes() == body
+    assert list(cache.iterdir()) == got
+    assert str(seen[0].url) == dera_zip_url("2025q1")
+    assert seen[0].headers["User-Agent"] == "Name me@x.com"
+
+
+def test_download_follows_a_redirect(tmp_path, monkeypatch):
+    body = _zip_at(tmp_path / "source.zip").read_bytes()
+
+    def handler(request):
+        if request.url.path == "/moved.zip":
+            return httpx.Response(200, content=body)
+        return httpx.Response(302, headers={"Location": "/moved.zip"})
+
+    _serve(monkeypatch, handler)
+    got = dera.ensure_quarters(["2025q1"], str(tmp_path / "cache"), "ua")
+    assert [p.read_bytes() for p in got] == [body]
+
+
+def _broken_body():
+    yield b"PK\x03\x04"
+    raise httpx.ReadError("connection reset")
+
+
+@pytest.mark.parametrize("respond", [
+    lambda: httpx.Response(404),
+    lambda: httpx.Response(200, content=_broken_body()),
+], ids=["404", "mid-stream error"])
+def test_a_failed_download_leaves_no_file(tmp_path, monkeypatch, respond):
+    _serve(monkeypatch, lambda request: respond())
+    with pytest.warns(UserWarning, match="2025q1 unavailable"):
+        assert dera.ensure_quarters(["2025q1"], str(tmp_path), "ua") == []
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_a_non_zip_response_is_not_cached(tmp_path, monkeypatch):
     """An SEC block page or edge-cache error body arrives as a 200. Cached, it would raise
     BadZipFile on every later run with no self-healing."""
-    import io as _io
-
-    from shortlist.edgar import dera
-
-    class _Resp(_io.BytesIO):
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-
-    monkeypatch.setattr(dera.urllib.request, "urlopen",
-                        lambda *a, **k: _Resp(b"<html>Request Rate Threshold Exceeded</html>"))
+    _serve(monkeypatch, lambda request: httpx.Response(
+        200, content=b"<html>Request Rate Threshold Exceeded</html>"))
     got = dera.ensure_quarters(["2025q1"], str(tmp_path), "ua")
     assert got == []
-    assert list(tmp_path.glob("*.zip")) == [], "a non-ZIP payload must not be persisted"
+    assert list(tmp_path.iterdir()) == [], "a non-ZIP payload must not be persisted"
 
 
 def test_one_corrupt_archive_degrades_only_its_own_quarter(tmp_path, monkeypatch):
