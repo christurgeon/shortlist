@@ -1,7 +1,7 @@
 import yaml
 from pathlib import Path
 
-from shortlist.research.assess import _insider_line, _build_user_prompt
+from shortlist.research.prompt import _insider_line, _build_user_prompt
 from shortlist.research.models import FilingBundle, FilingText
 from shortlist.data.models import TickerSnapshot, Insider, InsiderTxn
 from shortlist.data.bridge import snapshot_to_metrics

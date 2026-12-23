@@ -1,6 +1,6 @@
 from shortlist.models import StockMetrics
 from shortlist.research.gov_contracts import context_line
-from shortlist.research import assess
+from shortlist.research import prompt
 
 
 def _m(**kw):
@@ -59,12 +59,12 @@ class _Card:
 def test_quant_context_includes_gov_line():
     m = _m(gov_contract_ttm_usd=1.2e10, gov_contract_to_revenue=0.18,
            gov_contract_match_confidence=0.98)
-    out = assess._quant_context(_Card(m), "", None, CFG)
+    out = prompt._quant_context(_Card(m), "", None, CFG)
     assert "Government contracts" in out
 
 
 def test_quant_context_omits_gov_line_when_none():
-    out = assess._quant_context(_Card(_m()), "", None, CFG)
+    out = prompt._quant_context(_Card(_m()), "", None, CFG)
     assert "Government contracts" not in out
 
 

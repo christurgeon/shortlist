@@ -174,7 +174,7 @@ def test_lowest_numbered_ex99_wins_and_bare_ex99_sorts_first():
 
 
 def test_whitespace_is_collapsed_on_ingest():
-    """§2.3: collapse recovers 47-85% of exhibit bytes and is free — `assess._norm`
+    """§2.3: collapse recovers 47-85% of exhibit bytes and is free — `grounding._norm`
     already collapses whitespace on both sides at verification."""
     f = _Filing("2026-07-30", items="2.02",
                 exhibits=[_Att("EX-99.1", "Revenue\n\n   rose\t\t8%.")])

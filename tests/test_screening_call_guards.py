@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from shortlist.models import Coverage
 from shortlist.research.models import ScreeningCall, QualitativeAssessment, Conflict
-from shortlist.research.assess import apply_guards
+from shortlist.research.guards import apply_guards
 
 CFG = {"research": {"screening_call": {
     "gate_clamp": {"_default": "HOLD", "negative_fcf": "AVOID", "over_leveraged": "AVOID"},

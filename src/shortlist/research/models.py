@@ -143,7 +143,7 @@ class StatementNote:
 
     `text` is PURE FILING TEXT: anything mixed in becomes quotable and could pass
     quote-verification as a filing fact. `truncated` is therefore only a FLAG;
-    `assess._build_user_prompt` renders it as a "(TRUNCATED …)" suffix on the prompt
+    `prompt._build_user_prompt` renders it as a "(TRUNCATED …)" suffix on the prompt
     header, outside every segment, so the model can tell a severed maturity ladder from a
     complete one."""
     form: str                      # "10-K" | "10-Q"

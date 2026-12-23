@@ -234,7 +234,8 @@ def test_facts_from_proxy_award_timing_concern():
 
 # --- assess.py wiring: prompt-only injection + byte-identity when disabled ----
 
-from shortlist.research import assess
+from shortlist.research import assess, prompt_text
+from shortlist.research import prompt as prompt_mod
 from shortlist.research.models import FilingBundle, FilingText, default_valid_signals
 
 
@@ -251,7 +252,7 @@ _ENABLED = {"research": {"proxy": {"enabled": True, "max_holders": 3, "control_p
 def test_proxy_line_in_prompt_but_not_haystack():
     facts = _facts(peo_name="Tim Cook", peo_total_comp=74e6)
     b = _bundle()
-    prompt = assess._build_user_prompt(b, _ENABLED, None, proxy_facts=facts)
+    prompt = prompt_mod._build_user_prompt(b, _ENABLED, None, proxy_facts=facts)
     assert "Proxy (DEF 14A" in prompt and "Tim Cook" in prompt
     # the grounding corpus must NEVER contain the proxy line (quote-verification guard)
     assert "Proxy (DEF 14A" not in b.haystack()
@@ -260,18 +261,18 @@ def test_proxy_line_in_prompt_but_not_haystack():
 def test_proxy_line_absent_when_disabled():
     facts = _facts(peo_name="Tim Cook", peo_total_comp=74e6)
     cfg = {"research": {"proxy": {"enabled": False}}}
-    assert "Proxy (DEF 14A" not in assess._build_user_prompt(_bundle(), cfg, None,
+    assert "Proxy (DEF 14A" not in prompt_mod._build_user_prompt(_bundle(), cfg, None,
                                                              proxy_facts=facts)
 
 
 def test_proxy_line_absent_when_block_missing():
     facts = _facts(peo_name="Tim Cook", peo_total_comp=74e6)
-    assert "Proxy (DEF 14A" not in assess._build_user_prompt(_bundle(), {"research": {}},
+    assert "Proxy (DEF 14A" not in prompt_mod._build_user_prompt(_bundle(), {"research": {}},
                                                              None, proxy_facts=facts)
 
 
 def test_proxy_line_absent_when_no_facts():
-    assert "Proxy (DEF 14A" not in assess._build_user_prompt(_bundle(), _ENABLED, None,
+    assert "Proxy (DEF 14A" not in prompt_mod._build_user_prompt(_bundle(), _ENABLED, None,
                                                              proxy_facts=None)
 
 
@@ -380,13 +381,13 @@ def _run_assess_capture(monkeypatch, proxy_enabled):
 
 def test_system_addendum_and_line_present_when_enabled(monkeypatch):
     cap = _run_assess_capture(monkeypatch, proxy_enabled=True)
-    assert assess.PROXY_SYSTEM_ADDENDUM in cap["system"]
+    assert prompt_text.PROXY_SYSTEM_ADDENDUM in cap["system"]
     assert "Proxy (DEF 14A" in cap["prompt"]
 
 
 def test_system_addendum_and_line_absent_when_disabled(monkeypatch):
     cap = _run_assess_capture(monkeypatch, proxy_enabled=False)
-    assert assess.PROXY_SYSTEM_ADDENDUM not in cap["system"]
+    assert prompt_text.PROXY_SYSTEM_ADDENDUM not in cap["system"]
     assert "Proxy (DEF 14A" not in cap["prompt"]
 
 

@@ -11,7 +11,8 @@ properties that no single module can enforce:
 import pytest
 
 from shortlist.research import filings
-from shortlist.research.assess import _build_user_prompt, _verify_grounding
+from shortlist.research.grounding import _verify_grounding
+from shortlist.research.prompt import _build_user_prompt
 from shortlist.research.cachekey import _PROMPT_MODULES
 from shortlist.research.models import (Conflict, DebtNote, FilingBundle, FilingText,
                                        QualitativeAssessment)
@@ -83,7 +84,7 @@ def test_content_past_the_truncation_cut_cannot_be_quoted():
 
 def test_no_non_filing_marker_is_quotable_from_a_truncated_note():
     """Regression for a real defect. An earlier revision appended " […truncated…]"
-    to the note TEXT; normalized that is 13 chars against assess._MIN_EVIDENCE_CHARS
+    to the note TEXT; normalized that is 13 chars against grounding._MIN_EVIDENCE_CHARS
     = 12, so a model emitting the marker ALONE as evidence got verified=True against
     a real note — non-filing text passing quote-verification, which CLAUDE.md
     forbids. The signal now lives in the prompt header; the segment stays pure

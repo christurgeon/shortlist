@@ -6,7 +6,7 @@ quote — which would make `verified=True` mean the opposite of what it says.
 """
 from __future__ import annotations
 
-from shortlist.research.assess import _build_user_prompt
+from shortlist.research.prompt import _build_user_prompt
 from shortlist.research.models import ControlsFinding, FilingBundle, FilingText
 
 _QUOTE = ("Based on that evaluation, management concluded that our internal control "

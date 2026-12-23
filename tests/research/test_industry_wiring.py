@@ -8,11 +8,12 @@ import pytest
 
 from shortlist import research
 from shortlist.models import ScoreCard, StockMetrics
-from shortlist.research import assess, cachekey, consensus, expectations, industry
+from shortlist.research import cachekey, consensus, expectations, industry
 from shortlist.research import industry_fetch as fetch
 from shortlist.research.industry import GuidanceRow, IndustrySection
 from shortlist.research.models import (FilingBundle, FilingText, Moat, QualitativeAssessment,
                                        ScreeningCall, Thesis)
+from shortlist.research.prompt import _build_user_prompt
 
 CARD = SimpleNamespace(ticker="INTU", composite=90.0, confidence=1.0, scored=True, gates=[],
                        passed=True, sic_bucket="unknown",
@@ -91,8 +92,8 @@ def test_prompt_and_brief_key_are_identical_on_or_off(tmp_path):
     assert cachekey.brief_key(_bundle(), CARD, config=on) == \
         cachekey.brief_key(_bundle(), CARD, config=off)
     card = ScoreCard("INTU", 90.0, *[None] * 7, metrics=CARD.metrics)
-    prompt = assess._build_user_prompt(_bundle(), on, card)
-    assert prompt and prompt == assess._build_user_prompt(_bundle(), off, card)
+    prompt = _build_user_prompt(_bundle(), on, card)
+    assert prompt and prompt == _build_user_prompt(_bundle(), off, card)
 
 
 def test_result_is_reported_before_the_stage_runs(tmp_path, stage):

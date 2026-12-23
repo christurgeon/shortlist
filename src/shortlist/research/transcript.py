@@ -18,8 +18,9 @@ from .. import alphavantage as av
 from .._util import period_month
 from . import claude_cli
 from .abstain import log_abstain
-from .assess import _locate, _norm, _parse_payload
 from .consensus import _date
+from .grounding import _locate, _norm
+from .payload import _parse_payload
 
 HEADING = "Earnings call — vendor transcript (Alpha Vantage), not seen by the model"
 NOTE = ("{label}. A second model call summarized the vendor transcript after the brief was "

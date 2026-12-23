@@ -9,7 +9,7 @@ fabrications. See docs/audits/2026-08-17-moat-management-evidence-design.md.
 """
 
 from shortlist.research import report
-from shortlist.research.assess import _locate, _norm, _verify_grounding
+from shortlist.research.grounding import _locate, _norm, _verify_grounding
 from shortlist.research.models import (
     Finding,
     Moat,

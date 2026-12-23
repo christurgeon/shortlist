@@ -1,6 +1,8 @@
+import ast
 import pathlib
 # tests/research/test_cachekey.py
 from datetime import date
+from types import SimpleNamespace
 
 from shortlist.models import StockMetrics
 from shortlist.research import cachekey
@@ -132,7 +134,7 @@ def test_macro_regime_changes_key_and_none_is_safe():
 
 def test_macro_number_move_changes_key_even_at_the_same_regime():
     """A macro number can move without crossing classify_regime's bucket boundary
-    (e.g. VIX 22.0 -> 28.5, still 'neutral'); assess._macro_line prints the raw
+    (e.g. VIX 22.0 -> 28.5, still 'neutral'); prompt._macro_line prints the raw
     number into the brief, so the cache key must react to it too — previously
     only the bucketed regime string was hashed."""
     cfg = {"research": {"cache": {"max_age_days": 1, "price_band_pct": 0.03},
@@ -230,7 +232,8 @@ def test_prompt_fingerprint_covers_more_than_assess():
     """The fingerprint must span every prompt-shaping module (SCHEMA_HINT lives
     in models.py; the aux context lines live in their own modules)."""
     assert set(cachekey._PROMPT_MODULES) >= {
-        "assess", "models", "reverse_dcf", "coverage_caveat", "proxy",
+        "assess", "payload", "grounding", "prompt_text", "prompt", "guards",
+        "models", "reverse_dcf", "coverage_caveat", "proxy",
         "gov_contracts", "lobbying", "earnings", "riskdiff",
         "filings", "textsim"}
 
@@ -259,7 +262,7 @@ class _Coverage:
 
 def test_coverage_provider_status_changes_key():
     """Same null axis, different WHY (402 gated vs 429 rate-limited) must not
-    read as identical — assess.py renders the reason string into the prompt
+    read as identical — prompt.py renders the reason string into the prompt
     (`_data_gaps_line` / `coverage_caveat._short_reason`)."""
     gated = _Card(metrics=_M(),
                   coverage=_Coverage(providers={"fmp": "gated_402"}, unavailable=["value"]))
@@ -335,6 +338,34 @@ def test_every_context_line_module_is_hashed():
         "Their wording could change without busting the brief cache.")
 
 
+def _research_imports(path: pathlib.Path) -> set:
+    """The `shortlist.research` modules that one module imports, at any depth in its AST."""
+    names = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.level == 1:
+            names.update([node.module] if node.module else [a.name for a in node.names])
+    return names
+
+
+def test_every_module_that_assess_depends_on_is_hashed():
+    """A new prompt, grounding or guard module changes the brief, so it must bust the cache."""
+    root = pathlib.Path(cachekey.__file__).parent
+    split = ("assess", "payload", "grounding", "prompt_text", "prompt", "guards")
+    deps = set(split).union(*(_research_imports(root / f"{name}.py") for name in split))
+    deps -= {"claude_cli"}              # the CLI runner moves bytes and shapes none
+    missing = deps - set(cachekey._PROMPT_MODULES)
+    assert not missing, f"missing from _PROMPT_MODULES: {sorted(missing)}"
+
+
+def test_the_gaps_and_macro_lines_are_not_empty_in_the_digest_inputs():
+    """Both helpers turn an error into "", which would silently remove text from the key."""
+    card = _Card(metrics=_M(), coverage=_Coverage(providers={"fmp": "gated_402"}, unavailable=["value"]))
+    assert "DATA GAPS" in cachekey._gaps_line(card, CFG)
+    macro = SimpleNamespace(vix=22.0)
+    cfg = {"research": {"macro": {"enabled": True}}}
+    assert "VIX 22.00" in cachekey._macro_summary_line(macro, cfg)
+
+
 def _trend_key(cfg=CFG, **kw):
     return _key(_Card(metrics=_M(**{"price_vs_200dma": -0.18, "rel_strength_6m": -0.24, **kw})),
                 cfg=cfg)
@@ -356,12 +387,12 @@ def test_digest_drops_the_price_trend_when_the_price_band_is_zero():
 
 def test_each_prompt_context_line_is_in_the_digest(monkeypatch):
     """`_aux_lines` turns a renderer error into "", so check the text, not only the count."""
-    from shortlist.research import assess
+    from shortlist.research import prompt as prompt_mod
 
-    keys = [key for _, key in assess.CONTEXT_LINES]
+    keys = [key for _, key in prompt_mod.CONTEXT_LINES]
     assert keys == ["gov_contracts", "lobbying", "earnings", "inventory", "analyst_revision",
                     "beneish"]
-    for mod, key in assess.CONTEXT_LINES:
+    for mod, key in prompt_mod.CONTEXT_LINES:
         monkeypatch.setattr(mod, "context_line", lambda m, cfg, _k=key: f"{_k} line {cfg['v']}")
     config = {"research": {k: {"v": i} for i, k in enumerate(keys)}}
     lines = [f"{k} line {i}" for i, k in enumerate(keys)]
@@ -369,5 +400,5 @@ def test_each_prompt_context_line_is_in_the_digest(monkeypatch):
 
     tenk = FilingText("X", "acc", "d", business="b")
     bundle = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc", filing_date="d")
-    prompt = assess._build_user_prompt(bundle, config, _Card(metrics=StockMetrics(ticker="X")))
+    prompt = prompt_mod._build_user_prompt(bundle, config, _Card(metrics=StockMetrics(ticker="X")))
     assert "\n".join(lines) in prompt

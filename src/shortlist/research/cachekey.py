@@ -8,7 +8,7 @@ THREE PARTS, each guarding a different failure mode:
 
 1. `PROMPT_FINGERPRINT`: a hash of the SOURCE of every module that shapes the prompt or
    the guards, plus the `research` config block. Hashing only `_build_user_prompt` or
-   `assess.py` misses callees (`inspect.getsource` does not follow calls) and modules
+   `prompt.py` misses callees (`inspect.getsource` does not follow calls) and modules
    such as models.py that contribute `SCHEMA_HINT`. Config is in the hash because
    `research.max_chars`, `research.model` and the `max_*` caps shape the prompt.
 
@@ -33,7 +33,7 @@ from datetime import date
 from typing import Any, Optional
 
 from .._util import utc_today
-from .assess import CONTEXT_LINES
+from .prompt import CONTEXT_LINES, _data_gaps_line, _macro_line
 
 _FINGERPRINT_FALLBACK = "00000000"
 
@@ -56,7 +56,8 @@ _CONFIDENCE_STEP = 0.05
 # `research.peers.in_prompt`. Their wording must not change under a cached brief. The
 # `durability` and `news` renderers are not named `context_line`, so tests of their own cover
 # them. `capital_allocation` is absent on purpose; see its module docstring.
-_PROMPT_MODULES = ("assess", "models", "reverse_dcf", "coverage_caveat", "proxy",
+_PROMPT_MODULES = ("assess", "payload", "grounding", "prompt_text", "prompt", "guards",
+                   "models", "reverse_dcf", "coverage_caveat", "proxy",
                    "gov_contracts", "lobbying", "earnings", "inventory", "riskdiff",
                    "analyst_revision", "options", "earnings_moves", "controls",
                    "filings", "textsim", "eightk", "notes", "durability", "news",
@@ -161,7 +162,7 @@ def _s(v: Any) -> str:
 
 
 def _aux_lines(m, config: Optional[dict]) -> list[str]:
-    """The `assess.CONTEXT_LINES`, RENDERED, so a field added inside a line is covered
+    """The `prompt.CONTEXT_LINES`, RENDERED, so a field added inside a line is covered
     automatically. All are pure and network-free. Any failure degrades to "" and never raises."""
     rcfg = (config or {}).get("research") or {}
     out = []
@@ -174,10 +175,9 @@ def _aux_lines(m, config: Optional[dict]) -> list[str]:
 
 
 def _gaps_line(card, config: Optional[dict]) -> str:
-    """The rendered DATA GAPS line (`assess._data_gaps_line`, built from
+    """The rendered DATA GAPS line (`prompt._data_gaps_line`, built from
     `card.coverage`/`card.abstentions` via `coverage_caveat.coverage_caveats`), hashed
-    as the RENDERED string like `_aux_lines`. `assess` does not import `cachekey`, so the
-    import cannot cycle. Mirrors `_build_user_prompt`'s `screening_call.enabled` gate, so
+    as the RENDERED string like `_aux_lines`. Mirrors `_build_user_prompt`'s `screening_call.enabled` gate, so
     the digest reacts only to a line the prompt would render. Any failure degrades to ""
     and never raises."""
     if card is None:
@@ -186,14 +186,13 @@ def _gaps_line(card, config: Optional[dict]) -> str:
     if not scfg.get("enabled", True):
         return ""
     try:
-        from .assess import _data_gaps_line
         return _s(_data_gaps_line(card))
     except Exception:
         return ""
 
 
 def _macro_summary_line(macro, config: Optional[dict]) -> str:
-    """The rendered macro-backdrop line (`assess._macro_line`), hashed as the
+    """The rendered macro-backdrop line (`prompt._macro_line`), hashed as the
     RENDERED string, so a same-day move in a printed macro number busts the key even when
     `classify_regime`'s bucket does not change. Degrades to "" (no macro, line disabled,
     or any failure) and never raises."""
@@ -201,7 +200,6 @@ def _macro_summary_line(macro, config: Optional[dict]) -> str:
         return ""
     rcfg = ((config or {}).get("research") or {}).get("macro") or {}
     try:
-        from .assess import _macro_line
         return _s(_macro_line(macro, rcfg))
     except Exception:
         return ""

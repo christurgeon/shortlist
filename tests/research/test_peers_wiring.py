@@ -14,6 +14,7 @@ from shortlist.research import cachekey, capital_allocation, peers, report
 from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import (FilingBundle, FilingText, Moat, PeerRow, PeerTable,
                                        QualitativeAssessment, Thesis)
+from shortlist.research.prompt_text import PEERS_SYSTEM_ADDENDUM
 
 TABLE = PeerTable(status=peers.SHOWN, as_of="2026-11-02 14:00 UTC", ticker="ACME",
                   basis="Peer source: Finnhub sub-industry.", peers=["AAA", "BBB", "CCC"],
@@ -127,10 +128,10 @@ def test_the_prompt_line_and_its_destination_clause_appear_only_with_a_shown_tab
         assess_mod.assess(None, _bundle(), CONFIG, runner=runner, peer_table=table)
     assert prompts[0] == prompts[1] and systems[0] == systems[1]
     assert prompts[2] == prompts[0] + "\n\n" + peers.context_line(TABLE)
-    assert systems[2] == systems[0] + assess_mod.PEERS_SYSTEM_ADDENDUM
+    assert systems[2] == systems[0] + PEERS_SYSTEM_ADDENDUM
     line = peers.context_line(TABLE)
     assert "NOT filing text" in line and "P/E (TTM) 15.0x vs peer median 20.0x (n=3, lowest of 4)" in line
-    assert "'peers'" in assess_mod.PEERS_SYSTEM_ADDENDUM
+    assert "'peers'" in PEERS_SYSTEM_ADDENDUM
 
 
 def test_the_peers_entry_is_kept_on_top_of_the_reconciliation_ceiling():
