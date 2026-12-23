@@ -3,9 +3,11 @@ margins, load-once locks (thundering herd), FINRA page cap, corrupt-store
 resilience, and the collector's per-source exception shim."""
 from __future__ import annotations
 
+import ast
 import asyncio
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -120,7 +122,7 @@ def test_govcontracts_name_index_loads_once_under_concurrency(monkeypatch, tmp_p
         await asyncio.sleep(0.01)
         return {"0": {"ticker": "LMT", "title": "Lockheed Martin Corp"}}
 
-    monkeypatch.setattr("shortlist.backtest.xbrl.fetch_company_tickers_raw", fake_raw)
+    monkeypatch.setattr("shortlist.edgar.cik_tickers.fetch_company_tickers_raw", fake_raw)
     src = GovContractsSource(config={"gov_contracts": {"cache_dir": str(tmp_path)}})
     # Unknown ticker -> fetch() returns right after the name load: no HTTP needed.
     results = asyncio.run(_gather_fetches(src, 8, ticker="ZZZ"))
@@ -134,7 +136,7 @@ def test_name_index_load_error_is_reported_per_source(monkeypatch, tmp_path, cls
     async def boom(client, cache_dir, month):
         raise RuntimeError("sec down")
 
-    monkeypatch.setattr("shortlist.backtest.xbrl.fetch_company_tickers_raw", boom)
+    monkeypatch.setattr("shortlist.edgar.cik_tickers.fetch_company_tickers_raw", boom)
     src = cls(config={section: {"cache_dir": str(tmp_path)}})
     res = asyncio.run(_gather_fetches(src, 1, ticker="LMT"))[0]
     assert res.errors == [f"{section}: sec down"]
@@ -238,3 +240,12 @@ def test_collector_multi_ticker_run_survives_one_source_raising():
     for s in snaps:
         assert any(e.startswith("boom:") for e in s.errors)
         assert s.coverage() > 0                         # mock data intact
+
+
+def test_sources_do_not_import_the_backtest():
+    root = Path(__file__).resolve().parents[1] / "src/shortlist/data/sources"
+    bad = [f"{p.name}:{n.lineno}" for p in sorted(root.glob("*.py"))
+           for n in ast.walk(ast.parse(p.read_text()))
+           if isinstance(n, (ast.Import, ast.ImportFrom))
+           and "backtest" in f"{getattr(n, 'module', '')} {[a.name for a in n.names]}"]
+    assert not bad

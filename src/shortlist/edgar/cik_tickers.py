@@ -1,4 +1,6 @@
-"""CIK -> ticker resolver, common-stock preferred. Reads SEC `company_tickers.json`.
+"""The one place that downloads SEC `company_tickers.json`, with its CIK -> ticker and
+ticker -> title indexes. `load_raw_company_tickers` is sync, day-cached and never raises.
+`fetch_company_tickers_raw` is async, month-cached and raises.
 
 The file lists the common stock FIRST per CIK, so first-occurrence is authoritative. The
 suffix backstop is sibling-relative ONLY — a blanket "de-prioritize W/U/R/-P" rule would
@@ -6,7 +8,9 @@ mis-bind liquid issuers to a foreign-OTC (*F) or preferred sibling.
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 import threading
 import time
@@ -74,6 +78,19 @@ def resolve_ticker(cik: str | int, index: dict[str, str]) -> str | None:
         return index.get(_norm_cik(cik))
     except (TypeError, ValueError):
         return None
+
+
+def build_name_index(raw: dict) -> dict[str, str]:
+    """{TICKER -> registrant title} from SEC company_tickers.json (rows carry
+    `ticker` + `title`). Skips rows missing either field."""
+    idx = {}
+    for row in raw.values():
+        tk = str(row.get("ticker", "")).upper()
+        title = row.get("title")
+        if not tk or not title:
+            continue
+        idx[tk] = str(title)
+    return idx
 
 
 def reset_resolver_cache() -> None:
@@ -177,3 +194,26 @@ def load_cik_to_ticker(identity: str, *, cache_dir: str = ".cache/sec_tickers",
         with _memo_lock:
             _memo[key] = index
     return index
+
+
+async def fetch_company_tickers_raw(client, *, cache_dir: str, month: str) -> dict:
+    """Raw company_tickers.json for `month` (YYYY-MM), cached on disk for that month. Raises on
+    a failed fetch. It must not fall back to another file: a backtest needs one fixed map.
+    SEC_IDENTITY, when set, replaces the client's User-Agent on this request only: some
+    callers use the same client for hosts that must not get the contact email."""
+    cp = Path(cache_dir) / f"company_tickers-{month}.json"
+    try:
+        if cp.exists():
+            return json.loads(cp.read_text())
+    except (ValueError, OSError):
+        pass
+    # httpx quotes an illegal header value in its error, and stray whitespace makes one.
+    identity = " ".join(os.environ.get("SEC_IDENTITY", "").split())
+    sec_throttle()("company_tickers")
+    resp = await client.get(_TICKERS_URL,
+                            headers={"User-Agent": identity} if identity else None)
+    resp.raise_for_status()
+    raw = resp.json()
+    with contextlib.suppress(Exception):   # cache write failure is non-fatal
+        atomic_write_text(cp, json.dumps(raw))
+    return raw

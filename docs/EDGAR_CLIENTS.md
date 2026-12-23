@@ -47,6 +47,10 @@ requests/second fair-access limit. Every sec.gov client here passes a consumer l
 cached ticker map up to 7 days old. The built map is memoised per day
 (`reset_resolver_cache()` clears it).
 
+`fetch_company_tickers_raw` is the async loader (label `company_tickers`). It keeps one file for
+each month and raises on failure. The backtest, lobbying and contracts sources use it. Do not add
+the stale fallback: a backtest needs one fixed map.
+
 ## One ticker, two registrants (`edgar/registrant.py`)
 
 After a reorganisation, one ticker can have two SEC company numbers. The old one keeps the annual

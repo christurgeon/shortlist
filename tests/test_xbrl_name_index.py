@@ -1,4 +1,4 @@
-from shortlist.backtest.xbrl import build_name_index
+from shortlist.edgar.cik_tickers import build_name_index
 
 
 def test_build_name_index_maps_ticker_to_title():
