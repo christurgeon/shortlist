@@ -80,47 +80,29 @@ def _flag_block(flags_cfg: Optional[dict], name: str) -> Optional[dict]:
     return block if _enabled(block) else None
 
 
+def _base_axis(legs: list[_Leg], t: dict) -> list[Optional[float]]:
+    return [_norm(lg.value, *t[lg.tkey]) for lg in legs]
+
+
+# These axes are the base legs without the optional ones: the leg builders get no config.
 def quality_score(m: StockMetrics, t: dict) -> Optional[float]:
-    return _avg([
-        _norm(m.roe, *t["roe"]),
-        _norm(m.net_margin, *t["net_margin"]),
-        _norm(m.interest_coverage, *t["interest_coverage"]),
-        _norm(m.debt_to_equity, *t["debt_to_equity"]),
-    ])
+    return _avg(_base_axis(_quality_legs(m), t))
 
 
 def moat_score(m: StockMetrics, t: dict) -> Optional[float]:
-    return _avg([
-        _norm(m.gross_margin, *t["gross_margin"]),
-        _norm(m.gross_margin_stability, *t["gross_margin_stability"]),
-        _norm(m.roic_5y_avg if m.roic_5y_avg is not None else m.roic, *t["roic"]),
-    ])
+    return _avg(_base_axis(_moat_legs(m), t))
 
 
 def growth_score(m: StockMetrics, t: dict) -> Optional[float]:
-    return _avg([
-        _norm(m.revenue_cagr, *t["revenue_cagr"]),
-        _norm(m.fcf_cagr, *t["fcf_cagr"]),
-        _norm(m.eps_cagr, *t["eps_cagr"]),
-        _norm(m.revenue_growth_persistence, *t["revenue_growth_persistence"]),
-    ])
+    return _avg(_base_axis(_growth_legs(m), t))
 
 
 def momentum_score(m: StockMetrics, t: dict) -> Optional[float]:
-    return _avg([
-        _norm(m.price_vs_200dma, *t["price_vs_200dma"]),
-        _norm(m.rel_strength_6m, *t["rel_strength_6m"]),
-        _norm(m.eps_revision, *t["eps_revision"]),
-    ])
+    return _avg(_base_axis(_momentum_legs(m), t))
 
 
 def _value_components(m: StockMetrics, t: dict) -> list[Optional[float]]:
-    return [
-        _norm(m.upside_to_target(), *t["upside_to_target"]),
-        _norm(m.fcf_yield, *t["fcf_yield"]),
-        _norm(m.pe_vs_history(), *t["pe_vs_history"]),
-        _norm(_scorable_peg(m), *t["peg"]),
-    ]
+    return _base_axis(_value_legs(m), t)
 
 
 def value_score(m: StockMetrics, t: dict) -> Optional[float]:
