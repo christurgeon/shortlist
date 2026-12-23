@@ -1,6 +1,3 @@
-import yaml
-from pathlib import Path
-
 from shortlist.research.prompt import _insider_line, _build_user_prompt
 from shortlist.research.models import FilingBundle, FilingText
 from shortlist.data.models import TickerSnapshot, Insider, InsiderTxn
@@ -138,7 +135,6 @@ def test_assess_threads_card_metrics_insider_recent_into_prompt(monkeypatch):
     assert captured.get("insider_recent") == _TRADES
 
 
-def test_config_has_insider_detail_block():
-    cfg = yaml.safe_load(Path("config.yaml").read_text())
-    assert cfg["research"]["insider_detail"]["enabled"] is True
-    assert cfg["research"]["insider_detail"]["max_items"] >= 1
+def test_config_has_insider_detail_block(shipped_config):
+    assert shipped_config["research"]["insider_detail"]["enabled"] is True
+    assert shipped_config["research"]["insider_detail"]["max_items"] >= 1

@@ -1,8 +1,10 @@
 import tempfile
+from pathlib import Path
 
 import pytest
 
 from shortlist import cache as cache_mod
+from shortlist.config import load_config
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -13,6 +15,12 @@ def _contain_mkdtemp(tmp_path_factory):
     tempfile.tempdir = str(tmp_path_factory.mktemp("mkdtemp"))
     yield
     tempfile.tempdir = old
+
+
+@pytest.fixture
+def shipped_config():
+    """The repository's config.yaml, loaded again for each test because tests mutate it."""
+    return load_config(Path(__file__).resolve().parents[1] / "config.yaml")
 
 
 @pytest.fixture(autouse=True)

@@ -1,6 +1,3 @@
-import yaml
-from pathlib import Path
-
 from shortlist.models import StockMetrics
 from shortlist.cache import ttl_for
 from shortlist.research import prompt
@@ -11,9 +8,8 @@ def test_earnings_endpoints_cache_mapped():
     assert ttl_for("finnhub", "calendar/earnings", {}) == 21600   # quote 6h
 
 
-def test_config_has_earnings_research_block():
-    cfg = yaml.safe_load(Path("config.yaml").read_text())
-    assert cfg["research"]["earnings"]["enabled"] is True
+def test_config_has_earnings_research_block(shipped_config):
+    assert shipped_config["research"]["earnings"]["enabled"] is True
 
 
 class _Card:
