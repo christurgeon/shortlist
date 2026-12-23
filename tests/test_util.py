@@ -3,7 +3,7 @@ import threading
 import pytest
 
 from shortlist._util import (first, from_millions, pct, pick, retry_after_seconds,
-                             run_with_deadline)
+                             retry_wait, run_with_deadline)
 
 
 def test_pick_returns_first_present_key():
@@ -70,6 +70,23 @@ def test_from_millions_scales_to_absolute_dollars():
 def test_from_millions_none_for_non_numeric():
     assert from_millions(None) is None
     assert from_millions("1000") is None
+
+
+@pytest.mark.parametrize("status,retried", [
+    (200, False), (404, False), (429, True), (499, False),
+    (500, True), (599, True), (600, False)])
+@pytest.mark.parametrize("header,override", [
+    (None, None), ("7", 7.0), ("junk", None), ("9999", 30.0)])
+def test_retry_wait_table(status, retried, header, override):
+    for attempt in range(4):
+        expected = None
+        if retried and attempt < 3:
+            expected = override if override is not None else float(2 ** attempt)
+        assert retry_wait(status, header, attempt, 3) == expected
+
+
+def test_retry_wait_with_no_retries_never_retries():
+    assert retry_wait(429, "1", 0, 0) is None
 
 
 def test_retry_after_seconds_numeric_header():
