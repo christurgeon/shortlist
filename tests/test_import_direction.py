@@ -74,12 +74,14 @@ from ..research.assess import assess
 def lazy():
     from ..data import merge_snapshots
     from . import cik
+    from ..bot import notify
 """
     assert _violations(source, "shortlist.edgar.planted") == {
         "shortlist.forecast.panel",
         "shortlist.backtest",
         "shortlist.research.assess.assess",
         "shortlist.data.merge_snapshots",
+        "shortlist.bot.notify",
     }
     assert _violations("from .backtest import x", "shortlist.data", is_package=True) == set()
     assert _violations("from .backtest import x", "shortlist", is_package=True) == {

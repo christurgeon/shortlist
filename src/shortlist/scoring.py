@@ -84,7 +84,7 @@ def _base_axis(legs: list[_Leg], t: dict) -> list[Optional[float]]:
     return [_norm(lg.value, *t[lg.tkey]) for lg in legs]
 
 
-# These axes are the base legs without the optional ones: the leg builders get no config.
+# These axes have no opt-in legs: the leg builders get no config.
 def quality_score(m: StockMetrics, t: dict) -> Optional[float]:
     return _avg(_base_axis(_quality_legs(m), t))
 
