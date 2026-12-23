@@ -8,7 +8,7 @@ implies about a stock, and how this system treats it (scored leg / hard
 gate / advisory flag / discovery-only / research-only).
 
 Completeness is enforced, not hoped for: tests/test_scoring_names.py binds
-scoring.KNOWN_GATES/KNOWN_FLAGS to the emission-site literals, and
+scoring.KNOWN_GATES/KNOWN_FLAGS to the names that scoring emits, and
 tests/bot/test_glossary.py asserts every one of those names resolves via
 lookup() -- adding a gate/flag without documenting it here fails CI.
 

@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from statistics import mean
-from typing import Optional
+from typing import Any, Callable, Optional
 
 from .models import ScoreCard, StockMetrics
 from .sectors import gate_applicable, leg_applicable, resolve_bucket
 from .stats import sue as _stats_sue
 
-# Declarative only: emit sites keep their string literals. CI AST-scans them against
-# these sets, so a new gate/flag must be declared here AND in bot/glossary.py.
+# Declarative only. CI compares these sets with the `check_gates` literals and
+# `_FLAG_RULES`, so a new gate/flag must be declared here AND in bot/glossary.py.
 # Form 144 is not a flag: it is on most names in any 90-day window. It stays in the
 # /deep filing list.
 _FILING_STREAM_FLAGS = ("activist_13d", "recent_8k", "passive_13g",
@@ -506,84 +506,190 @@ def check_gates(m: StockMetrics, g: dict, bucket: str = "unknown",
     return tripped
 
 
-def check_flags(m: StockMetrics, f: dict) -> list[str]:
-    """Soft advisories (parallel to check_gates). None-safe: [] when inputs or config
-    are absent."""
-    out: list[str] = []
-    cs = _flag_block(f, "crowded_short")
-    if cs and m.short_pct_outstanding is not None and m.days_to_cover is not None:
-        fresh = (m.short_data_age_days is None
-                 or m.short_data_age_days <= cs["max_staleness_days"])
-        rising_ok = (not cs.get("require_rising")) or (m.short_interest_rising is True)
-        if (m.short_pct_outstanding >= cs["min_short_pct_outstanding"]
-                and m.days_to_cover >= cs["min_days_to_cover"]
-                and rising_ok and fresh):
-            out.append("crowded_short")
-    # Presence-based; no config thresholds.
-    for attr in _FILING_STREAM_FLAGS:
-        if getattr(m, attr, None):
-            out.append(attr)
-    cb = _flag_block(f, "insider_cluster_buy")
-    if cb and m.insider_distinct_buyers is not None \
-            and m.insider_distinct_buyers >= cb["min_distinct"]:
-        out.append("insider_cluster_buy")
-    ps = _flag_block(f, "planned_sale")
-    if ps and m.insider_planned_sell_value is not None \
-            and m.insider_planned_sell_value >= ps["min_value"]:
-        out.append("planned_sale")
-    dil = _flag_block(f, "dilution")
-    if dil and m.share_count_cagr is not None and m.share_count_cagr >= dil["min_share_cagr"]:
-        out.append("dilution")
+@dataclass(frozen=True)
+class _FlagInputs:
+    """What a flag rule reads besides its own config block. `subs` is unrounded."""
+    m: StockMetrics
+    bucket: str
+    config: dict
+    subs: dict[str, Optional[float]]
+    macro: Any      # MacroContext or None
+
+
+def _fresh_and_rising(blk: dict, age_days: Optional[float], rising: Optional[bool]) -> bool:
+    """An unknown age passes. An unknown trend fails only when `require_rising` is set."""
+    fresh = age_days is None or age_days <= blk["max_staleness_days"]
+    return fresh and (not blk.get("require_rising") or rising is True)
+
+
+def _crowded_short(x: _FlagInputs, blk: dict) -> bool:
+    m = x.m
+    if m.short_pct_outstanding is None or m.days_to_cover is None:
+        return False
+    # Before the thresholds: the order fixes which KeyError a partial block raises.
+    current = _fresh_and_rising(blk, m.short_data_age_days, m.short_interest_rising)
+    return (m.short_pct_outstanding >= blk["min_short_pct_outstanding"]
+            and m.days_to_cover >= blk["min_days_to_cover"]
+            and current)
+
+
+def _insider_cluster_buy(x: _FlagInputs, blk: dict) -> bool:
+    value = x.m.insider_distinct_buyers
+    return value is not None and value >= blk["min_distinct"]
+
+
+def _planned_sale(x: _FlagInputs, blk: dict) -> bool:
+    value = x.m.insider_planned_sell_value
+    return value is not None and value >= blk["min_value"]
+
+
+def _dilution(x: _FlagInputs, blk: dict) -> bool:
+    value = x.m.share_count_cagr
+    return value is not None and value >= blk["min_share_cagr"]
+
+
+def _cash_burn(x: _FlagInputs, blk: dict) -> bool:
     # Surfaced even when the negative_fcf gate excuses a grower.
-    burn = _flag_block(f, "cash_burn")
-    if burn and m.fcf_positive is False:
-        out.append("cash_burn")
-    sh = _flag_block(f, "social_hype")
-    if sh and m.social_mentions is not None:
-        fresh = (m.social_data_age_days is None
-                 or m.social_data_age_days <= sh["max_staleness_days"])
-        rising_ok = (not sh.get("require_rising")) or (m.social_mentions_rising is True)
-        # A None delta passes: a brand-new spike has no 24h baseline.
-        delta_ok = (m.social_mention_delta_pct is None
-                    or m.social_mention_delta_pct >= sh.get("min_mention_delta_pct", 0.0))
-        if (m.social_mentions >= sh["min_mentions"]
-                and rising_ok and delta_ok and fresh):
-            out.append("social_hype")
+    return x.m.fcf_positive is False
 
-    ns = _flag_block(f, "news_spike")
+
+def _social_hype(x: _FlagInputs, blk: dict) -> bool:
+    m = x.m
+    if m.social_mentions is None:
+        return False
+    current = _fresh_and_rising(blk, m.social_data_age_days, m.social_mentions_rising)
+    # A None delta passes: a brand-new spike has no 24h baseline.
+    delta_ok = (m.social_mention_delta_pct is None
+                or m.social_mention_delta_pct >= blk.get("min_mention_delta_pct", 0.0))
+    return m.social_mentions >= blk["min_mentions"] and delta_ok and current
+
+
+def _news_spike(x: _FlagInputs, blk: dict) -> bool:
+    m = x.m
     # Suppressed on truncated names: their counts are lower bounds and always noisy.
-    if ns and m.news_count_7d is not None and not m.news_truncated:
-        fresh = (m.news_data_age_days is None
-                 or m.news_data_age_days <= ns["max_staleness_days"])
-        rising_ok = (not ns.get("require_rising")) or (m.news_flow_rising is True)
-        if m.news_count_7d >= ns["min_count_7d"] and rising_ok and fresh:
-            out.append("news_spike")
+    if m.news_count_7d is None or m.news_truncated:
+        return False
+    current = _fresh_and_rising(blk, m.news_data_age_days, m.news_flow_rising)
+    return m.news_count_7d >= blk["min_count_7d"] and current
 
-    ft = _flag_block(f, "filing_text_change")
-    if ft and m.filing_text_similarity is not None \
-            and m.filing_text_similarity < ft["max_similarity"]:
-        out.append("filing_text_change")
+
+def _filing_text_change(x: _FlagInputs, blk: dict) -> bool:
+    value = x.m.filing_text_similarity
+    return value is not None and value < blk["max_similarity"]
+
+
+def _value_trap(x: _FlagInputs, blk: dict) -> bool:
+    """The optional piotroski sub-block confirms the flag on a deteriorating name and
+    suppresses it on an improving one; suppression wins."""
+    q, gr, val = x.subs.get("quality"), x.subs.get("growth"), x.subs.get("value")
+    if val is None or not val >= blk["min_value_score"]:
+        return False
+    base = ((q is not None and q < blk["max_quality_score"])
+            or (gr is not None and gr < blk["max_growth_score"]))
+    pio = blk.get("piotroski")
+    frac = None
+    if pio and leg_applicable(x.bucket, "piotroski_f", x.config):
+        frac = _piotroski_raw_fraction(x.m, pio.get("min_legs", 4))
+    if frac is None:
+        return base
+    return (base or frac <= pio["confirm_at"]) and not (frac >= pio["suppress_at"])
+
+
+def _falling_knife(x: _FlagInputs, blk: dict) -> bool:
+    """Cheap while the price is below its 200-day average AND lags SPY over 6 months. Cheap
+    means the value sub-score passes the bar both with and without upside-to-target. False on
+    any missing input."""
+    m, val = x.m, x.subs.get("value")
+    if not (_present(val) and val >= blk["min_value_score"]
+            and _present(m.price_vs_200dma) and m.price_vs_200dma < blk["max_price_vs_200dma"]
+            and _present(m.rel_strength_6m)
+            and m.rel_strength_6m <= blk["max_rel_strength_6m"]):
+        return False
+    legs = [lg for lg in _value_legs(m, x.config) if lg.name != "upside_to_target"]
+    ex_upside, _ = _eval_subscore("value", x.bucket, legs, x.config["thresholds"], x.config)
+    return _present(ex_upside) and ex_upside >= blk["min_value_score"]
+
+
+def _altman_distress(x: _FlagInputs, blk: dict) -> bool:
+    return (_present(x.m.altman_z) and x.m.altman_z < blk["max_z"]
+            and leg_applicable(x.bucket, "altman_z", x.config))
+
+
+def _beneish_manipulation(x: _FlagInputs, blk: dict) -> bool:
+    return (_present(x.m.beneish_m) and x.m.beneish_m > blk["min_m"]
+            and leg_applicable(x.bucket, "beneish_m", x.config))
+
+
+def _risk_off_regime(x: _FlagInputs, blk: dict) -> bool:
+    """A risk-off macro AND an exposed (leveraged or cyclical) name. The XBRL backtest
+    cannot validate it: it passes no macro and no SIC."""
+    if x.macro is None or not x.macro.risk_off:
+        return False
+    m = x.m
+    dte_ceil = ((x.config.get("gates") or {}).get("leverage") or {}).get("dte_artifact_ceiling")
+    leveraged = (
+        (m.net_debt_to_ebitda is not None
+         and m.net_debt_to_ebitda > blk["max_net_debt_ebitda"])
+        or (m.debt_to_equity is not None and m.debt_to_equity > 0
+            and m.debt_to_equity > blk["max_debt_to_equity"]
+            and (dte_ceil is None or m.debt_to_equity <= dte_ceil)))
+    cyclical = x.bucket in blk.get("cyclical_buckets", [])
+    return leveraged or cyclical
+
+
+# Flag name -> rule, in the order that ScoreCard.flags reports. A None rule is presence-based:
+# it fires on a truthy StockMetrics field of the same name and has no config block.
+_FLAG_RULES: tuple[tuple[str, Optional[Callable[[_FlagInputs, dict], bool]]], ...] = (
+    ("crowded_short", _crowded_short),
+    *((name, None) for name in _FILING_STREAM_FLAGS),
+    ("insider_cluster_buy", _insider_cluster_buy),
+    ("planned_sale", _planned_sale),
+    ("dilution", _dilution),
+    ("cash_burn", _cash_burn),
+    ("social_hype", _social_hype),
+    ("news_spike", _news_spike),
+    ("filing_text_change", _filing_text_change),
+    ("value_trap", _value_trap),
+    ("falling_knife", _falling_knife),
+    ("altman_distress", _altman_distress),
+    ("beneish_manipulation", _beneish_manipulation),
+    ("risk_off_regime", _risk_off_regime),
+)
+
+
+def check_flags(m: StockMetrics, f: dict, bucket: str = "unknown", config: Optional[dict] = None,
+                subs: Optional[dict[str, Optional[float]]] = None,
+                macro: Any = None) -> list[str]:
+    """Soft advisories in _FLAG_RULES order (parallel to check_gates). `f` is the `flags`
+    config. [] when inputs or config are absent."""
+    x = _FlagInputs(m, bucket, config or {}, subs or {}, macro)
+    out: list[str] = []
+    for name, rule in _FLAG_RULES:
+        if rule is None:
+            # Never read f[name] here: a stray config block must not switch the flag off.
+            fires = getattr(m, name, None)
+        else:
+            blk = _flag_block(f, name)
+            fires = blk is not None and rule(x, blk)
+        if fires:
+            out.append(name)
     return out
+
+
+def _value_trap_abstentions(subs: dict[str, Optional[float]], bucket: str,
+                            config: dict) -> list[dict[str, str]]:
+    """The masked piotroski_f leg of a cheap name, recorded whether or not value_trap fires."""
+    vt = _flag_block(config.get("flags") or {}, "value_trap")
+    val = subs["value"]
+    if (vt and val is not None and val >= vt["min_value_score"] and vt.get("piotroski")
+            and not leg_applicable(bucket, "piotroski_f", config)):
+        return [{"field": "piotroski_f", "reason": "inapplicable", "scope": "leg"}]
+    return []
 
 
 # Composite components, in summation order. Risk is a composite-only tilt kept out of
 # this tuple so it never affects confidence/scored/passed.
 _COMPONENTS = ("quality", "moat", "growth", "momentum", "value", "insider")
-
-
-def _falling_knife(m: StockMetrics, val: Optional[float], bucket: str, config: dict,
-                   blk: Optional[dict]) -> bool:
-    """Cheap while the price is below its 200-day average AND lags SPY over 6 months. Cheap
-    means the value sub-score passes the bar both with and without upside-to-target. False on
-    any missing input."""
-    if not (blk and _present(val) and val >= blk["min_value_score"]
-            and _present(m.price_vs_200dma) and m.price_vs_200dma < blk["max_price_vs_200dma"]
-            and _present(m.rel_strength_6m)
-            and m.rel_strength_6m <= blk["max_rel_strength_6m"]):
-        return False
-    legs = [lg for lg in _value_legs(m, config) if lg.name != "upside_to_target"]
-    ex_upside, _ = _eval_subscore("value", bucket, legs, config["thresholds"], config)
-    return _present(ex_upside) and ex_upside >= blk["min_value_score"]
 
 
 def _subscores(m: StockMetrics, config: dict,
@@ -653,54 +759,8 @@ def score(m: StockMetrics, config: dict, macro=None) -> ScoreCard:
     thin_below = (config.get("ranking") or {}).get("thin_below")
     thin = thin_below is not None and confidence < thin_below
 
-    flags = check_flags(m, config.get("flags") or {})
-    # value_trap: with the optional piotroski sub-block, the fraction suppresses the
-    # flag on improving names and confirms it on deteriorating ones; suppression wins.
-    vt = _flag_block(config.get("flags") or {}, "value_trap")
-    if vt and val is not None and val >= vt["min_value_score"]:
-        base = ((q is not None and q < vt["max_quality_score"])
-                or (gr is not None and gr < vt["max_growth_score"]))
-        pio = vt.get("piotroski")
-        frac = None
-        if pio and leg_applicable(bucket, "piotroski_f", config):
-            frac = _piotroski_raw_fraction(m, pio.get("min_legs", 4))
-        if pio and frac is not None:
-            fire = (base or frac <= pio["confirm_at"]) and not (frac >= pio["suppress_at"])
-        else:
-            fire = base
-        if fire:
-            flags.append("value_trap")
-        if pio and not leg_applicable(bucket, "piotroski_f", config):
-            abst.append({"field": "piotroski_f", "reason": "inapplicable", "scope": "leg"})
-
-    if _falling_knife(m, val, bucket, config,
-                      _flag_block(config.get("flags") or {}, "falling_knife")):
-        flags.append("falling_knife")
-
-    az = _flag_block(config.get("flags") or {}, "altman_distress")
-    if (az and _present(m.altman_z) and m.altman_z < az["max_z"]
-            and leg_applicable(bucket, "altman_z", config)):
-        flags.append("altman_distress")
-
-    bm = _flag_block(config.get("flags") or {}, "beneish_manipulation")
-    if (bm and _present(m.beneish_m) and m.beneish_m > bm["min_m"]
-            and leg_applicable(bucket, "beneish_m", config)):
-        flags.append("beneish_manipulation")
-
-    # risk_off_regime: risk-off macro AND an exposed (leveraged or cyclical) name. Not
-    # validatable by the XBRL backtest, which passes no macro/SIC.
-    ro = _flag_block(config.get("flags") or {}, "risk_off_regime")
-    if ro and macro is not None and macro.risk_off:
-        dte_ceil = ((config.get("gates") or {}).get("leverage") or {}).get("dte_artifact_ceiling")
-        leveraged = (
-            (m.net_debt_to_ebitda is not None
-             and m.net_debt_to_ebitda > ro["max_net_debt_ebitda"])
-            or (m.debt_to_equity is not None and m.debt_to_equity > 0
-                and m.debt_to_equity > ro["max_debt_to_equity"]
-                and (dte_ceil is None or m.debt_to_equity <= dte_ceil)))
-        cyclical = bucket in ro.get("cyclical_buckets", [])
-        if leveraged or cyclical:
-            flags.append("risk_off_regime")
+    flags = check_flags(m, config.get("flags") or {}, bucket, config, subs, macro)
+    abst += _value_trap_abstentions(subs, bucket, config)
 
     return ScoreCard(
         ticker=m.ticker,

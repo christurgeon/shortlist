@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from shortlist import scoring
+from shortlist.data.macro import MacroContext
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.providers.mock import MockProvider
 from shortlist.scoring import (
@@ -915,8 +916,10 @@ def test_falling_knife_ignores_cheapness_that_comes_from_analyst_upside(kw):
 
 def test_falling_knife_value_bar_is_inclusive():
     m, blk = _knife(), FK_CFG["falling_knife"]
-    assert scoring._falling_knife(m, 60.0, "unknown", CONFIG, blk)
-    assert not scoring._falling_knife(m, 59.9, "unknown", CONFIG, blk)
+    at_bar, under_bar = (scoring._FlagInputs(m, "unknown", CONFIG, {"value": v}, None)
+                         for v in (60.0, 59.9))
+    assert scoring._falling_knife(at_bar, blk)
+    assert not scoring._falling_knife(under_bar, blk)
 
 
 @pytest.mark.parametrize("cfg", [
@@ -1180,3 +1183,60 @@ def test_value_plus_evebit_folds_leg_into_average():
     assert value_plus_evebit_score(m, no_band) == value_score(m, no_band)
     m = StockMetrics(ticker="X", fcf_yield=0.04)
     assert value_plus_evebit_score(m, _VALUE_T) == value_score(m, _VALUE_T)
+
+
+# --- flag order -----------------------------------------------------------
+
+FLAG_ORDER = [
+    "crowded_short", "activist_13d", "recent_8k", "passive_13g", "late_filing",
+    "shelf_offering", "sec_comment_letter", "restatement_8k", "auditor_change",
+    "listing_deficiency", "insider_cluster_buy", "planned_sale", "dilution", "cash_burn",
+    "social_hype", "news_spike", "filing_text_change", "value_trap", "falling_knife",
+    "altman_distress", "beneish_manipulation", "risk_off_regime",
+]
+
+# With _all_on() and a risk-off macro, these metrics fire every flag.
+FIRE = dict(
+    short_pct_outstanding=.15, days_to_cover=6.0, short_interest_rising=True,
+    short_data_age_days=10, insider_distinct_buyers=3, insider_planned_sell_value=100.0,
+    share_count_cagr=.05, fcf_positive=False, social_mentions=100, social_mentions_rising=True,
+    social_mention_delta_pct=.6, social_data_age_days=1, news_count_7d=20,
+    news_truncated=False, news_flow_rising=True, news_data_age_days=1,
+    filing_text_similarity=.5, roe=0.0, net_margin=0.0, revenue_cagr=-.1, fcf_yield=.10,
+    pe_ttm=8.0, pe_median_5y=16.0, price_vs_200dma=-.15, rel_strength_6m=-.2, piotroski_f=3,
+    piotroski_f_legs=6, altman_z=1.0, beneish_m=-1.0, net_debt_to_ebitda=4.0,
+    debt_to_equity=2.0, market_cap=5e9,
+    **dict.fromkeys(scoring._FILING_STREAM_FLAGS, True))
+RISK_OFF = MacroContext("2026-06-01", 4.45, -0.2, 5.4, 27.0, 3.64, "risk-off", True)
+
+
+def _all_on() -> dict:
+    cfg = _shipped()
+    flags = cfg["flags"]
+    flags["filing_text_change"]["enabled"] = True
+    flags["value_trap"]["piotroski"] = {"suppress_at": 0.83, "confirm_at": 0.40, "min_legs": 4}
+    flags["risk_off_regime"]["cyclical_buckets"] = [b["name"] for b in cfg["sectors"]["buckets"]]
+    return cfg
+
+
+def test_flag_rules_order():
+    assert [name for name, _ in scoring._FLAG_RULES] == FLAG_ORDER
+
+
+def test_every_flag_fires_in_order():
+    card = score(StockMetrics(ticker="ALL", **FIRE), _all_on(), macro=RISK_OFF)
+    assert card.flags == FLAG_ORDER
+
+
+@pytest.mark.parametrize("strong, trap", [
+    ({}, True),
+    (dict(roe=.6, net_margin=.5, revenue_cagr=.5, eps_cagr=.5, fcf_cagr=.5), False),
+])
+def test_masked_piotroski_abstains_with_and_without_value_trap(strong, trap):
+    # a bank masks fcf_yield, so these legs keep the value sub-score present
+    bank = dict(peg=.5, price=50.0, target_median=80.0)
+    m = StockMetrics(ticker="BANK", sic="6021", **{**FIRE, **bank, **strong})
+    card = score(m, _all_on(), macro=RISK_OFF)
+    assert card.abstentions[-1] == {"field": "piotroski_f", "reason": "inapplicable",
+                                    "scope": "leg"}
+    assert ("value_trap" in card.flags) is trap
