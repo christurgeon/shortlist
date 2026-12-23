@@ -82,12 +82,12 @@ must keep saying the same thing:
 | State | Shown as | Means |
 |---|---|---|
 | verified | nothing | the quote was located in one document shown to the model |
-| `unverified` | a mark on the item | a quote was offered and could **not** be located — the fabrication signal |
+| `unverified` | a mark on the item | a quote was offered and could **not** be located, or no quote was given outside *sources of advantage* and *management findings* — the fabrication signal |
 | `no filing quote` | a mark on the item | the model declared its own inference. Legal in *sources of advantage* and *management findings* only |
 | unknown | nothing | the brief predates verification, so nothing was ever checked — not a failure |
 
 Only the middle two are marked, so a mark stays rare enough to mean something. The two footer counts come straight from the record and are never merged — an unverified claim
-means the model quoted something absent from the filing, and pooling it with declared
+means the model quoted something absent from the filing, or gave no necessary quote, and pooling it with declared
 inferences destroys exactly that signal.
 
 With `research.durability.enabled`, the HTML attachment also carries the **ROIC persistence**
