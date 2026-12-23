@@ -1,0 +1,1161 @@
+{
+  "universe": [
+    "ABCB",
+    "ADUS",
+    "AGCO",
+    "AGO",
+    "AGYS",
+    "AIN",
+    "AIT",
+    "ALG",
+    "AMBA",
+    "AMPH",
+    "ATRC",
+    "AUB",
+    "BANF",
+    "BCC",
+    "BL",
+    "BOOT",
+    "CALM",
+    "CALX",
+    "CASH",
+    "CCS",
+    "CENT",
+    "CEVA",
+    "CHRD",
+    "CMP",
+    "CNMD",
+    "CNX",
+    "COHU",
+    "COKE",
+    "COLL",
+    "CORT",
+    "CRI",
+    "CRK",
+    "CRVL",
+    "CSW",
+    "CVBF",
+    "CVCO",
+    "CWH",
+    "DBI",
+    "DIOD",
+    "DMC",
+    "DORM",
+    "DY",
+    "ETD",
+    "EXTR",
+    "FBNC",
+    "FELE",
+    "FFBC",
+    "FFIN",
+    "FIBK",
+    "FORM",
+    "FOXF",
+    "GBX",
+    "GIII",
+    "GRBK",
+    "GVA",
+    "HAE",
+    "HAYW",
+    "HELE",
+    "HLIO",
+    "HMN",
+    "HNI",
+    "HP",
+    "HRMY",
+    "HSTM",
+    "HWKN",
+    "IART",
+    "INDB",
+    "IOSP",
+    "JBSS",
+    "JJSF",
+    "KAI",
+    "KMPR",
+    "KMT",
+    "KOP",
+    "LCII",
+    "LKFN",
+    "LMAT",
+    "LZB",
+    "MED",
+    "MGY",
+    "MHO",
+    "MLI",
+    "MMSI",
+    "MNRO",
+    "MTDR",
+    "MTRN",
+    "MYGN",
+    "MYRG",
+    "MZTI",
+    "NBR",
+    "NBTB",
+    "NEOG",
+    "NGVT",
+    "NMIH",
+    "NOG",
+    "NSSC",
+    "NTCT",
+    "NWBI",
+    "OSIS",
+    "OXM",
+    "PATK",
+    "PFS",
+    "PLAB",
+    "PLMR",
+    "POST",
+    "POWI",
+    "POWL",
+    "PRGO",
+    "PRGS",
+    "PRIM",
+    "PTEN",
+    "RES",
+    "RPD",
+    "SAFT",
+    "SBCF",
+    "SCL",
+    "SHOE",
+    "SHOO",
+    "SITM",
+    "SLAB",
+    "SLVM",
+    "SM",
+    "SMP",
+    "SMPL",
+    "SPSC",
+    "STBA",
+    "SUPN",
+    "SXT",
+    "TALO",
+    "TENB",
+    "THG",
+    "TRMK",
+    "TRN",
+    "TROX",
+    "UCB",
+    "UCTT",
+    "UFPT",
+    "UNFI",
+    "USNA",
+    "UTMD",
+    "VCEL",
+    "VRNS",
+    "WABC",
+    "WAFD",
+    "WNC",
+    "WOR",
+    "WSFS",
+    "WTS"
+  ],
+  "universe_size": 148,
+  "price_asof": "2026-12-23",
+  "horizons": [
+    1,
+    3,
+    6,
+    12
+  ],
+  "return_mode": "excess",
+  "caveats": [
+    "Universe is currently-listed names (survivorship bias): realized spreads are an UPPER BOUND. Read this as relative signal validation, not tradeable PnL.",
+    "Gross signal IC \u2014 not net of transaction costs.",
+    "Forward returns are excess (over SPY).",
+    "Adjusted close is total-return adjusted (splits + dividends).",
+    "Time-series IC t-stat assumes per-name independence (names share factor exposure over common windows) \u2014 it is anti-conservative; weight the mean IC and hit-rate over the TS t-stat.",
+    "Quantile spread pools all (date, name) rows into one sort, not a time-averaged cross-sectional spread."
+  ],
+  "signals": [
+    {
+      "signal": "max_daily_return",
+      "horizon": 1,
+      "ts_ic": {
+        "mean": -0.0051,
+        "std": 0.0661,
+        "icir": -0.0777,
+        "t_stat": -0.945,
+        "hit_rate": 0.466,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.0115,
+        "std": 0.1513,
+        "icir": 0.0758,
+        "t_stat": 1.528,
+        "hit_rate": 0.547,
+        "n": 406
+      },
+      "spread": {
+        "buckets": [
+          0.0141,
+          0.0053,
+          0.0022,
+          0.002,
+          0.0007
+        ],
+        "spread": -0.0134,
+        "monotonic": true,
+        "n_buckets": 5
+      },
+      "n_obs": 46924,
+      "breadth": 115.6,
+      "notes": []
+    },
+    {
+      "signal": "momentum",
+      "horizon": 1,
+      "ts_ic": {
+        "mean": -0.0121,
+        "std": 0.0662,
+        "icir": -0.1825,
+        "t_stat": -2.221,
+        "hit_rate": 0.412,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0153,
+        "std": 0.1592,
+        "icir": -0.0963,
+        "t_stat": -1.941,
+        "hit_rate": 0.466,
+        "n": 406
+      },
+      "spread": {
+        "buckets": [
+          0.0117,
+          0.0008,
+          0.0007,
+          0.0038,
+          0.0073
+        ],
+        "spread": -0.0045,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 46924,
+      "breadth": 115.6,
+      "notes": []
+    },
+    {
+      "signal": "pct_to_52w_high",
+      "horizon": 1,
+      "ts_ic": {
+        "mean": -0.0187,
+        "std": 0.0639,
+        "icir": -0.292,
+        "t_stat": -3.553,
+        "hit_rate": 0.338,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0107,
+        "std": 0.1683,
+        "icir": -0.0638,
+        "t_stat": -1.286,
+        "hit_rate": 0.498,
+        "n": 406
+      },
+      "spread": {
+        "buckets": [
+          -0.0189,
+          0.0349,
+          0.0033,
+          0.0028,
+          0.0022
+        ],
+        "spread": 0.0211,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 46924,
+      "breadth": 115.6,
+      "notes": []
+    },
+    {
+      "signal": "price_vs_200dma",
+      "horizon": 1,
+      "ts_ic": {
+        "mean": -0.0127,
+        "std": 0.0654,
+        "icir": -0.195,
+        "t_stat": -2.372,
+        "hit_rate": 0.412,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0127,
+        "std": 0.1579,
+        "icir": -0.0801,
+        "t_stat": -1.614,
+        "hit_rate": 0.488,
+        "n": 406
+      },
+      "spread": {
+        "buckets": [
+          -0.0067,
+          0.0187,
+          0.0012,
+          0.003,
+          0.0081
+        ],
+        "spread": 0.0147,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 46924,
+      "breadth": 115.6,
+      "notes": []
+    },
+    {
+      "signal": "rel_strength_6m",
+      "horizon": 1,
+      "ts_ic": {
+        "mean": -0.0103,
+        "std": 0.0666,
+        "icir": -0.1549,
+        "t_stat": -1.884,
+        "hit_rate": 0.446,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.016,
+        "std": 0.1545,
+        "icir": -0.1039,
+        "t_stat": -2.077,
+        "hit_rate": 0.46,
+        "n": 400
+      },
+      "spread": {
+        "buckets": [
+          -0.039,
+          0.0515,
+          0.0016,
+          0.0012,
+          0.0087
+        ],
+        "spread": 0.0477,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 46555,
+      "breadth": 116.4,
+      "notes": []
+    },
+    {
+      "signal": "residual_momentum",
+      "horizon": 1,
+      "ts_ic": {
+        "mean": 0.0149,
+        "std": 0.0595,
+        "icir": 0.2499,
+        "t_stat": 3.04,
+        "hit_rate": 0.595,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.024,
+        "std": 0.1358,
+        "icir": 0.1765,
+        "t_stat": 3.53,
+        "hit_rate": 0.56,
+        "n": 400
+      },
+      "spread": {
+        "buckets": [
+          0.0026,
+          0.0056,
+          0.0057,
+          0.0054,
+          0.0046
+        ],
+        "spread": 0.002,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 46555,
+      "breadth": 116.4,
+      "notes": []
+    },
+    {
+      "signal": "vol_scaled_momentum",
+      "horizon": 1,
+      "ts_ic": {
+        "mean": -0.0125,
+        "std": 0.0569,
+        "icir": -0.2198,
+        "t_stat": -2.674,
+        "hit_rate": 0.412,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.002,
+        "std": 0.148,
+        "icir": 0.0132,
+        "t_stat": 0.266,
+        "hit_rate": 0.525,
+        "n": 406
+      },
+      "spread": {
+        "buckets": [
+          -0.0805,
+          0.0956,
+          0.0015,
+          0.0041,
+          0.0035
+        ],
+        "spread": 0.0839,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 46615,
+      "breadth": 114.8,
+      "notes": []
+    },
+    {
+      "signal": "max_daily_return",
+      "horizon": 3,
+      "ts_ic": {
+        "mean": -0.0228,
+        "std": 0.1105,
+        "icir": -0.2065,
+        "t_stat": -2.512,
+        "hit_rate": 0.385,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.004,
+        "std": 0.1503,
+        "icir": 0.0267,
+        "t_stat": 0.309,
+        "hit_rate": 0.537,
+        "n": 134
+      },
+      "spread": {
+        "buckets": [
+          0.0496,
+          0.0176,
+          0.0082,
+          0.0025,
+          0.0005
+        ],
+        "spread": -0.0491,
+        "monotonic": true,
+        "n_buckets": 5
+      },
+      "n_obs": 15470,
+      "breadth": 115.4,
+      "notes": []
+    },
+    {
+      "signal": "momentum",
+      "horizon": 3,
+      "ts_ic": {
+        "mean": -0.0049,
+        "std": 0.1123,
+        "icir": -0.044,
+        "t_stat": -0.535,
+        "hit_rate": 0.453,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0168,
+        "std": 0.156,
+        "icir": -0.1078,
+        "t_stat": -1.248,
+        "hit_rate": 0.463,
+        "n": 134
+      },
+      "spread": {
+        "buckets": [
+          0.0296,
+          0.0058,
+          0.0014,
+          0.0205,
+          0.0211
+        ],
+        "spread": -0.0086,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 15470,
+      "breadth": 115.4,
+      "notes": []
+    },
+    {
+      "signal": "pct_to_52w_high",
+      "horizon": 3,
+      "ts_ic": {
+        "mean": -0.0328,
+        "std": 0.1084,
+        "icir": -0.3026,
+        "t_stat": -3.681,
+        "hit_rate": 0.358,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0108,
+        "std": 0.1653,
+        "icir": -0.0653,
+        "t_stat": -0.756,
+        "hit_rate": 0.478,
+        "n": 134
+      },
+      "spread": {
+        "buckets": [
+          -0.0192,
+          0.0767,
+          0.006,
+          0.0044,
+          0.0106
+        ],
+        "spread": 0.0298,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 15470,
+      "breadth": 115.4,
+      "notes": []
+    },
+    {
+      "signal": "price_vs_200dma",
+      "horizon": 3,
+      "ts_ic": {
+        "mean": -0.0224,
+        "std": 0.11,
+        "icir": -0.2037,
+        "t_stat": -2.478,
+        "hit_rate": 0.385,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0198,
+        "std": 0.1563,
+        "icir": -0.1269,
+        "t_stat": -1.469,
+        "hit_rate": 0.478,
+        "n": 134
+      },
+      "spread": {
+        "buckets": [
+          0.0079,
+          0.0365,
+          0.0042,
+          0.0102,
+          0.0196
+        ],
+        "spread": 0.0116,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 15470,
+      "breadth": 115.4,
+      "notes": []
+    },
+    {
+      "signal": "rel_strength_6m",
+      "horizon": 3,
+      "ts_ic": {
+        "mean": 0.0043,
+        "std": 0.1171,
+        "icir": 0.037,
+        "t_stat": 0.45,
+        "hit_rate": 0.48,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0168,
+        "std": 0.155,
+        "icir": -0.1085,
+        "t_stat": -1.247,
+        "hit_rate": 0.447,
+        "n": 132
+      },
+      "spread": {
+        "buckets": [
+          -0.0697,
+          0.0981,
+          0.0083,
+          0.0106,
+          0.0292
+        ],
+        "spread": 0.0989,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 15347,
+      "breadth": 116.3,
+      "notes": []
+    },
+    {
+      "signal": "residual_momentum",
+      "horizon": 3,
+      "ts_ic": {
+        "mean": -0.0027,
+        "std": 0.1123,
+        "icir": -0.024,
+        "t_stat": -0.292,
+        "hit_rate": 0.473,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.0095,
+        "std": 0.1404,
+        "icir": 0.0675,
+        "t_stat": 0.776,
+        "hit_rate": 0.485,
+        "n": 132
+      },
+      "spread": {
+        "buckets": [
+          0.0174,
+          0.0175,
+          0.0171,
+          0.0149,
+          0.0095
+        ],
+        "spread": -0.0079,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 15347,
+      "breadth": 116.3,
+      "notes": []
+    },
+    {
+      "signal": "vol_scaled_momentum",
+      "horizon": 3,
+      "ts_ic": {
+        "mean": -0.0453,
+        "std": 0.0967,
+        "icir": -0.4682,
+        "t_stat": -5.696,
+        "hit_rate": 0.324,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0127,
+        "std": 0.1542,
+        "icir": -0.0823,
+        "t_stat": -0.952,
+        "hit_rate": 0.433,
+        "n": 134
+      },
+      "spread": {
+        "buckets": [
+          -0.1304,
+          0.1893,
+          0.0052,
+          0.008,
+          0.0054
+        ],
+        "spread": 0.1357,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 15366,
+      "breadth": 114.7,
+      "notes": []
+    },
+    {
+      "signal": "max_daily_return",
+      "horizon": 6,
+      "ts_ic": {
+        "mean": -0.0291,
+        "std": 0.1702,
+        "icir": -0.171,
+        "t_stat": -2.08,
+        "hit_rate": 0.419,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.0143,
+        "std": 0.1639,
+        "icir": 0.0873,
+        "t_stat": 0.714,
+        "hit_rate": 0.567,
+        "n": 67
+      },
+      "spread": {
+        "buckets": [
+          0.0919,
+          0.0324,
+          0.0249,
+          0.0048,
+          0.0024
+        ],
+        "spread": -0.0895,
+        "monotonic": true,
+        "n_buckets": 5
+      },
+      "n_obs": 7715,
+      "breadth": 115.1,
+      "notes": []
+    },
+    {
+      "signal": "momentum",
+      "horizon": 6,
+      "ts_ic": {
+        "mean": 0.007,
+        "std": 0.1539,
+        "icir": 0.0456,
+        "t_stat": 0.555,
+        "hit_rate": 0.48,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0154,
+        "std": 0.1632,
+        "icir": -0.0942,
+        "t_stat": -0.771,
+        "hit_rate": 0.493,
+        "n": 67
+      },
+      "spread": {
+        "buckets": [
+          0.0516,
+          0.0071,
+          0.0128,
+          0.0436,
+          0.0413
+        ],
+        "spread": -0.0103,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 7715,
+      "breadth": 115.1,
+      "notes": []
+    },
+    {
+      "signal": "pct_to_52w_high",
+      "horizon": 6,
+      "ts_ic": {
+        "mean": -0.0504,
+        "std": 0.1558,
+        "icir": -0.3235,
+        "t_stat": -3.935,
+        "hit_rate": 0.392,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0219,
+        "std": 0.183,
+        "icir": -0.1195,
+        "t_stat": -0.978,
+        "hit_rate": 0.418,
+        "n": 67
+      },
+      "spread": {
+        "buckets": [
+          -0.039,
+          0.1489,
+          0.0221,
+          0.008,
+          0.0163
+        ],
+        "spread": 0.0553,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 7715,
+      "breadth": 115.1,
+      "notes": []
+    },
+    {
+      "signal": "price_vs_200dma",
+      "horizon": 6,
+      "ts_ic": {
+        "mean": -0.0135,
+        "std": 0.1537,
+        "icir": -0.088,
+        "t_stat": -1.07,
+        "hit_rate": 0.466,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0235,
+        "std": 0.1665,
+        "icir": -0.1413,
+        "t_stat": -1.157,
+        "hit_rate": 0.507,
+        "n": 67
+      },
+      "spread": {
+        "buckets": [
+          -0.0485,
+          0.1259,
+          0.0232,
+          0.0218,
+          0.034
+        ],
+        "spread": 0.0825,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 7715,
+      "breadth": 115.1,
+      "notes": []
+    },
+    {
+      "signal": "rel_strength_6m",
+      "horizon": 6,
+      "ts_ic": {
+        "mean": 0.0195,
+        "std": 0.1585,
+        "icir": 0.1228,
+        "t_stat": 1.494,
+        "hit_rate": 0.554,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0093,
+        "std": 0.1592,
+        "icir": -0.0587,
+        "t_stat": -0.477,
+        "hit_rate": 0.53,
+        "n": 66
+      },
+      "spread": {
+        "buckets": [
+          -0.1027,
+          0.1471,
+          0.0179,
+          0.0315,
+          0.0576
+        ],
+        "spread": 0.1603,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 7654,
+      "breadth": 116.0,
+      "notes": []
+    },
+    {
+      "signal": "residual_momentum",
+      "horizon": 6,
+      "ts_ic": {
+        "mean": 0.0049,
+        "std": 0.151,
+        "icir": 0.0324,
+        "t_stat": 0.394,
+        "hit_rate": 0.541,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.019,
+        "std": 0.1272,
+        "icir": 0.1494,
+        "t_stat": 1.213,
+        "hit_rate": 0.606,
+        "n": 66
+      },
+      "spread": {
+        "buckets": [
+          0.0295,
+          0.0274,
+          0.0316,
+          0.0363,
+          0.0266
+        ],
+        "spread": -0.0029,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 7654,
+      "breadth": 116.0,
+      "notes": []
+    },
+    {
+      "signal": "vol_scaled_momentum",
+      "horizon": 6,
+      "ts_ic": {
+        "mean": -0.0498,
+        "std": 0.1412,
+        "icir": -0.3529,
+        "t_stat": -4.293,
+        "hit_rate": 0.399,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0104,
+        "std": 0.1563,
+        "icir": -0.0667,
+        "t_stat": -0.546,
+        "hit_rate": 0.448,
+        "n": 67
+      },
+      "spread": {
+        "buckets": [
+          -0.1899,
+          0.3111,
+          0.0024,
+          0.013,
+          0.018
+        ],
+        "spread": 0.2078,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 7655,
+      "breadth": 114.3,
+      "notes": []
+    },
+    {
+      "signal": "max_daily_return",
+      "horizon": 12,
+      "ts_ic": {
+        "mean": -0.0841,
+        "std": 0.266,
+        "icir": -0.3161,
+        "t_stat": -3.845,
+        "hit_rate": 0.311,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": 0.0087,
+        "std": 0.1859,
+        "icir": 0.0468,
+        "t_stat": 0.269,
+        "hit_rate": 0.545,
+        "n": 33
+      },
+      "spread": {
+        "buckets": [
+          0.3212,
+          0.0569,
+          0.0274,
+          0.0006,
+          -0.0012
+        ],
+        "spread": -0.3224,
+        "monotonic": true,
+        "n_buckets": 5
+      },
+      "n_obs": 3759,
+      "breadth": 113.9,
+      "notes": []
+    },
+    {
+      "signal": "momentum",
+      "horizon": 12,
+      "ts_ic": {
+        "mean": -0.029,
+        "std": 0.2444,
+        "icir": -0.1185,
+        "t_stat": -1.441,
+        "hit_rate": 0.412,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0246,
+        "std": 0.1664,
+        "icir": -0.1476,
+        "t_stat": -0.848,
+        "hit_rate": 0.485,
+        "n": 33
+      },
+      "spread": {
+        "buckets": [
+          0.2282,
+          0.0304,
+          0.0022,
+          0.0675,
+          0.0765
+        ],
+        "spread": -0.1517,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 3759,
+      "breadth": 113.9,
+      "notes": []
+    },
+    {
+      "signal": "pct_to_52w_high",
+      "horizon": 12,
+      "ts_ic": {
+        "mean": -0.0905,
+        "std": 0.2326,
+        "icir": -0.3891,
+        "t_stat": -4.717,
+        "hit_rate": 0.327,
+        "n": 147
+      },
+      "xs_ic": {
+        "mean": -0.0168,
+        "std": 0.1883,
+        "icir": -0.0893,
+        "t_stat": -0.513,
+        "hit_rate": 0.455,
+        "n": 33
+      },
+      "spread": {
+        "buckets": [
+          0.0214,
+          0.3301,
+          0.0151,
+          0.0152,
+          0.023
+        ],
+        "spread": 0.0016,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 3759,
+      "breadth": 113.9,
+      "notes": []
+    },
+    {
+      "signal": "price_vs_200dma",
+      "horizon": 12,
+      "ts_ic": {
+        "mean": -0.0635,
+        "std": 0.2255,
+        "icir": -0.2818,
+        "t_stat": -3.428,
+        "hit_rate": 0.351,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0292,
+        "std": 0.1651,
+        "icir": -0.1769,
+        "t_stat": -1.016,
+        "hit_rate": 0.394,
+        "n": 33
+      },
+      "spread": {
+        "buckets": [
+          0.1219,
+          0.163,
+          0.0257,
+          0.0366,
+          0.0576
+        ],
+        "spread": -0.0643,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 3759,
+      "breadth": 113.9,
+      "notes": []
+    },
+    {
+      "signal": "rel_strength_6m",
+      "horizon": 12,
+      "ts_ic": {
+        "mean": 0.0002,
+        "std": 0.2492,
+        "icir": 0.0008,
+        "t_stat": 0.01,
+        "hit_rate": 0.514,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0187,
+        "std": 0.1695,
+        "icir": -0.1101,
+        "t_stat": -0.623,
+        "hit_rate": 0.562,
+        "n": 32
+      },
+      "spread": {
+        "buckets": [
+          -0.1097,
+          0.348,
+          0.0037,
+          0.0569,
+          0.0967
+        ],
+        "spread": 0.2064,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 3698,
+      "breadth": 115.6,
+      "notes": []
+    },
+    {
+      "signal": "residual_momentum",
+      "horizon": 12,
+      "ts_ic": {
+        "mean": 0.031,
+        "std": 0.2573,
+        "icir": 0.1205,
+        "t_stat": 1.466,
+        "hit_rate": 0.547,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0046,
+        "std": 0.1296,
+        "icir": -0.0354,
+        "t_stat": -0.2,
+        "hit_rate": 0.438,
+        "n": 32
+      },
+      "spread": {
+        "buckets": [
+          0.0894,
+          0.0988,
+          0.065,
+          0.0899,
+          0.0521
+        ],
+        "spread": -0.0374,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 3698,
+      "breadth": 115.6,
+      "notes": []
+    },
+    {
+      "signal": "vol_scaled_momentum",
+      "horizon": 12,
+      "ts_ic": {
+        "mean": -0.0801,
+        "std": 0.2264,
+        "icir": -0.3539,
+        "t_stat": -4.306,
+        "hit_rate": 0.378,
+        "n": 148
+      },
+      "xs_ic": {
+        "mean": -0.0031,
+        "std": 0.146,
+        "icir": -0.0215,
+        "t_stat": -0.123,
+        "hit_rate": 0.485,
+        "n": 33
+      },
+      "spread": {
+        "buckets": [
+          -0.2568,
+          0.5962,
+          0.0235,
+          0.003,
+          0.0305
+        ],
+        "spread": 0.2873,
+        "monotonic": false,
+        "n_buckets": 5
+      },
+      "n_obs": 3732,
+      "breadth": 113.1,
+      "notes": []
+    }
+  ],
+  "collinearity": {
+    "residual_momentum~momentum": -0.2233,
+    "pct_to_52w_high~price_vs_200dma": 0.7399,
+    "pct_to_52w_high~rel_strength_6m": 0.6367,
+    "pct_to_52w_high~momentum": 0.7149,
+    "max_daily_return~momentum": -0.071,
+    "vol_scaled_momentum~residual_momentum": 0.2351,
+    "vol_scaled_momentum~price_vs_200dma": 0.5214,
+    "vol_scaled_momentum~momentum": 0.519
+  }
+}

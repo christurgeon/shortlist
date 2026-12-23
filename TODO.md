@@ -78,7 +78,8 @@ the top.
 ## Shipped weight still unvalidated: `insider` (2026-09-25)
 
 - **`insider` (weight 0.135) and the `heavy_insider_selling` gate.** Neither has ever been
-  measured: insider history is not in companyfacts, so the only route is snapshot replay. Both
+  measured. Insider history is not in companyfacts, but SEC publishes it as quarterly Form
+  3/4/5 data sets, which `edgar/dera.py` already ingests. Both
   are driven mostly by *sales* (Finnhub MSPR), the side the literature finds uninformative
   (Lakonishok-Lee 2001; Cohen-Malloy-Pomorski 2012 — purchases predict, routine sales do not).
   On the 2026-09-24 store the gate removed **6 of 42** large caps, including NVDA, the top
@@ -86,8 +87,11 @@ the top.
   of 42. The candidate change is weight down and gate → flag, but that is an argument, and the
   register's rule needs evidence first.
 
-**Status:** blocked on calendar time: the store holds 42 names and ~3 non-overlapping monthly
-periods, far below the 24-period floor.
+**Status:** open, not blocked. Snapshot replay is too short (42 names, about 3 periods against
+the 24-period floor), but the DERA route needs no waiting. The flow input (6-month net insider
+dollars over market cap) rebuilds directly. The gate reads Finnhub MSPR, which DERA can only
+approximate, so a gate test must state that approximation in its pre-registration.
+`docs/audits/2026-12-23-backtest-broken-series.md` → What is still open.
 
 ## Waiting on calendar time
 

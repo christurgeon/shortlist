@@ -22,6 +22,9 @@ from typing import Any, Optional
 from .._util import atomic_write_text, finite_number, is_finite_number
 
 _BASE = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
+# A one-day adjusted-close gain this large is a broken series, not a trade: a bankruptcy
+# relisting joined to the old equity, or a bad print. Upward only, so real crashes stay in.
+_MAX_DAILY_GAIN = 5.0
 _UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) shortlist/0.1"
 
 
@@ -102,6 +105,7 @@ class PriceHistory:
     closes: list[float]
     nominal_closes: list[Optional[float]] = field(default_factory=list)
     splits: list[tuple[date, float]] = field(default_factory=list)  # (ex_date, ratio)
+    _jumps: Optional[list[int]] = field(default=None, init=False, repr=False, compare=False)
 
     def _idx_asof(self, d: date) -> Optional[int]:
         """Index of the latest trading day with dates[i] <= d, else None."""
@@ -181,15 +185,23 @@ class PriceHistory:
                        tol_days: int = 5) -> Optional[float]:
         """Total return from close_asof(t) to the nearest trading day at
         t + horizon_months calendar months. None if either leg is unavailable
-        (e.g. past series end) — never imputed."""
-        start = self.close_asof(t)
-        if start is None or start <= 0:
+        (e.g. past series end) or the window holds a broken-series day — never imputed."""
+        i0 = self._idx_asof(t)
+        if i0 is None or self.closes[i0] <= 0:
             return None
-        target = _add_months(t, horizon_months)
-        end = self.price_on(target, tol_days=tol_days)
-        if end is None:
+        i1 = self._nearest_trading_idx(_add_months(t, horizon_months), tol_days)
+        if i1 is None:
             return None
-        return end / start - 1.0
+        if any(i0 < k <= i1 for k in self._jump_indices()):
+            return None
+        return self.closes[i1] / self.closes[i0] - 1.0
+
+    def _jump_indices(self) -> list[int]:
+        if self._jumps is None:
+            c = self.closes
+            self._jumps = [k for k in range(1, len(c))
+                           if c[k - 1] > 0 and c[k] / c[k - 1] >= _MAX_DAILY_GAIN]
+        return self._jumps
 
 
 def _cache_path(cache_dir: str, symbol: str, today: str) -> Path:
