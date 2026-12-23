@@ -157,19 +157,10 @@ def to_markdown(a: QualitativeAssessment, config=None,
     if a.durability_line:
         from .durability import HEADING
         lines += ["", f"## {HEADING}", a.durability_line]
-    if a.news_status:
-        from .news import markdown_lines
-        lines += markdown_lines(a.news_items, a.news_status, a.news_as_of, a.news_from,
-                                a.news_truncated)
-    if a.consensus is not None:
-        from .consensus import markdown_lines as consensus_lines
-        lines += consensus_lines(a.consensus)
-    if a.transcript is not None:
-        from .transcript import markdown_lines as transcript_lines
-        lines += transcript_lines(a.transcript)
-    if a.peer_table is not None:
-        from .peers import markdown_lines as peer_lines
-        lines += peer_lines(a.peer_table)
+    from . import consensus, news, peers, transcript
+    for module, section in ((news, a.news), (consensus, a.consensus),
+                            (transcript, a.transcript), (peers, a.peer_table)):
+        lines += module.markdown_lines(section)
     # No Lazy-Prices section on purpose: `text_similarity` is stored in the brief JSON,
     # but the metric keeps stopwords, so every real YoY pair rounds to "0% rewritten".
     # See docs/design/PLAN_INVENTORY_DECOMPOSITION.md §0.4.
@@ -211,7 +202,11 @@ def write(a: QualitativeAssessment, root, config=None,
     bp.parent.mkdir(parents=True, exist_ok=True)
     # The .md is the commit marker (is_cached keys on it): write it LAST, so a crash
     # never strands a "cached" brief with no JSON record.
-    record = dataclasses.asdict(a)
+    from .news import to_record
+    record = {}
+    for name, value in dataclasses.asdict(a).items():
+        # The record keeps the news section as flat keys, at the position of the field.
+        record.update(to_record(a.news) if name == "news" else {name: value})
     record["synthesis"] = a.thesis.takeaway   # asdict drops the property; preserve the key
     record["capital_allocation_line"], record["capital_allocation_status"] = (
         capital_allocation or ("", ""))

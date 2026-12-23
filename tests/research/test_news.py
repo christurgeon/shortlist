@@ -133,7 +133,8 @@ def test_text_is_normalized_stripped_of_control_characters_and_capped():
 def test_markdown_escapes_the_headline_and_the_link():
     item = NewsItem(date="2026-10-15", source="Benzinga", headline="Acme [beats] *estimates*",
                     summary="Shares rose_fast", url="https://x.test/a(b)", reports=3)
-    lines = news.markdown_lines([item], news.SHOWN, "2026-10-16 14:02 UTC", "2026-09-16")
+    lines = news.markdown_lines(news.NewsSection(
+        [item], news.SHOWN, "2026-10-16 14:02 UTC", "2026-09-16"))
     assert lines[:2] == ["", f"## {news.HEADING}"]
     assert "from 2026-09-16 to 2026-10-16 14:02 UTC; dates are UTC" in lines[2]
     assert ("- 2026-10-15 · Benzinga · 3 reports — "
@@ -142,14 +143,14 @@ def test_markdown_escapes_the_headline_and_the_link():
 
 
 def test_markdown_says_unavailable_and_none_differently_and_nothing_when_off():
-    down = news.markdown_lines([], news.UNAVAILABLE, "t")
-    quiet = news.markdown_lines([], news.NONE, "t")
+    down = news.markdown_lines(news.NewsSection(status=news.UNAVAILABLE, as_of="t"))
+    quiet = news.markdown_lines(news.NewsSection(status=news.NONE, as_of="t"))
     assert f"_{news.UNAVAILABLE_TEXT}_" in down and f"_{news.NONE_TEXT}_" in quiet
-    assert news.markdown_lines([], "", "t") == []
+    assert news.markdown_lines(None) == []
 
 
 def test_a_capped_feed_is_said_in_the_note():
-    lines = news.markdown_lines([], news.NONE, "t", "2026-10-13", truncated=True)
+    lines = news.markdown_lines(news.NewsSection([], news.NONE, "t", "2026-10-13", True))
     assert news.TRUNCATED_TEXT in lines[2] and "from 2026-10-13" in lines[2]
 
 
@@ -157,7 +158,15 @@ def test_a_summary_cannot_start_a_list_and_tildes_are_escaped():
     for summary, want in [("1. Acme ~~beat~~", "  1\\. Acme \\~\\~beat\\~\\~"),
                           ("- Acme beat", "  \\- Acme beat"), ("+ Acme beat", "  \\+ Acme beat")]:
         item = NewsItem(date="d", source="s", headline="h", summary=summary)
-        assert news.markdown_lines([item], news.SHOWN, "t")[-1] == want
+        assert news.markdown_lines(news.NewsSection([item], news.SHOWN, "t"))[-1] == want
+
+
+def test_the_record_keys_read_back_as_the_same_section():
+    item = NewsItem(date="d", source="s", headline="h", url="https://a.test/ok", reports=2)
+    section = news.NewsSection([item], news.SHOWN, "t", "2026-10-13", True)
+    assert news.from_record(news.to_record(section)) == section
+    assert news.from_record(news.to_record(None)) is None
+    assert news.from_record({}) is None
 
 
 def test_a_url_with_a_format_character_is_dropped():

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from shortlist.research.consensus import ConsensusSection
     from shortlist.research.industry import IndustrySection
     from shortlist.research.models import PeerTable
+    from shortlist.research.news import NewsSection
     from shortlist.research.reverse_dcf import ImpliedGrowth
     from shortlist.research.transcript import TranscriptSection
 
@@ -88,16 +89,6 @@ class ReconciliationVM:
 
 
 @dataclass
-class NewsVM:
-    date: str = ""
-    source: str = ""
-    headline: str = ""
-    summary: str = ""
-    url: str = ""
-    reports: int = 1
-
-
-@dataclass
 class AssessmentVM:
     business_model: str = ""
     takeaway: str = ""                    # one-line TL;DR (synthesis / thesis.takeaway)
@@ -127,13 +118,9 @@ class AssessmentVM:
     # "" on every brief from before it existed. Not the model's `capital_allocation` prose.
     capital_allocation_computed: str = ""
     capital_allocation_computed_shown: bool = False
-    # The "Recent news" section as research/news.py recorded it; status "" on a brief written
+    # The "Recent news" section as research/news.py recorded it; None on a brief written
     # with the section off and on every brief from before it existed.
-    news: list[NewsVM] = field(default_factory=list)
-    news_status: str = ""
-    news_as_of: str = ""
-    news_from: str = ""
-    news_truncated: bool = False
+    news: "NewsSection | None" = None
     # The "Peer comparison" section as research/peers.py recorded it; None on a brief written
     # with the section off and on every brief from before it existed.
     peers: "PeerTable | None" = None
@@ -233,27 +220,11 @@ def _reconciliation(raw) -> list[ReconciliationVM]:
     return out
 
 
-def _news(raw) -> list[NewsVM]:
-    from ...research.news import safe_url
-    out = []
-    for e in (raw or []):
-        if not isinstance(e, dict):
-            continue
-        try:
-            reports = max(1, int(e.get("reports") or 1))
-        except (TypeError, ValueError):
-            reports = 1
-        out.append(NewsVM(date=str(e.get("date") or ""), source=str(e.get("source") or ""),
-                          headline=str(e.get("headline") or ""),
-                          summary=str(e.get("summary") or ""), url=safe_url(e.get("url")),
-                          reports=reports))
-    return out
-
-
 def _assessment_vm(rec: dict) -> AssessmentVM:
     from ...research.consensus import from_record as consensus_from_record
     from ...research.industry import from_record as industry_from_record
     from ...research.models import stance_label
+    from ...research.news import from_record as news_from_record
     from ...research.peers import from_record as peers_from_record
     from ...research.transcript import from_record as transcript_from_record
     th = rec.get("thesis") or {}
@@ -294,11 +265,7 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
         roic_persistence_shown=rec.get("durability_status") == "shown",
         capital_allocation_computed=str(rec.get("capital_allocation_line") or ""),
         capital_allocation_computed_shown=rec.get("capital_allocation_status") == "shown",
-        news=_news(rec.get("news_items")),
-        news_status=str(rec.get("news_status") or ""),
-        news_as_of=str(rec.get("news_as_of") or ""),
-        news_from=str(rec.get("news_from") or ""),
-        news_truncated=bool(rec.get("news_truncated")),
+        news=news_from_record(rec),
         peers=peers_from_record(rec.get("peer_table")),
         consensus=consensus_from_record(rec.get("consensus")),
         transcript=transcript_from_record(rec.get("transcript")),
