@@ -135,6 +135,20 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   only with a reason and a measurement plan.
 - **python-pin** — Python is pinned to 3.12 to match the deployed venv, not to dodge a test.
 - **accumulate-alert-chain** — the accumulate failure alert is verified end to end (2026-08-19).
+- **nested-stockmetrics** (C5) — declined. To move contracts and lobbying to nested objects needs new
+  classes and many test edits, and both readers are in the `/deep` cache key. The gain is cosmetic.
+  Reopen: a new field group that needs the same structure.
+- **shared-ols** (C8) — declined. The two `ols` functions agree only within rounding, and the
+  forecast scoring is pre-registered. Reopen: the forecast panel is evaluated or deleted.
+- **shared-13d-parser** (C9) — declined. The four 13D parsers handle errors and missing CIKs in
+  different ways. Reopen: a production feature needs a second 13D parser.
+- **single-config-reader** (S2) — declined. The config readers differ on purpose, and an edit changes
+  cache fingerprints. `config.default_on_block` fixed the real defect. Reopen: a new defect of
+  that type.
+- **test-file-merges** (T13) — declined. It saves few lines, docs cite test files by name, and merged
+  helpers can shadow tests, which then do not run. Reopen: a test file that is hard to change.
+- **partial-refactors** — S1, H6, H9, R3, S3, T10 and T11 shipped in part. The remaining code differs on
+  purpose, is pre-registered, or has too few copies. Reopen: a defect that the duplication causes.
 
 ## Declined without a full audit
 
