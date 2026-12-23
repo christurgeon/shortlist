@@ -79,3 +79,19 @@ def test_fetch_macro_no_key_returns_none(fetched, monkeypatch, capsys):
     # stdout must stay clean for `shortlist --json`.
     out = capsys.readouterr()
     assert out.out == "" and "FRED_API_KEY not set" in out.err
+
+
+def test_a_series_is_requested_newest_first(monkeypatch):
+    """`_fetch_series` takes the first real row, so an ascending order gives an old value."""
+    import httpx
+
+    seen = []
+
+    def get(url, params=None, timeout=None):
+        seen.append(params)
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"observations": [
+            {"date": "2026-08-11", "value": "."}, {"date": "2026-08-10", "value": "3.1"}]})
+
+    monkeypatch.setattr("httpx.get", get)
+    assert macro_mod._fetch_series("VIXCLS", "k") == ("2026-08-10", 3.1)
+    assert seen[0]["sort_order"] == "desc"
