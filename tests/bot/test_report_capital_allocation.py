@@ -1,15 +1,10 @@
 """The computed capital-allocation section on the Telegram report path."""
 from datetime import date
 
+from factories import leader_vm, report_vm
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.sections import Detail, _Research
-from shortlist.bot.report.viewmodel import (
-    AssessmentVM,
-    LeaderVM,
-    MetricsVM,
-    ReportVM,
-    _assessment_vm,
-)
+from shortlist.bot.report.viewmodel import AssessmentVM, ReportVM, _assessment_vm
 from shortlist.research.capital_allocation import HEADING, NOT_SHOWN_SECTOR
 
 _BODY = ("Accounting data from SEC filings over FY2023–FY2025 (3 fiscal years). Not <a> judgement.\n"
@@ -25,10 +20,7 @@ def _rec(**over) -> dict:
 
 
 def _vm(a: AssessmentVM) -> ReportVM:
-    ld = LeaderVM(ticker="X", name=None, composite=70, subscores={}, masked=set(),
-                  gates=[], flags=[], confidence=0.8, thin=False, scored=True,
-                  coverage_note=None, metrics=MetricsVM(), assessment=a)
-    return ReportVM(session=date(2026, 10, 21), leaders=[ld], notes=[])
+    return report_vm([leader_vm(assessment=a)], session=date(2026, 10, 21))
 
 
 def test_the_section_reaches_the_viewmodel_from_the_record():

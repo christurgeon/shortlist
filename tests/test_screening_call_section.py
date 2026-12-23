@@ -1,6 +1,7 @@
 from datetime import date
+from factories import leader_vm, report_vm
 from shortlist.bot.report.sections import _Research, Detail
-from shortlist.bot.report.viewmodel import AssessmentVM, LeaderVM, MetricsVM, ReportVM
+from shortlist.bot.report.viewmodel import AssessmentVM
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.theme import stance_emoji
 
@@ -10,13 +11,11 @@ def _leader():
                      call_conviction="MEDIUM", call_rationale="Durable.",
                      call_watch="margins compress",
                      call_decided_without=["value axis — FMP gated this symbol (402)"])
-    return LeaderVM(ticker="X", name=None, composite=70, subscores={}, masked=set(),
-                    gates=[], flags=[], confidence=0.8, thin=False, scored=True,
-                    coverage_note=None, metrics=MetricsVM(), assessment=a)
+    return leader_vm(composite=70, assessment=a)
 
 
 def _vm():
-    return ReportVM(session=date(2026, 6, 7), leaders=[_leader()], notes=[])
+    return report_vm([_leader()], session=date(2026, 6, 7))
 
 
 def test_html_has_pill_and_disclaimer():

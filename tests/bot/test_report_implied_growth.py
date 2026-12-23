@@ -1,10 +1,11 @@
 from datetime import date
 
+from factories import leader_vm, report_vm
 import shortlist.bot.report as R
 from shortlist.bot.report import build_report
 from shortlist.bot.report.sections import (
     Detail, _implied_growth_text, render_html_body, render_text)
-from shortlist.bot.report.viewmodel import LeaderVM, ReportVM, _metrics_vm, build_view_model
+from shortlist.bot.report.viewmodel import _metrics_vm, build_view_model
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.research.prompt import _quant_context
 
@@ -27,14 +28,11 @@ def _text(m, cfg=_CFG):
 
 
 def _leader(mvm):
-    return LeaderVM(ticker="AAPL", name=None, composite=70.0,
-                    subscores={"quality": 70}, masked=set(), gates=[], flags=[],
-                    confidence=0.8, thin=False, scored=True, coverage_note=None,
-                    metrics=mvm, assessment=None)
+    return leader_vm(ticker="AAPL", subscores={"quality": 70}, metrics=mvm)
 
 
 def _vm(mvm):
-    return ReportVM(session=date(2026, 6, 4), leaders=[_leader(mvm)], notes=[])
+    return report_vm([_leader(mvm)])
 
 
 def test_cell_compares_implied_growth_with_revenue_cagr():

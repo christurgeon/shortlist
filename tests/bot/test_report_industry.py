@@ -4,10 +4,11 @@ from datetime import date
 
 import pytest
 
+from factories import leader_vm, report_vm
 from shortlist.bot.glossary import lookup
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.sections import Detail, _Research
-from shortlist.bot.report.viewmodel import LeaderVM, MetricsVM, ReportVM, _assessment_vm
+from shortlist.bot.report.viewmodel import ReportVM, _assessment_vm
 from shortlist.research import industry
 from shortlist.research.industry import GuidanceRow, IndustryPoint, IndustrySection
 
@@ -24,10 +25,7 @@ def _vm(section=None) -> ReportVM:
     rec = {"business_model_summary": "Sells software.", "thesis": {"takeaway": "t"}}
     if section is not None:
         rec["industry"] = dataclasses.asdict(section)
-    ld = LeaderVM(ticker="X", name=None, composite=70, subscores={}, masked=set(), gates=[],
-                  flags=[], confidence=0.8, thin=False, scored=True, coverage_note=None,
-                  metrics=MetricsVM(), assessment=_assessment_vm(rec))
-    return ReportVM(session=date(2026, 12, 14), leaders=[ld], notes=[])
+    return report_vm([leader_vm(assessment=_assessment_vm(rec))], session=date(2026, 12, 14))
 
 
 def _html(section=None):

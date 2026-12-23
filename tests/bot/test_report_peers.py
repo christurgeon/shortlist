@@ -2,9 +2,10 @@
 import dataclasses
 from datetime import date
 
+from factories import leader_vm, report_vm
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.sections import Detail, _Research
-from shortlist.bot.report.viewmodel import AssessmentVM, LeaderVM, MetricsVM, ReportVM, _assessment_vm
+from shortlist.bot.report.viewmodel import AssessmentVM, ReportVM, _assessment_vm
 from shortlist.research import peers
 from shortlist.research.models import PeerRow, PeerTable
 
@@ -25,10 +26,7 @@ def _rec(**over) -> dict:
 
 
 def _vm(a: AssessmentVM) -> ReportVM:
-    ld = LeaderVM(ticker="X", name=None, composite=70, subscores={}, masked=set(), gates=[],
-                  flags=[], confidence=0.8, thin=False, scored=True, coverage_note=None,
-                  metrics=MetricsVM(), assessment=a)
-    return ReportVM(session=date(2026, 11, 2), leaders=[ld], notes=[])
+    return report_vm([leader_vm(assessment=a)], session=date(2026, 11, 2))
 
 
 def _html(a):
