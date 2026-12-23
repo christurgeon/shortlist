@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from .._util import retry_after_seconds
+from .._util import retry_wait
 from ..env import redact_secrets
 
 _API = "https://api.telegram.org/bot{token}/{method}"
@@ -73,10 +73,10 @@ class TelegramNotifier:
         try:
             for attempt in range(self.max_retries + 1):
                 resp = c.post(url, **kwargs)
-                retriable = resp.status_code == 429 or 500 <= resp.status_code < 600
-                if retriable and attempt < self.max_retries:
-                    # Retry-After-aware backoff; 5xx use the same capped exponential backoff.
-                    time.sleep(retry_after_seconds(resp.headers.get("Retry-After"), 2 ** attempt))
+                header = resp.headers.get("Retry-After") if resp.status_code >= 400 else None
+                wait = retry_wait(resp.status_code, header, attempt, self.max_retries)
+                if wait is not None:
+                    time.sleep(wait)
                     continue
                 if resp.status_code != 200:
                     # Fail loudly: a dropped chunk is invisible otherwise. Never print the

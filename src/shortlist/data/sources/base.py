@@ -5,7 +5,7 @@ import os
 from abc import ABC, abstractmethod
 from typing import Any, Awaitable, Callable, Optional
 
-from ..._util import retry_after_seconds as _retry_after_seconds
+from ..._util import retry_wait
 from ...cache import get_default_cache
 from ...env import redact_secrets
 from ..models import SourceResult
@@ -135,11 +135,11 @@ async def _fetch_sections(
 
 
 async def _retry_after_backoff(r: Any, attempt: int, max_retries: int) -> bool:
-    """Backoff decision for `_KeyedHttpSource._get`. 429 and 5xx are retriable; 402
-    gating and other 4xx are not. Sleeps (Retry-After, else 2**attempt) and returns
-    True to retry, False once not retriable or attempts are exhausted."""
-    retriable = r.status_code == 429 or 500 <= r.status_code < 600
-    if retriable and attempt < max_retries:
-        await asyncio.sleep(_retry_after_seconds(r.headers.get("Retry-After"), 2 ** attempt))
-        return True
-    return False
+    """Sleeps and returns True when `_KeyedHttpSource._get` must retry `r`, per
+    `retry_wait`. 402 gating is not retried."""
+    header = r.headers.get("Retry-After") if r.status_code >= 400 else None
+    wait = retry_wait(r.status_code, header, attempt, max_retries)
+    if wait is None:
+        return False
+    await asyncio.sleep(wait)
+    return True

@@ -38,6 +38,18 @@ def retry_after_seconds(header_value: Optional[str], fallback: float,
     return min(fallback, cap)
 
 
+def retry_wait(status: int, retry_after: Optional[str], attempt: int,
+               max_retries: int) -> Optional[float]:
+    """Seconds to wait before a retry of a 429 or 5xx response, or ``None`` for no retry.
+
+    ``attempt`` counts from 0. ``retry_after`` is the ``Retry-After`` header; without a
+    usable one the wait is ``2**attempt``.
+    """
+    if attempt >= max_retries or not (status == 429 or 500 <= status < 600):
+        return None
+    return retry_after_seconds(retry_after, 2 ** attempt)
+
+
 def period_month(d: date) -> tuple[int, int]:
     """(year, month) of the month a period end belongs to. A 52/53-week year can end a few
     days into the next month (2023-10-01 closes September)."""
