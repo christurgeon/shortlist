@@ -3,8 +3,11 @@ from __future__ import annotations
 import asyncio
 from typing import Optional
 
+from ..._util import run_with_deadline
 from ..models import SocialSentiment, SourceResult, TickerSnapshot
 from .base import Source, _LoadOnce
+
+_LOAD_DEADLINE_S = 30.0
 
 
 class WsbSource(_LoadOnce, Source):
@@ -28,8 +31,14 @@ class WsbSource(_LoadOnce, Source):
 
     async def _load_locked(self) -> None:
         from .. import apewisdom
-        idx, err = await asyncio.to_thread(
-            apewisdom.fetch_wsb_mentions, self._cache_dir, self._timeout)
+        # asyncio.run waits for executor threads, so the fetch runs in a daemon thread.
+        try:
+            idx, err = await asyncio.to_thread(
+                run_with_deadline,
+                lambda _stop: apewisdom.fetch_wsb_mentions(self._cache_dir, self._timeout),
+                _LOAD_DEADLINE_S, name="wsb-fetch")
+        except TimeoutError as e:
+            idx, err = {}, str(e)
         if err:
             self._load_error = err
             self._index = {}
