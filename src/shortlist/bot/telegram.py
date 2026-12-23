@@ -591,11 +591,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"shortlist-bot: {e}", file=sys.stderr)
         return 2
 
-    # Same cache block handling as screen.py's main().
-    from ..cache import configure_default_cache
-    cache_cfg = config.get("cache", {})
-    configure_default_cache(enabled=cache_cfg.get("enabled", True),
-                            path=cache_cfg.get("path"), ttls=cache_cfg.get("ttl"))
+    from ..cache import configure_from_config
+    configure_from_config(config)
 
     from .notify import TelegramNotifier
     bot = TelegramBot(TelegramNotifier(), config)

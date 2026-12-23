@@ -11,6 +11,9 @@ from .env import load_env, redact_secrets
 from .models import ScoreCard, rank_key
 from .scoring import score
 
+# The source chain when config has no `harness_sources`.
+DEFAULT_SOURCES = ("yahoo", "fmp", "finnhub", "edgar", "finra", "wsb")
+
 # Sources whose only consumer is a research context line, keyed by that line's
 # `research:` block. A plain screen renders neither, and lobbying queues every ticker
 # behind LDA's per-minute limit, so only the research paths fetch them.
@@ -157,14 +160,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"shortlist: {e}", file=sys.stderr)
         return 2
 
-    from .cache import configure_default_cache
-    cache_cfg = config.get("cache", {})
-    configure_default_cache(
-        enabled=(not args.no_cache) and (not args.demo) and cache_cfg.get("enabled", True),
-        refresh=args.refresh_cache,
-        path=cache_cfg.get("path"),
-        ttls=cache_cfg.get("ttl"),
-    )
+    from .cache import configure_from_config
+    configure_from_config(config, enabled=(not args.no_cache) and (not args.demo),
+                          refresh=args.refresh_cache)
 
     if not args.demo and not args.tickers:
         ap.error("--tickers is required unless --demo")
@@ -183,8 +181,7 @@ def main(argv: list[str] | None = None) -> int:
             # An empty source list would "succeed" with all-null scores.
             ap.error(f"--provider {args.provider!r} contains no source names")
     else:
-        sources = config.get("harness_sources",
-                             ["yahoo", "fmp", "finnhub", "edgar", "finra", "wsb"])
+        sources = config.get("harness_sources", list(DEFAULT_SOURCES))
         if args.research:
             sources = research_chain(sources, config)
     # --demo must make no network call.
