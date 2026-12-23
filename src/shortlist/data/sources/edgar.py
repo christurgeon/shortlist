@@ -184,6 +184,9 @@ class EdgarSource(Source):
     isolated — they never drop a successfully fetched insider result."""
 
     name = "edgar"
+    # A timeout cannot stop the worker thread: it would free the semaphore slot while the
+    # thread still runs. A queued ticker's wait would also count against its limit.
+    deadline_s = None
     # Memoised `_concept_reference_problem` answer; None means not yet decided.
     _concept_reference_verdict: Optional[str] = None
 

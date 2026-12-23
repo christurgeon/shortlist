@@ -158,6 +158,19 @@ can be wrong by the split ratio. When FMP gives `pe_ttm` but no median, `pe_vs_h
 is `None`. PEG and
 analyst-target upside still require FMP.
 
+## Source deadlines
+
+The collector gives each source `Source.deadline_s` of wall clock per ticker. The default is
+90 s. A source over its limit returns a `"<name>: deadline exceeded"` error and no data. The
+other sources and tickers continue. A wait for a shared load counts against the limit.
+
+`None` means that the collector sets no limit:
+
+- Gov contracts and lobbying apply their own configurable `deadline_s` (below).
+- EDGAR runs in a worker thread, which a timeout cannot stop.
+
+WSB also loads in a thread, so its bulk load has its own shorter limit.
+
 ## Scoring a snapshot — the bridge
 
 `data/bridge.py:snapshot_to_metrics()` flattens a `TickerSnapshot` into the `StockMetrics`

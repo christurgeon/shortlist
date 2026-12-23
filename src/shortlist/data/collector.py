@@ -26,13 +26,19 @@ async def collect_async(
         per-section try would otherwise kill the whole multi-ticker gather. On an
         escape, degrade to an errored-empty SourceResult (the same shape a source's
         own except branch returns) so coverage reports it instead of crashing."""
+        limit = asyncio.timeout(getattr(s, "deadline_s", Source.deadline_s))
         try:
-            return await s.fetch(ticker)
+            async with limit:
+                return await s.fetch(ticker)
         except Exception as e:
+            if isinstance(e, TimeoutError) and limit.expired():
+                reason = "deadline exceeded"
+            else:
+                reason = redact_secrets(e) or type(e).__name__
             return SourceResult(
                 source=s.name,
                 partial=TickerSnapshot(ticker=ticker),
-                errors=[f"{s.name}: {redact_secrets(e)}"],
+                errors=[f"{s.name}: {reason}"],
             )
 
     async def one(ticker: str) -> TickerSnapshot:

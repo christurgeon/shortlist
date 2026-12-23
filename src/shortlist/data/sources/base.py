@@ -22,6 +22,8 @@ class Source(ABC):
     # True when having nothing for a symbol is this source's usual outcome. Coverage then
     # does not call it a gap, so such a source must also have `feeds_axes = False`.
     no_data_is_normal: bool = False
+    # The collector's wall-clock limit for one fetch. None sets no limit.
+    deadline_s: Optional[float] = 90.0
 
     @abstractmethod
     async def fetch(self, ticker: str) -> SourceResult:

@@ -100,6 +100,7 @@ class _NameIndexedSource(_LoadOnce, Source):
 
     _CACHE_PREFIX: str
     _CACHE_V: int
+    deadline_s = None   # ``fetch`` applies the configured ``_deadline_s`` itself
 
     def __init__(self, client: Any, cache_dir: Path, deadline_s: float = _DEFAULT_DEADLINE_S,
                  aliases: Optional[dict] = None):
