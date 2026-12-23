@@ -19,9 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from .cache_paths import home_cache
 from .env import redact_secrets
 
-DEFAULT_PATH = "~/.cache/shortlist/source_health.json"
+DEFAULT_PATH = home_cache("source_health.json")
 
 OK, QUOTA, DENIED, SCHEMA, ERROR = "ok", "quota", "denied", "schema", "error"
 # QUOTA is expected on a free tier and is never alerted. ERROR (network, HTTP 5xx) alerts

@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Optional
 
 from .._util import atomic_write_text, run_with_deadline, utc_today
+from ..cache_paths import repo_cache
 from ..durability import TAX, compact_facts
 from ..durability_profile import (
     BEFORE_REFERENCE,
@@ -69,7 +70,7 @@ from ..env import redact_secrets
 
 HEADING = "ROIC persistence (computed from SEC data — not LLM-generated, not filing text)"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
-DEFAULT_CACHE_DIR = ".cache/durability-live"
+DEFAULT_CACHE_DIR = repo_cache("durability-live")
 DEFAULT_DEADLINE_S = 15.0
 # The research phase has about 100 s of slack against `research_phase_budget_s`. A configured
 # deadline above this would let one optional section spend it.

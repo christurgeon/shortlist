@@ -14,9 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .._util import atomic_write_text, utc_today
+from ..cache_paths import repo_cache
 from ..env import redact_secrets
 
-_CACHE_DIR = Path(".cache/fred")
+_CACHE_DIR = Path(repo_cache("fred"))
 _FRED_API = "https://api.stlouisfed.org/fred/series/observations"
 _TIMEOUT = 8.0
 

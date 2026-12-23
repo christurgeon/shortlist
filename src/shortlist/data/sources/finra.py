@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from typing import Any, Optional
 
+from ...cache_paths import repo_cache
 from ...env import redact_secrets
 from .. import finra as _finra
 from ..diskcache import read_json_cache, write_json_cache
@@ -24,7 +25,7 @@ class FinraSource(_LoadOnce, Source):
     PAGE = _finra.FINRA_PAGE   # FINRA record-max-limit
     MAX_PAGES = 200            # hard cap, far above the real universe
 
-    def __init__(self, timeout: float = 30.0, cache_dir: str = ".cache/finra"):
+    def __init__(self, timeout: float = 30.0, cache_dir: str = repo_cache("finra")):
         import httpx  # lazy: only needed for live runs
         self._client = httpx.AsyncClient(timeout=timeout, headers={"Accept": "application/json"})
         self._cache_dir = Path(cache_dir)

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..._util import retry_after_seconds, utc_today
+from ...cache_paths import repo_cache
 from ...env import redact_secrets
 from ..models import SourceResult
 from ._common import _NameIndexedSource, alias_keys
@@ -40,7 +41,7 @@ class LobbyingSource(_NameIndexedSource):
     _CACHE_PREFIX = "lobby"
     _CACHE_V = 2   # bump when what a cached Lobbying payload means changes
 
-    def __init__(self, timeout: float = 20.0, cache_dir: str = ".cache/lda",
+    def __init__(self, timeout: float = 20.0, cache_dir: str = repo_cache("lda"),
                  config: Optional[dict] = None):
         import httpx  # lazy: only needed for live runs
         cfg = (config or {}).get("lobbying") or {}

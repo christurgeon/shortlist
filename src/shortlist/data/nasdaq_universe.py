@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from .._util import utc_today
+from ..cache_paths import repo_cache
 from .diskcache import read_json_cache, write_json_cache
 
 _URL = ("https://api.nasdaq.com/api/screener/stocks"
@@ -77,7 +78,7 @@ def parse_universe(payload) -> dict:
     return out
 
 
-def fetch_universe(*, cache_dir: str = ".cache/nasdaq_universe", timeout: float = 30.0,
+def fetch_universe(*, cache_dir: str = repo_cache("nasdaq_universe"), timeout: float = 30.0,
                    today: Optional[date] = None, _http_json=None) -> dict:
     """`{UPPER symbol: (market_cap, last_sale)}` for the listed universe, day-cached.
 
