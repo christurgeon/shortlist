@@ -100,10 +100,11 @@ approximate, so a gate test must state that approximation in its pre-registratio
   tickers, both universes, about 24 days). Evaluate **once**, when the JSON shows
   `sue_coverage.evaluable` for both universes, with the pinned commands and pass rules in
   `docs/audits/2026-12-14-sue-alphavantage-prereg.md`.
-  - **Pass:** a separate PR may enable `momentum.sue`. That PR must first (1) give the live
-    leg a true report date for its decay anchor, or show that the quarter-end proxy gives the
-    same scores; (2) check that Finnhub's surprise sign is right for negative estimates; and
-    (3) show that the Finnhub and Alpha Vantage surprises agree on shared names.
+  - **Pass:** a separate PR may enable `momentum.sue`. Its three checks were made on
+    2026-12-23 (`docs/audits/2026-12-23-sue-source-agreement.md`). The Finnhub sign is right,
+    but Finnhub and Alpha Vantage disagree, and the live anchor does not give the same scores.
+    So that PR must make the live leg read the Alpha Vantage cache, with its report dates, and
+    not Finnhub.
   - **Fail or inconclusive:** the leg stays OFF; record the verdict in `docs/audits/README.md`
     and delete this item. Do not re-run with other parameters.
 
