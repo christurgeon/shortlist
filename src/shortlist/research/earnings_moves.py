@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import datetime
 import re
+import threading
 from pathlib import Path
 from typing import Any, Optional
 
-from .._util import utc_today
+from .._util import run_with_deadline, utc_today
 from ..data.diskcache import read_json_cache, write_json_cache
 from .abstain import log_abstain
+from .options import MAX_DEADLINE_S
 
 # Item codes as filed, e.g. "2.02,9.01". Anchored so it does not match 12.02 or 2.021.
 _ITEM_202 = re.compile(r"(?<![\d.])2\.02(?![\d])")
@@ -115,18 +117,25 @@ def daily_closes(ticker: str, timeout: float = 20.0,
     the two will write different payloads to the same cache key.
 
     Falls back to a live fetch (and populates the shared cache) when the file is absent,
-    which is the `--provider`-narrowed or research-only path."""
+    which is the `--provider`-narrowed or research-only path. `timeout` is the wall-clock
+    limit of that fetch; past it, raises TimeoutError."""
     path = Path(cache_dir) / f"{ticker.upper()}-{utc_today().isoformat()}.json"
     raw = read_json_cache(path)
     if raw is None:
         import httpx
 
-        r = httpx.get(f"{_YAHOO_CHART}/{ticker.upper()}",
-                      params=_YAHOO_PARAMS,
-                      headers={"User-Agent": "Mozilla/5.0 (shortlist research)"},
-                      timeout=timeout)
-        r.raise_for_status()
-        raw = r.json()
+        deadline_s = min(max(timeout, 0.1), MAX_DEADLINE_S)
+
+        def work(_stop: threading.Event) -> Any:
+            r = httpx.get(f"{_YAHOO_CHART}/{ticker.upper()}",
+                          params=_YAHOO_PARAMS,
+                          headers={"User-Agent": "Mozilla/5.0 (shortlist research)"},
+                          timeout=deadline_s)
+            r.raise_for_status()
+            return r.json()
+
+        raw = run_with_deadline(work, deadline_s, name="earnings-closes-fetch")
+        # Written by the caller only: an abandoned worker must not write the shared cache.
         write_json_cache(path, raw)
     return _closes_from_payload(raw)
 

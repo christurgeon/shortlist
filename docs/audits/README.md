@@ -83,6 +83,7 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   accepted. Any change must re-measure both populations. → `2026-08-22-deep-arithmetic-clause-verification.md`
 - **options-feed** — CBOE gives a keyless options chain; it belongs in `/deep`, never a scored leg.
   Do not re-probe the feed. → `2026-08-24-options-surface-design.md`
+  2026-12-23: the feed is disabled, because the production server gets HTTP 403. → `docs/ROADMAP.md`
 - **material-weakness-detection** — a keyword search is worthless; the adverse conclusion plus a
   tense test works, from the whole document. → `2026-08-23-icfr-adverse-conclusion-detection.md`
 - **tenq-controls** — a 10-Q adverse-controls arm buys nothing: 0 of 228 lead-time cases. Reopen:

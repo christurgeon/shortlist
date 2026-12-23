@@ -49,6 +49,13 @@ to help a human judge the name.
   no evidence any of it changes a judgement. If tried, land it as an auxiliary `Source` like
   `gov_contracts`, which reaches `/deep` without touching scores.
 - **Options IV rank / percentile.** Needs a time series the CBOE feed cannot supply.
+- **Replacement options feed.** The CBOE feed gives HTTP 403 to the production server, so the
+  options line is disabled. Alpaca's free Basic plan has option-chain snapshots with implied
+  volatility and greeks (<https://docs.alpaca.markets/us/docs/about-market-data-api>). Its free
+  `indicative` feed has modified quotes, so the straddle price is the least reliable item. The
+  change needs an owner account and key, a new parser, a computed 30-day implied volatility and
+  new reference distributions (the CBOE references do not transfer). First step: a probe on
+  about 10 tickers. Not started; start it only when the owner misses the line in briefs.
 
 ### Data and measurement
 

@@ -34,10 +34,11 @@ four earnings cycles and is tighter across the cross-section. This module uses t
 from __future__ import annotations
 
 import datetime
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from .._util import finite_number, utc_today
+from .._util import finite_number, run_with_deadline, utc_today
 from .abstain import log_abstain
 
 # CBOE's delayed-quote chain. Keyless, no signup. One request per deep dive.
@@ -57,6 +58,8 @@ _DELTA_TARGET = 0.25
 _ATM_DELTA = 0.50
 # Cap on retained expiries; the earnings selection never looks past a few months.
 _MAX_EXPIRIES = 16
+# The same research-phase budget as research/durability.py:_download, for the same reason.
+MAX_DEADLINE_S = 45.0
 
 
 def _today() -> datetime.date:               # seam for tests
@@ -370,12 +373,17 @@ def fetch_surface(ticker: str, cfg: Optional[dict] = None,
     try:
         import httpx
         headers = {"User-Agent": "shortlist/0.1 (options research)", "Accept": "application/json"}
-        with httpx.Client(timeout=float(cfg.get("timeout", 20)), headers=headers,
-                          follow_redirects=True) as client:
-            r = client.get(CHAIN_URL.format(ticker.upper()))
+        deadline_s = min(max(float(cfg.get("timeout", 20)), 0.1), MAX_DEADLINE_S)
+
+        def work(_stop: threading.Event) -> Any:
+            with httpx.Client(timeout=deadline_s, headers=headers,
+                              follow_redirects=True) as client:
+                r = client.get(CHAIN_URL.format(ticker.upper()))
             if r.status_code != 200:
                 raise RuntimeError(f"HTTP {r.status_code}")
-            payload = r.json()
+            return r.json()
+
+        payload = run_with_deadline(work, deadline_s, name="options-fetch")
     except Exception as e:      # noqa: BLE001 — never-raises contract
         log_abstain("options surface fetch failed", ticker, e)
         return None

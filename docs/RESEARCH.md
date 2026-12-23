@@ -117,7 +117,10 @@ quote-verification haystack, so a computed value can never pass itself off as a 
 - Government contract awards, federal lobbying, earnings execution history, macro regime
 - The **options surface** — implied volatility against realized, the move priced into the
   next earnings print, and 25-delta skew (`research/options.py`, fed by
-  `research/earnings_moves.py`). Keyless CBOE end-of-day quotes, fetched per deep dive and
+  `research/earnings_moves.py`). The line ships **disabled**: CBOE answers the production
+  server with HTTP 403 (`ROADMAP.md` → Replacement options feed). `research.options.timeout`
+  is the total wall-clock limit of each fetch, at most 45 s.
+  Keyless CBOE end-of-day quotes, fetched per deep dive and
   deliberately **not** in `harness_sources`: `/screen` renders none of it and would spend
   a rolling per-IP request budget to fetch it. Every item carries a measured large-cap
   reference distribution, because a single firm's skew or implied/realized ratio is

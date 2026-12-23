@@ -14,7 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, Callable, NamedTuple, Optional
 
-from .._util import finite_number, utc_today
+from .._util import finite_number, run_with_deadline, utc_today
 from .abstain import log_abstain
 from .consensus import _date, _money, num
 from .industry import GuidanceRow, IndustrySection
@@ -258,11 +258,16 @@ def _fred(series_id: str) -> list[tuple[str, float]]:
     key = os.environ.get("FRED_API_KEY")
     if not key:
         return []
-    r = httpx.get(_FRED_API, timeout=_TIMEOUT, params={
-        "series_id": series_id, "api_key": key, "file_type": "json", "sort_order": "desc",
-        "observation_start": (utc_today() - timedelta(days=600)).isoformat()})
-    r.raise_for_status()
-    return [(o["date"], v) for o in r.json().get("observations", [])
+
+    def work(_stop: threading.Event) -> Any:
+        r = httpx.get(_FRED_API, timeout=_TIMEOUT, params={
+            "series_id": series_id, "api_key": key, "file_type": "json", "sort_order": "desc",
+            "observation_start": (utc_today() - timedelta(days=600)).isoformat()})
+        r.raise_for_status()
+        return r.json()
+
+    body = run_with_deadline(work, _TIMEOUT, name="fred-fetch")
+    return [(o["date"], v) for o in body.get("observations", [])
             if (v := num(o.get("value"))) is not None]
 
 

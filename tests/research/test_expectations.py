@@ -1,5 +1,6 @@
 """Code-side context of the /deep industry section: consensus, multiples, base rates, FRED."""
 import json
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -194,3 +195,31 @@ def test_unreadable_base_rate_table_gives_no_line(monkeypatch, tmp_path, payload
     monkeypatch.setattr(ex, "_TABLE_PATH", p)
     assert ex.base_rate_line(2.15e10, 0.13, None, ex.load_base_rates()) == ""
     assert json.dumps(ex.load_base_rates()) == "{}"
+
+
+def test_a_slow_fred_series_raises_at_the_limit(monkeypatch, release):
+    from shortlist.data import macro
+
+    monkeypatch.setenv("FRED_API_KEY", "k")
+    monkeypatch.setattr(macro, "_TIMEOUT", 0.2)
+    monkeypatch.setattr("httpx.get", lambda url, **kw: release.wait(5))
+    start = time.monotonic()
+    with pytest.raises(TimeoutError):
+        ex._fred("TTLCONS")
+    assert time.monotonic() - start < 2
+
+
+def test_a_fred_http_error_is_redacted_in_the_log(monkeypatch, capsys):
+    import httpx
+
+    monkeypatch.setenv("FRED_API_KEY", "SECRETKEY")
+
+    def refuse(url, **kw):
+        return httpx.Response(500, request=httpx.Request("GET", url, params=kw["params"]))
+
+    monkeypatch.setattr("httpx.get", refuse)
+    for name in ("_vendor_bodies", "match_consensus", "load_base_rates"):
+        monkeypatch.setattr(ex, name, lambda *a, **k: {})
+    ex.add_context(IndustrySection(SHOWN), _card(), None, {})
+    err = capsys.readouterr().err
+    assert "industry data failed" in err and "SECRETKEY" not in err and "api_key=<redacted>" in err
