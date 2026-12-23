@@ -44,6 +44,9 @@ How it stays honest:
   without Newey-West.
 - **Excess-over-SPY** returns by default (the momentum signal is itself
   benchmark-relative); `--return-mode raw` for absolute.
+- **Broken series abstain.** A forward window that holds a one-day adjusted-close gain of 5x
+  or more returns `None` (`prices.py:_MAX_DAILY_GAIN`). Such a day is a bankruptcy relisting
+  joined to the old equity, or a bad print. Real crashes stay in.
 - **Survivorship caveat** printed every run: both bundled universes are
   currently-listed names, so spreads are an upper bound — read results as
   *relative signal validation*, not tradeable PnL. Below the trust floor (~30

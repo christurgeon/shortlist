@@ -459,9 +459,9 @@ argument, not evidence. **The evidence arrived 2026-09-25 and the review was rig
 `docs/ROADMAP.md` → The sign of `upside_to_target` (Brav & Lehavy: the *level* is
 negatively related to realised returns; the *revision* predicts). The mechanical obstacle is
 GONE as of 2026-08-18 — the leg is the scorer's one **opt-OUT** block
-(`scoring.py:_upside_to_target_on`), so the counterfactual can be run from config. The
-measurement itself is still open and not scheduled: nobody has scored the leg-off
-universe against forward returns point-in-time, and the default stays on until someone does.
+(`scoring.py:_upside_to_target_on`). The measurement is still open: neither backtest source
+rebuilds analyst targets at past dates (`backtest/signals.py`), so only snapshot replay can
+score the leg-off variant. The default stays on until someone does.
 
 ### review-label-heuristic
 

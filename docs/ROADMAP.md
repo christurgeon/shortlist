@@ -19,9 +19,9 @@ to help a human judge the name.
   for first: display it before it feeds any score. Absolute momentum bands probably saturate in
   a bull market, so test relative momentum in the same work.
 - **The sign of `upside_to_target`.** Brav & Lehavy (2003) find the *level* of target-implied
-  upside predicts returns negatively; the *revision* predicts. The leg is the scorer's one
-  opt-out block (`scoring.py:_upside_to_target_on`), so the leg-off counterfactual is a config
-  run. Nobody has run it.
+  upside predicts returns negatively; the *revision* predicts. Config can switch the leg off
+  (`scoring.py:_upside_to_target_on`), but neither backtest source rebuilds analyst targets at
+  past dates, so only snapshot replay can measure it. Nobody has.
 - **The full Piotroski score.** `stats.piotroski_f` implements 6 of the 9 tests; the omitted
   ones (current ratio, new shares, asset turnover, ROA) need inputs added to both stacks.
 - **A gate-impact backtest.** The stage-aware `negative_fcf` excuse and the leverage thresholds
@@ -32,9 +32,6 @@ to help a human judge the name.
   section only. Its past-quarter rows back to 2017 carry non-zero revision counts, so the vendor
   seems to freeze each row near its report. That could be a revision history, but whether the
   rows are point-in-time is not verified. A scored leg needs that check and a pre-registration.
-- **Price refinements, all computable from the price history we hold.** 52-week-high proximity
-  (George & Hwang 2004), the MAX effect (Bali, Cakici & Whitelaw 2011), vol-scaled momentum
-  (Barroso & Santa-Clara 2015). None measured.
 - **`beta` as a third risk leg.** Low value while `weights.risk` is 0.0.
 
 ### `/deep`

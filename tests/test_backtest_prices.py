@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+import pytest
+
 from shortlist.backtest.prices import PriceHistory, parse_chart
 
 
@@ -319,3 +321,22 @@ def test_parse_splits_skips_an_out_of_range_timestamp():
         "a": {"date": 1e20, "numerator": 2.0, "denominator": 1.0},
         "b": {"date": 86400 * 5, "numerator": 2.0, "denominator": 1.0}}}
     assert parse_splits(raw) == [(date(1970, 1, 6), 2.0)]
+
+
+def _jump_hist(closes):
+    d0 = date(2020, 1, 1)
+    return PriceHistory("BAD", [d0 + timedelta(days=30 * i) for i in range(len(closes))], closes)
+
+
+def test_forward_return_abstains_across_a_broken_series_day():
+    h = _jump_hist([3.0, 0.1, 0.1, 31.0, 34.0, 37.0])      # a relisting joined to old equity
+    assert h.forward_return(date(2020, 1, 1), 1) is not None   # before the jump
+    assert h.forward_return(date(2020, 1, 1), 5) is None       # 12x that looks real
+    assert h.forward_return(date(2020, 3, 1), 1) is None       # the jump day itself
+    assert h.forward_return(date(2020, 3, 31), 1) == pytest.approx(34.0 / 31.0 - 1.0)
+
+
+def test_forward_return_keeps_a_real_crash_and_a_large_real_gain():
+    h = _jump_hist([100.0, 15.0, 60.0])                    # -85% day, then a 4x day
+    assert h.forward_return(date(2020, 1, 1), 1) == pytest.approx(-0.85)
+    assert h.forward_return(date(2020, 1, 31), 1) == pytest.approx(3.0)

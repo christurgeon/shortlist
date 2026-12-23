@@ -121,6 +121,9 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **median-pe-negative** — `median_pe` keeps negative annual P/Es on purpose; both call sites guard
   downstream.
 - **sec-throttle** — never give an EDGAR client its own `SecThrottle`.
+- **broken-price-series** — a forward window with a one-day adjusted-close gain ≥ 5x abstains
+  (2026-12-23): CHRD's bankruptcy relisting had inflated small/mid quantile spreads; IC moved
+  ≤ 0.0005. → `2026-12-23-backtest-broken-series.md`
 - **yahoo-quote-close** — Yahoo `quote.close` is split-adjusted, not the traded price (NVDA,
   AAPL, 2026-12-16). The backtest rebuilds traded closes from `events=splits`. No verdict moved.
 - **edgar-index-collectors** — `edgar/index.py`'s uncalled collectors are kept on purpose.
@@ -167,6 +170,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-23 | `2026-12-23-backtest-broken-series.md` — CHRD's bankruptcy relisting (258x in one day) inflated small/mid quantile spreads; forward windows across a ≥ 5x one-day gain now abstain. Also: the composite's free-backtest power limit, and the open measurement list (insider via DERA, survivorship-free universe, sector-neutral IC) | evidence |
 | 2026-12-23 | `2026-12-23-sue-source-agreement.md` — the three SUE checks for the enabling PR, made before the evaluation and without returns: the Finnhub sign is right (n=2), Finnhub and Alpha Vantage surprises disagree (same sign 84%), the live anchor is close but not the same | measurement |
 | 2026-12-16 | `2026-12-16-value-weight.md` — does `value` earn its 0.22 weight after the Yahoo split fix? Pre-registered `no_value` variant on both universes; kept | pre-registration + verdict |
 | 2026-12-16 | `2026-12-16-macro-sensitivity-and-10b51-probes.md` — two `/deep` display-line ideas probed and declined: per-name macro betas (rate beta stable but sector; failed the 2022 test in large caps) and Item 408 10b5-1 plan disclosures (clean data, low value) | verdict |
