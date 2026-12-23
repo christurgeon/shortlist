@@ -5,7 +5,9 @@ import os
 import threading
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional, TypeVar
+
+T = TypeVar("T")
 
 
 def retry_after_seconds(header_value: Optional[str], fallback: float,
@@ -77,6 +79,34 @@ def atomic_write_text(path: Path, text: str) -> None:
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def run_with_deadline(work: Callable[[threading.Event], T], deadline_s: float, *, name: str) -> T:
+    """``work(stop)`` run in a daemon thread called ``name``, waited on for ``deadline_s`` of
+    wall clock. An exception from ``work`` is re-raised here.
+
+    Past the deadline, sets ``stop`` and raises TimeoutError. The thread is abandoned, not
+    killed: it ends early only if ``work`` checks ``stop``, and its result is dropped. A
+    deadline of zero or below does not wait.
+    """
+    stop = threading.Event()
+    box: dict[str, Any] = {}
+
+    def target() -> None:
+        try:
+            box["result"] = work(stop)
+        except Exception as e:  # noqa: BLE001 — carried to the caller below
+            box["error"] = e
+
+    worker = threading.Thread(target=target, name=name, daemon=True)
+    worker.start()
+    worker.join(deadline_s)
+    if worker.is_alive():
+        stop.set()
+        raise TimeoutError("the request is over the deadline")
+    if "error" in box:
+        raise box["error"]
+    return box["result"]
 
 
 def is_finite_number(x: Any) -> bool:

@@ -1,6 +1,7 @@
 """The Alpha Vantage client: budget, notice classification, caching and health records.
 Hermetic: every request goes to an httpx.MockTransport."""
 import json
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -443,3 +444,13 @@ def test_a_transcript_with_the_quarter_or_without_one_is_accepted(tmp_path):
                  {k: v for k, v in TRANSCRIPT.items() if k != "quarter"}):
         c, _ = _client(tmp_path, [body])
         assert c.transcript("MSFT", "2027Q1").status == av.OK
+
+
+def test_a_stalled_request_is_an_error_at_the_deadline(tmp_path):
+    c, _ = _client(tmp_path, [ESTIMATES])
+    release = threading.Event()
+    c.cfg["timeout"] = 0.1
+    c.transport = httpx.MockTransport(lambda req: release.wait(5) and httpx.Response(200, json={}))
+    r = c.earnings_estimates("MSFT")
+    release.set()
+    assert (r.status, r.detail) == (av.ERROR, "the request is over the deadline")

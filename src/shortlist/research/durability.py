@@ -41,7 +41,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Optional
 
-from .._util import atomic_write_text, utc_today
+from .._util import atomic_write_text, run_with_deadline, utc_today
 from ..durability import TAX, compact_facts
 from ..durability_profile import (
     BEFORE_REFERENCE,
@@ -321,24 +321,8 @@ def _download(cik: int, identity: str, deadline_s: float, transport=None) -> byt
     brief makes at most one request, so the section costs at most `deadline_s`, plus the wait
     for a slot of the shared throttle, which is taken before the deadline starts."""
     sec_throttle()("durability")                # the one process-wide sec.gov budget
-    box: dict = {}
-    stop = threading.Event()
-
-    def work() -> None:
-        try:
-            box["body"] = _stream(cik, identity, deadline_s, transport, stop)
-        except Exception as e:          # noqa: BLE001 — carried to the caller below
-            box["error"] = e
-
-    worker = threading.Thread(target=work, name="durability-fetch", daemon=True)
-    worker.start()
-    worker.join(deadline_s)
-    if worker.is_alive():
-        stop.set()
-        raise TimeoutError("the request is over the deadline")
-    if "error" in box:
-        raise box["error"]
-    return box["body"]              # KeyError if the worker died without either: caught above us
+    return run_with_deadline(lambda stop: _stream(cik, identity, deadline_s, transport, stop),
+                             deadline_s, name="durability-fetch")
 
 
 def fetch_compacted(cik: int, cfg: dict, *, today: date, use_cache: bool = True,

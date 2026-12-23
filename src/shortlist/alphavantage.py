@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import source_health
+from ._util import run_with_deadline
 from .env import redact_secrets
 
 URL = "https://www.alphavantage.co/query"
@@ -248,28 +249,16 @@ def _http_get(params: dict, deadline_s: float, transport: Any) -> tuple[int, Any
     is per read and excludes name resolution, so the request runs in a daemon thread."""
     import httpx
 
-    box: dict = {}
-
-    def work() -> None:
+    def work(_stop: threading.Event) -> tuple[int, Any]:
+        with httpx.Client(timeout=deadline_s, transport=transport) as client:
+            r = client.get(URL, params=params)
         try:
-            with httpx.Client(timeout=deadline_s, transport=transport) as client:
-                r = client.get(URL, params=params)
-            try:
-                body = r.json()
-            except ValueError:
-                body = None
-            box["out"] = (r.status_code, body)
-        except Exception as e:  # noqa: BLE001 — carried to the caller below
-            box["error"] = e
+            body = r.json()
+        except ValueError:
+            body = None
+        return r.status_code, body
 
-    worker = threading.Thread(target=work, name="alphavantage-fetch", daemon=True)
-    worker.start()
-    worker.join(deadline_s)
-    if worker.is_alive():
-        raise TimeoutError("the request is over the deadline")
-    if "error" in box:
-        raise box["error"]
-    return box["out"]
+    return run_with_deadline(work, deadline_s, name="alphavantage-fetch")
 
 
 class Client:

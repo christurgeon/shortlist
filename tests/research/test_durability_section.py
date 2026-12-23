@@ -3,6 +3,7 @@ can never cost a brief."""
 import itertools
 import json
 import sys
+import threading
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -713,3 +714,13 @@ def test_write_cache_swallows_a_failed_replace_and_leaves_no_temp(tmp_path, monk
     dur._write_cache(path, {"a": 1}, date(2026, 3, 14))
     assert not path.exists()
     assert not list(path.parent.glob("*.tmp"))
+
+
+def test_the_deadline_tells_the_worker_to_stop(env, monkeypatch, capsys):
+    stopped = threading.Event()
+    monkeypatch.setattr(rd, "_stream", lambda cik, identity, deadline_s, transport, stop:
+                        stop.wait(5) and stopped.set())
+    env.config["research"]["durability"]["deadline_s"] = 0.05
+    assert _fetch(env, _Net(None))[1] == dp.UNAVAILABLE
+    assert stopped.wait(2) and env.labels == ["durability"]
+    assert "TimeoutError: the request is over the deadline" in capsys.readouterr().err

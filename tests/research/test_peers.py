@@ -382,6 +382,26 @@ def test_a_stalled_fetch_is_abandoned_at_the_deadline_and_makes_no_further_call(
     assert len(calls) == 1
 
 
+def test_the_deadline_line_names_the_timeout(capsys):
+    import threading
+    calls, release = [], threading.Event()
+
+    def stalled(request):
+        calls.append(request)
+        release.wait(5)
+        return httpx.Response(200, json={"symbol": "ACME", "metric": _m(10_000)})
+    cfg = {"research": {"peers": {**CFG["research"]["peers"], "timeout": 0.1}}}
+    t0 = time.monotonic()
+    t = peers.fetch_section(SimpleNamespace(ticker="ACME"), cfg, now=NOW,
+                            transport=httpx.MockTransport(stalled))
+    assert t.status == peers.UNAVAILABLE and time.monotonic() - t0 < 2
+    release.set()
+    for worker in [th for th in threading.enumerate() if th.name == "peers-fetch"]:
+        worker.join(5)
+    assert len(calls) == 1
+    assert "peer fetch failed for ACME: TimeoutError: over the deadline" in capsys.readouterr().err
+
+
 def test_the_deadline_is_clamped():
     slow = {"research": {"peers": {"timeout": 900}}}
     assert min(max(float(peers.config_block(slow)["timeout"]), 0.1), peers.MAX_DEADLINE_S) == 45.0
