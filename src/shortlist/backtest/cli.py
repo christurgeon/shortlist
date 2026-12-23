@@ -14,6 +14,7 @@ from typing import Optional
 import httpx
 
 from .._util import utc_today
+from ..cache_paths import home_cache, repo_cache
 from ..config import ConfigError, load_config
 from ..data.store import capture_days
 from ..data.yahoo_chart import CACHE_DIR, HEADERS, USER_AGENT
@@ -100,14 +101,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--source", choices=["momentum", "snapshot", "xbrl", "sue"],
                     default="momentum")
     ap.add_argument("--xbrl-cache-dir", dest="xbrl_cache_dir",
-                    default=".cache/sec_xbrl",
+                    default=repo_cache("sec_xbrl"),
                     help="disk cache for companyfacts + the SEC ticker map")
     ap.add_argument("--av-max-calls", dest="av_max_calls", type=_int_at_least(0), default=0,
                     help="--source sue: Alpha Vantage requests this run may spend on missing "
                          "earnings histories. The accumulate timer fills them; the 25/day key "
                          "is shared with /deep")
     ap.add_argument("--av-cache-dir", dest="av_cache_dir",
-                    default="~/.cache/shortlist/av_earnings")
+                    default=home_cache("av_earnings"))
     ap.add_argument("--store-root", dest="store_root", default="snapshots",
                     help="accumulated point-in-time snapshot store (--source snapshot); "
                          "same default as shortlist-accumulate --root")

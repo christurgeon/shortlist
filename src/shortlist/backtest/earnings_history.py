@@ -19,11 +19,12 @@ from typing import Any, Optional
 
 from .. import alphavantage as av
 from .._util import atomic_write_text
+from ..cache_paths import home_cache
 from ..data.models import Earnings
 
 # Outside any checkout, like the request budget: the timer runs in /opt/shortlist and a
 # backtest may run from a dev checkout, and both must read one cache.
-DEFAULT_CACHE_DIR = "~/.cache/shortlist/av_earnings"
+DEFAULT_CACHE_DIR = home_cache("av_earnings")
 # A cached file older than this is fetched again when the budget allows; a new print adds
 # one row a quarter, so a month-old file misses at most one recent report.
 REFRESH_DAYS = 30

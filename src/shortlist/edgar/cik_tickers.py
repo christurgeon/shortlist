@@ -20,6 +20,7 @@ from pathlib import Path
 import httpx
 
 from .._util import atomic_write_text, utc_today
+from ..cache_paths import repo_cache
 from .sec_throttle import sec_throttle
 
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -125,7 +126,7 @@ def _newest_cached_payload(cache_dir: str, today: date, max_stale_days: int) -> 
     return best_payload
 
 
-def load_raw_company_tickers(identity: str, *, cache_dir: str = ".cache/sec_tickers",
+def load_raw_company_tickers(identity: str, *, cache_dir: str = repo_cache("sec_tickers"),
                              _today: date | None = None,
                              _client: httpx.Client | None = None,
                              _sleep=None, _throttle=None) -> dict:
@@ -168,7 +169,7 @@ def load_raw_company_tickers(identity: str, *, cache_dir: str = ".cache/sec_tick
     return _newest_cached_payload(cache_dir, today, _MAX_STALE_DAYS)
 
 
-def load_cik_to_ticker(identity: str, *, cache_dir: str = ".cache/sec_tickers",
+def load_cik_to_ticker(identity: str, *, cache_dir: str = repo_cache("sec_tickers"),
                        _today: date | None = None, _client: httpx.Client | None = None,
                        _sleep=None, _throttle=None) -> dict[str, str]:
     """Day-cached company_tickers.json -> resolver index. SEC blocks UA-less GETs, so a

@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .._util import utc_today
+from ..cache_paths import repo_cache
 from ..edgar.sec_throttle import sec_throttle
 from ..env import redact_secrets
 from .diskcache import read_json_cache, write_json_cache
@@ -228,7 +229,7 @@ def _write_day_cache(day: date, rows: list[dict], cache_dir: str, today: date) -
                      {"fetched_on": today.isoformat(), "rows": rows})
 
 
-def fetch_eightk_day(day: date, *, identity: str, cache_dir: str = ".cache/efts",
+def fetch_eightk_day(day: date, *, identity: str, cache_dir: str = repo_cache("efts"),
                      today: Optional[date] = None, **fetch_kw) -> Optional[list[dict]]:
     """One day's complete normalized rows, day-cached. None = fetch failed (the cache is
     untouched)."""
@@ -253,7 +254,7 @@ def _month_spans(start: date, end: date) -> list[tuple[date, date]]:
 
 
 def fetch_eightk_window(start: date, end: date, *, identity: str,
-                        cache_dir: str = ".cache/efts",
+                        cache_dir: str = repo_cache("efts"),
                         today: Optional[date] = None, q: Optional[str] = None,
                         **fetch_kw) -> Optional[list[dict]]:
     """Ranged fetch over [start, end], chunked by month, reusing the day cache. A chunk
@@ -287,7 +288,7 @@ def fetch_eightk_window(start: date, end: date, *, identity: str,
 
 # --- exact-phrase full-text queries ---
 
-BUYBACK_CACHE_DIR = ".cache/efts_buyback"
+BUYBACK_CACHE_DIR = repo_cache("efts_buyback")
 
 
 def _phrase_subdir(cache_dir: str, phrase: str) -> str:

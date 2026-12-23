@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .._util import utc_today
+from ..cache_paths import repo_cache
 from ..data.diskcache import read_json_cache, write_json_cache
 from .sec_throttle import sec_throttle
 
@@ -166,7 +167,7 @@ def _http_get_bytes(url: str, identity: str, timeout: float) -> Optional[bytes]:
         return r.content
 
 
-def fetch_ftd_files(identity: str, *, cache_dir: str = ".cache/sec_ftd", timeout: float = 30.0,
+def fetch_ftd_files(identity: str, *, cache_dir: str = repo_cache("sec_ftd"), timeout: float = 30.0,
                     today: date | None = None, max_attempts: int = 6, want: int = 2,
                     throttle: Callable | None = None,
                     _http_get: Callable[[str, str, float], Optional[bytes]] | None = None,
@@ -242,8 +243,8 @@ class CusipResolver:
         return None
 
 
-def load_cusip_resolver(identity: str, *, resolver_cache_dir: str = ".cache/sec_tickers",
-                        ftd_cache_dir: str = ".cache/sec_ftd", timeout: float = 30.0,
+def load_cusip_resolver(identity: str, *, resolver_cache_dir: str = repo_cache("sec_tickers"),
+                        ftd_cache_dir: str = repo_cache("sec_ftd"), timeout: float = 30.0,
                         today: date | None = None,
                         throttle: Callable | None = None) -> CusipResolver:
     """Build a live `CusipResolver` from the day-cached company_tickers.json (name fallback)

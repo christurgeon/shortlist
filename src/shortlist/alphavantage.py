@@ -24,6 +24,7 @@ from typing import Any, Callable, Optional
 
 from . import source_health
 from ._util import run_with_deadline
+from .cache_paths import home_cache
 from .env import redact_secrets
 
 URL = "https://www.alphavantage.co/query"
@@ -38,7 +39,7 @@ QUOTA, DENIED, SCHEMA, ERROR = (source_health.QUOTA, source_health.DENIED,
 
 _DEFAULTS = {"enabled": False, "daily_budget": 25, "min_interval_s": 1.2,
              "rate_retry_s": 60, "quota_retry_s": 3600, "timeout": 20, "reserve_for_deep": 10,
-             "budget_path": "~/.cache/shortlist/alphavantage_budget.json",
+             "budget_path": home_cache("alphavantage_budget.json"),
              "health_path": source_health.DEFAULT_PATH}
 
 _MESSAGE_KEYS = ("Information", "Note", "Error Message")

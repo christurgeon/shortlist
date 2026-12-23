@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .._util import utc_today
+from ..cache_paths import repo_cache
 from ..env import redact_secrets
 from .diskcache import read_json_cache, write_json_cache
 from .finra import norm_symbol
 
 WSB_URL = "https://apewisdom.io/api/v1.0/filter/wallstreetbets"
-_DEFAULT_CACHE_DIR = ".cache/apewisdom"
+_DEFAULT_CACHE_DIR = repo_cache("apewisdom")
 
 
 @dataclass

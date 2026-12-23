@@ -6,10 +6,12 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+from ..cache_paths import repo_cache
+
 _URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) shortlist/0.1"
 HEADERS = {"User-Agent": USER_AGENT}
-CACHE_DIR = ".cache/yahoo"
+CACHE_DIR = repo_cache("yahoo")
 
 # Never use range=max: it silently degrades to quarterly bars. Use period_params for full history.
 FIVE_YEAR_PARAMS = {"range": "5y", "interval": "1d"}

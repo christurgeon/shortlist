@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..._util import utc_today
+from ...cache_paths import repo_cache
 from ...env import redact_secrets
 from ..models import SourceResult
 from ._common import _DEFAULT_DEADLINE_S, _NameIndexedSource, alias_keys
@@ -35,7 +36,7 @@ class GovContractsSource(_NameIndexedSource):
     _CACHE_PREFIX = "contracts"
     _CACHE_V = 2   # bump when what a cached GovContracts payload means changes
 
-    def __init__(self, timeout: float = 20.0, cache_dir: str = ".cache/usaspending",
+    def __init__(self, timeout: float = 20.0, cache_dir: str = repo_cache("usaspending"),
                  config: Optional[dict] = None):
         import httpx  # lazy: only needed for live runs
         cfg = (config or {}).get("gov_contracts") or {}

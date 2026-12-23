@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .._util import utc_today, utcnow_iso
+from ..cache_paths import REPO_ROOT, home_cache
 from ..env import load_env, redact_secrets
 from .collector import collect
 from .store import captured_days, load, save
@@ -218,12 +219,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     av.add_argument("--universes", default="largecap,smallmid")
     av.add_argument("--max-calls", dest="max_calls", type=_non_negative, default=10,
                     help="requests this run may spend; the 25/day key is shared with /deep")
-    av.add_argument("--cache-dir", dest="cache_dir", default="~/.cache/shortlist/av_earnings")
+    av.add_argument("--cache-dir", dest="cache_dir", default=home_cache("av_earnings"))
     av.add_argument("--config", default=str(Path(__file__).parents[3] / "config.yaml"))
 
     pc = sub.add_parser("prune-cache",
                         help="delete old day-stamped price and short-interest cache files")
-    pc.add_argument("--cache-root", dest="cache_root", default=".cache")
+    pc.add_argument("--cache-root", dest="cache_root", default=REPO_ROOT)
     pc.add_argument("--dry-run", dest="dry_run", action="store_true",
                     help="report what a run would delete, and delete nothing")
 

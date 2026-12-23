@@ -4,6 +4,7 @@ import asyncio
 from typing import Optional
 
 from ..._util import run_with_deadline
+from ...cache_paths import repo_cache
 from ..models import SocialSentiment, SourceResult, TickerSnapshot
 from .base import Source, _LoadOnce
 
@@ -19,7 +20,7 @@ class WsbSource(_LoadOnce, Source):
     feeds_axes = False
     no_data_is_normal = True
 
-    def __init__(self, timeout: float = 20.0, cache_dir: str = ".cache/apewisdom"):
+    def __init__(self, timeout: float = 20.0, cache_dir: str = repo_cache("apewisdom")):
         self._timeout = timeout
         self._cache_dir = cache_dir
         self._index: Optional[dict] = None

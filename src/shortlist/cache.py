@@ -2,7 +2,7 @@
 
 Caches parsed JSON payloads on disk (SQLite) keyed by (provider, endpoint, params)
 with a per-bucket TTL, so a warm re-run makes no upstream calls and spares free-tier
-quotas. Dependency-light leaf: stdlib and env.redact_secrets only.
+quotas. Dependency-light: stdlib, env.redact_secrets and cache_paths only.
 """
 
 from __future__ import annotations
@@ -17,9 +17,10 @@ import threading
 import time
 from pathlib import Path
 
+from .cache_paths import repo_cache
 from .env import _SECRET_PARAMS, redact_secrets
 
-_DEFAULT_PATH = ".cache/http.sqlite"
+_DEFAULT_PATH = repo_cache("http.sqlite")
 
 
 def cache_key(provider: str, endpoint: str, params: dict) -> str:
