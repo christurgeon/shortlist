@@ -96,8 +96,9 @@ both ON) and pinned by `tests/test_gate_backcompat.py`.
 | `restatement_8k`, `auditor_change`, `listing_deficiency` | A fresh 8-K carrying item 4.02, 4.01 or 3.01 |
 
 Gate and flag names are declared in `scoring.py` (`KNOWN_GATES` / `KNOWN_FLAGS`). CI
-AST-scans the emitters and fails if a name is emitted without being declared **and**
-documented in `bot/glossary.py` — so every flag has an `/explain` entry.
+compares the emitted names with these sets and fails if a name is emitted without being
+declared **and** documented in `bot/glossary.py` — so every flag has an `/explain` entry.
+The flag rules and their order are in `_FLAG_RULES`.
 
 ## Sector-aware abstention
 
