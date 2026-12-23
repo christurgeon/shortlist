@@ -27,7 +27,43 @@ def is_cached(ticker: str, accession: str, root) -> bool:
     return brief_path(ticker, accession, root).exists()
 
 
-def _findings_md(findings, empty_label: str) -> list[str]:
+# The Telegram report (bot/report) uses the rules and sentences from here to the layout code.
+
+def finding_status(verified, evidence, *, inference_ok: bool) -> str:
+    """"verified", "inference" or "unverified". `inference_ok` is true only for the lists
+    where research/grounding.py counts an empty quote as a declared inference."""
+    if verified:
+        return "verified"
+    if inference_ok and not str(evidence or "").strip():
+        return "inference"
+    return "unverified"
+
+
+def clamp_reason(clamp_note: str, model_label: str) -> str:
+    """Why a gate replaced the stance. `model_label` is "" when the record does not have
+    the model's stance."""
+    if model_label:
+        note = f"the {clamp_note}" if clamp_note else "a tripped gate"
+        return f"{note} overrode the model's {model_label}"
+    return (f"Auto-downgraded: {clamp_note}." if clamp_note
+            else "Auto-downgraded by a tripped gate.")
+
+
+def watch_line(falsifiers, bear_case):
+    """The "but watch" text of a screening call."""
+    return falsifiers[0] if falsifiers else bear_case or ""
+
+
+def unverified_note(count: int) -> str:
+    return f"{count} claim(s) could not be verified against the filing text."
+
+
+def inference_note(count: int) -> str:
+    return (f"{count} claim(s) stated without a filing quote "
+            "(declared inference, or from a section not provided).")
+
+
+def _findings_md(findings, empty_label: str, *, inference_ok: bool = False) -> list[str]:
     if not findings:
         return [f"- {empty_label}"]
     lines = []
@@ -35,20 +71,20 @@ def _findings_md(findings, empty_label: str) -> list[str]:
         # Coerce a bare string, never raise: rendering must not drop a brief.
         if isinstance(f, str):
             f = Finding(claim=f, evidence="")
-        # Three states. A declared inference (empty quote) must not read as a failed
-        # grounding check. The label avoids "analyst inference": the claim may be a
-        # filing fact from a section never sent to the model (see docs/RESEARCH.md).
-        if not f.verified and not (f.evidence or "").strip():
+        status = finding_status(f.verified, f.evidence, inference_ok=inference_ok)
+        # The label avoids "analyst inference": the claim may be a filing fact from a
+        # section never sent to the model (see docs/RESEARCH.md).
+        if status == "inference":
             lines.append(f"- **{f.claim}** _(unquoted — inference or from a section "
                          "not provided)_")
             continue
-        mark = "" if f.verified else " _(unverified)_"
+        mark = "" if status == "verified" else " _(unverified)_"
         # Name the source document only when it is not the 10-K.
         source = getattr(f, "source", "") or ""
         if f.verified and source and source != "10-K":
             mark = f" _— verified against {source}_"
         lines.append(f"- **{f.claim}**{mark}")
-        if f.evidence:
+        if (f.evidence or "").strip():
             lines.append(f"  > {f.evidence}")
     return lines
 
@@ -76,13 +112,6 @@ def _reconciliation_md(conflicts) -> list[str]:
     return lines
 
 
-def _watch_line(a) -> str:
-    t = a.thesis
-    if t.what_would_change_my_mind:
-        return t.what_would_change_my_mind[0]
-    return t.bear_case or ""
-
-
 def _call_md(a, config=None):
     """Return (badge_line, block_lines) for the screening call, or None if no call."""
     c = a.screening_call
@@ -90,7 +119,7 @@ def _call_md(a, config=None):
         return None
     label = stance_label(c.stance, config)
     disc = call_disclaimer(config)
-    watch = _watch_line(a)
+    watch = watch_line(a.thesis.what_would_change_my_mind, a.thesis.bear_case)
     badge = f"> **SCREENING CALL: {label}** · conviction {c.conviction.title()}"
     if watch:
         badge += f" · _but watch: {watch}_"
@@ -100,13 +129,8 @@ def _call_md(a, config=None):
     if c.stance_clamped:
         # Name the stance the gate replaced: only "Avoid, but the model said Buy" means a
         # rule overrode a judgment. model_stance is None on older briefs.
-        if c.model_stance:
-            was = stance_label(c.model_stance, config)
-            why = (f"the {c.clamp_note} overrode the model's {was}" if c.clamp_note
-                   else f"a tripped gate overrode the model's {was}")
-        else:
-            why = (f"Auto-downgraded: {c.clamp_note}." if c.clamp_note
-                   else "Auto-downgraded by a tripped gate.")
+        was = stance_label(c.model_stance, config) if c.model_stance else ""
+        why = clamp_reason(c.clamp_note, was)
         block.append(f"- **Why:** {why}")
         if c.rationale:
             block.append(f"- _Model's pre-clamp view: {c.rationale}_")
@@ -168,11 +192,13 @@ def to_markdown(a: QualitativeAssessment, config=None,
               f"- **Trajectory:** {a.moat.trajectory or 'n/a'}",
               f"- {a.moat.summary}"]
     if a.moat.sources:
-        lines += ["", "## Sources of advantage", *_findings_md(a.moat.sources, "None identified.")]
+        lines += ["", "## Sources of advantage", *_findings_md(a.moat.sources, "None identified.",
+                                                               inference_ok=True)]
     lines += ["", "## Business model", a.business_model_summary,
               "", "## Management & capital allocation", a.management_capital_allocation]
     if a.management_findings:
-        lines += ["", *_findings_md(a.management_findings, "None identified.")]
+        lines += ["", *_findings_md(a.management_findings, "None identified.",
+                                   inference_ok=True)]
     if capital_allocation and capital_allocation[0]:
         from .capital_allocation import HEADING as CA_HEADING
         lines += ["", f"## {CA_HEADING}", capital_allocation[0]]
@@ -183,12 +209,10 @@ def to_markdown(a: QualitativeAssessment, config=None,
               "", "## Newly disclosed risks (vs prior year)",
               *_findings_md(a.added_risks, "No newly disclosed risks identified.")]
     if a.unverified_count:
-        lines += ["", f"_{a.unverified_count} claim(s) could not be verified "
-                  "against the filing text._"]
+        lines += ["", f"_{unverified_note(a.unverified_count)}_"]
     # Separate from the count above, which is the reader's fabrication signal.
     if a.inference_count:
-        lines += ["", f"_{a.inference_count} claim(s) stated without a filing quote "
-                  "(declared inference, or from a section not provided)._"]
+        lines += ["", f"_{inference_note(a.inference_count)}_"]
     lines += call_block
     return "\n".join(lines) + "\n"
 

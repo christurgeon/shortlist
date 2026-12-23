@@ -302,8 +302,7 @@ class _Fundamentals:
 
 
 # ---- evidence rendering (shared by the HTML card and the FULL text) ----
-# The markdown brief (research/report.py) is the reference wording. These two surfaces
-# must agree about what "verified" means, so the strings are deliberately the same.
+# The markdown brief (research/report.py) is the reference wording for these marks.
 _MARKS = {"unverified": "unverified", "inference": "no filing quote"}
 
 
@@ -312,15 +311,14 @@ def _evidence_counts(a) -> str:
     unverified claim means the model quoted something absent from the filing, and
     mixing that population with declared inferences destroys the signal."""
     from ...research.models import stub_sections_note
+    from ...research.report import inference_note, unverified_note
     parts = []
     if a.stub_sections:
         parts.append(stub_sections_note(a.stub_sections))
     if a.unverified_count:
-        parts.append(f"{a.unverified_count} claim(s) could not be verified "
-                     "against the filing text.")
+        parts.append(unverified_note(a.unverified_count))
     if a.inference_count:
-        parts.append(f"{a.inference_count} claim(s) stated without a filing quote "
-                     "(declared inference, or from a section not provided).")
+        parts.append(inference_note(a.inference_count))
     return " ".join(parts)
 
 

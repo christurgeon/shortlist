@@ -66,8 +66,8 @@ class FindingVM:
     four values are NOT interchangeable:
 
     - `verified`   — the quote was located in one document shown to the model;
-    - `unverified` — a quote was offered and could NOT be located (the fabrication
-      signal; research/models.py keeps this population separate for that reason);
+    - `unverified` — a quote was offered and could NOT be located, or a list that
+      needs a quote has none (the fabrication signal);
     - `inference`  — the model declared the claim as its own, quoting nothing. Legal
       in `moat.sources` and `management_findings` ONLY;
     - `unknown`    — the brief predates verification, so nothing was ever checked.
@@ -169,15 +169,11 @@ class ReportVM:
 
 def _status(item: dict, *, inference_ok: bool) -> str:
     """A record written before `verified` existed carries no verification at all, so
-    it is `unknown` rather than a failure. An empty quote is a declared inference in
-    the two lists where research/grounding.py counts it as one, and nowhere else."""
+    it is `unknown` rather than a failure."""
+    from ...research.report import finding_status
     if "verified" not in item:
         return "unknown"
-    if item.get("verified"):
-        return "verified"
-    if inference_ok and not str(item.get("evidence") or "").strip():
-        return "inference"
-    return "unverified"
+    return finding_status(item.get("verified"), item.get("evidence"), inference_ok=inference_ok)
 
 
 def _finding(x, *, inference_ok: bool) -> FindingVM:
@@ -226,19 +222,19 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
     from ...research.models import stance_label
     from ...research.news import from_record as news_from_record
     from ...research.peers import from_record as peers_from_record
+    from ...research.report import clamp_reason, watch_line
     from ...research.transcript import from_record as transcript_from_record
     th = rec.get("thesis") or {}
     sc = rec.get("screening_call") if isinstance(rec.get("screening_call"), dict) else None
     cmm = [str(x) for x in (th.get("what_would_change_my_mind") or [])]
-    watch = (cmm[0] if cmm else th.get("bear_case", "")) if sc else ""
+    watch = watch_line(cmm, th.get("bear_case")) if sc else ""
     stance = sc.get("stance", "") if sc else ""
     model_stance = (sc.get("model_stance") or "") if sc else ""
     if sc and sc.get("stance_clamped"):
-        note = sc.get("clamp_note") or "a tripped gate"
-        if model_stance:
-            call_rationale = f"{note} overrode the model's {stance_label(model_stance)}."
-        else:
-            call_rationale = f"Auto-downgraded: {note}."
+        was = stance_label(model_stance) if model_stance else ""
+        call_rationale = clamp_reason(sc.get("clamp_note") or "", was)
+        if was:
+            call_rationale += "."
     else:
         call_rationale = (sc.get("rationale") or "") if sc else ""
     mo = rec.get("moat")
