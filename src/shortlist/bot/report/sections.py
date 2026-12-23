@@ -308,8 +308,8 @@ _MARKS = {"unverified": "unverified", "inference": "no filing quote"}
 
 def _evidence_counts(a) -> str:
     """The brief's evidence caveats, collapsed to one line. Never merge the counts: an
-    unverified claim means the model quoted something absent from the filing, and
-    mixing that population with declared inferences destroys the signal."""
+    unverified claim means the model quoted something absent from the filing, or gave no
+    necessary quote. Mixing that population with declared inferences destroys the signal."""
     from ...research.models import stub_sections_note
     from ...research.report import inference_note, unverified_note
     parts = []

@@ -45,3 +45,15 @@ def test_only_the_declared_inference_lists_keep_the_inference_mark():
     md = report.to_markdown(_assessment(management_findings=[Finding("c", "")]))
     assert _assessment_vm({"management_findings": [empty]}).management_findings[0].status == "inference"
     assert "_(unquoted — inference or from a section not provided)_" in md
+
+
+def test_the_shared_rules_at_their_edges():
+    from shortlist.research import report
+    from shortlist.research.models import Finding
+    assert report.finding_status(False, "  ", inference_ok=True) == "inference"
+    assert report.finding_status(False, "  ", inference_ok=False) == "unverified"
+    assert report.clamp_reason("", "Buy") == "a tripped gate overrode the model's Buy"
+    assert report.watch_line(["first", "second"], "bear") == "first"
+    assert report.watch_line([], "bear") == "bear"
+    assert report._findings_md([Finding(claim="c", evidence="  ")], "none") == [
+        "- **c** _(unverified)_"]

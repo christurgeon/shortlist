@@ -27,7 +27,8 @@ def is_cached(ticker: str, accession: str, root) -> bool:
     return brief_path(ticker, accession, root).exists()
 
 
-# The Telegram report (bot/report) uses the rules and sentences from here to the layout code.
+# The Telegram report (bot/report) also uses `finding_status`, `clamp_reason`, `watch_line`
+# and the two count notes.
 
 def finding_status(verified, evidence, *, inference_ok: bool) -> str:
     """"verified", "inference" or "unverified". `inference_ok` is true only for the lists
