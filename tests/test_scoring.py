@@ -497,7 +497,7 @@ _UNSCORED_BASE = StockMetrics(ticker="X", revenue_cagr=0.1, net_margin=0.2, roic
       "gov_contract_to_revenue": 0.46, "gov_contract_match_confidence": 0.99}, []),
     ({"lobbying_ttm_usd": 1.3e7, "lobbying_yoy_growth": 0.2,
       "lobbying_match_confidence": 0.99}, []),
-    ({"earnings_beat_rate": 1.0, "earnings_avg_surprise_pct": 5.0, "earnings_quarters": 4,
+    ({"earnings_beats": 4, "earnings_avg_surprise_pct": 5.0, "earnings_quarters": 4,
       "earnings_days_to_next": 10}, []),
     ({"news_count_7d": 40, "news_flow_rising": True, "news_data_age_days": 0}, ["news_spike"]),
     ({"filing_text_similarity": 0.3}, ["filing_text_change"]),

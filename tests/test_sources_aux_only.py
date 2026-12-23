@@ -32,7 +32,7 @@ def _wsb(monkeypatch):
     monkeypatch.setattr(apewisdom, "fetch_wsb_mentions", lambda *a, **k: ({
         apewisdom.norm_symbol("GME"): apewisdom.WsbMention(
             ticker="GME", mentions=300, mentions_24h_ago=100, upvotes=900, rank=1,
-            rank_24h_ago=5, as_of=_RECENT, mention_delta_pct=2.0, rising=True)}, None))
+            rank_24h_ago=5, as_of=_RECENT)}, None))
     return WsbSource(), "GME"
 
 

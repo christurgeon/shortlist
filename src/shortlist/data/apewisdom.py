@@ -22,8 +22,7 @@ _DEFAULT_CACHE_DIR = ".cache/apewisdom"
 @dataclass
 class WsbMention:
     """One ApeWisdom WSB row, normalized. `ticker` is the upcased symbol (dots kept,
-    e.g. "BRK.B"); the index keys it via norm_symbol(). `mention_delta_pct`/`rising` are
-    derived here and re-derived by the bridge. Keep both derivations in lockstep."""
+    e.g. "BRK.B"); the index keys it via norm_symbol()."""
     ticker: str
     mentions: Optional[int] = None
     mentions_24h_ago: Optional[int] = None
@@ -31,8 +30,6 @@ class WsbMention:
     rank: Optional[int] = None
     rank_24h_ago: Optional[int] = None
     as_of: Optional[str] = None              # ISO date this data was fetched (staleness anchor)
-    mention_delta_pct: Optional[float] = None  # (mentions - prev)/prev; None if prev 0/None
-    rising: Optional[bool] = None              # mentions > mentions_24h_ago
 
 
 def _int(v: Any) -> Optional[int]:
@@ -56,13 +53,10 @@ def parse_wsb(payload: Any, as_of: str) -> dict[str, WsbMention]:
             continue
         mentions = _int(r.get("mentions"))
         prev = _int(r.get("mentions_24h_ago"))
-        delta = (mentions - prev) / prev if (mentions is not None and prev) else None
-        rising = (mentions > prev) if (mentions is not None and prev is not None) else None
         wm = WsbMention(
             ticker=tk, mentions=mentions, mentions_24h_ago=prev,
             upvotes=_int(r.get("upvotes")), rank=_int(r.get("rank")),
             rank_24h_ago=_int(r.get("rank_24h_ago")), as_of=as_of,
-            mention_delta_pct=delta, rising=rising,
         )
         key = norm_symbol(tk)
         prior = out.get(key)

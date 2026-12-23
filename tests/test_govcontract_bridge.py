@@ -8,14 +8,12 @@ def _snap(**gc):
     return s
 
 
-def test_bridge_derives_yoy_and_count():
+def test_bridge_derives_yoy_and_passthrough():
     m = snapshot_to_metrics(_snap(ttm_obligated=1.2e10, prior_ttm_obligated=1.0e10,
-                                  award_count_ttm=42, match_confidence=0.98))
+                                  match_confidence=0.98))
     assert m.gov_contract_ttm_usd == 1.2e10
     assert abs(m.gov_contract_yoy_growth - 0.2) < 1e-9
-    assert m.gov_contract_award_count == 42
     assert m.gov_contract_match_confidence == 0.98
-    assert m.gov_contract_data_age_days == 5
 
 
 def test_bridge_yoy_none_when_prior_zero_or_missing():

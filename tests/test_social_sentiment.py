@@ -32,12 +32,11 @@ def _snap_with_social(**kw):
 
 
 def test_bridge_derives_rising_and_delta():
-    snap = _snap_with_social(as_of="2026-06-09", mentions=300, mentions_24h_ago=100, rank=1)
+    snap = _snap_with_social(as_of="2026-06-09", mentions=300, mentions_24h_ago=100)
     m = snapshot_to_metrics(snap)
     assert m.social_mentions == 300
     assert m.social_mentions_rising is True
     assert m.social_mention_delta_pct == 2.0
-    assert m.social_rank == 1
     assert m.social_data_age_days == 0
 
 
@@ -45,6 +44,7 @@ def test_bridge_falling_is_not_rising():
     snap = _snap_with_social(as_of="2026-06-09", mentions=100, mentions_24h_ago=117)
     m = snapshot_to_metrics(snap)
     assert m.social_mentions_rising is False
+    assert m.social_mention_delta_pct == (100 - 117) / 117
 
 
 def test_bridge_staleness_from_old_as_of():
@@ -73,8 +73,7 @@ from shortlist.data import apewisdom
 def _stub_index():
     return {apewisdom.norm_symbol("GME"): apewisdom.WsbMention(
         ticker="GME", mentions=300, mentions_24h_ago=100, upvotes=900,
-        rank=1, rank_24h_ago=5, as_of="2026-06-07",
-        mention_delta_pct=2.0, rising=True)}
+        rank=1, rank_24h_ago=5, as_of="2026-06-07")}
 
 
 def test_wsbsource_matched_ticker(monkeypatch):

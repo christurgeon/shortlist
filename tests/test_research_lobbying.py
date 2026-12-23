@@ -11,8 +11,7 @@ CFG = {"enabled": True, "min_confidence": 0.85}
 
 
 def test_line_renders_when_material_and_confident():
-    line = context_line(_m(lobbying_ttm_usd=1.3e7, lobbying_prior_ttm_usd=1.1e7,
-                           lobbying_yoy_growth=0.18, lobbying_registrant_count=22,
+    line = context_line(_m(lobbying_ttm_usd=1.3e7, lobbying_yoy_growth=0.18, lobbying_registrant_count=22,
                            lobbying_match_confidence=0.99), CFG)
     assert line is not None
     assert "Federal lobbying" in line

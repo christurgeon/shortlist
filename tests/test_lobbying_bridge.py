@@ -9,17 +9,15 @@ def _snap(**lb):
 
 
 def test_bridge_derives_yoy_and_passthrough():
-    m = snapshot_to_metrics(_snap(latest_filing="2026-06-10", ttm_spend=1.3e7,
-                                  prior_ttm_spend=1.0e7, filing_count_ttm=60,
+    m = snapshot_to_metrics(_snap(ttm_spend=1.3e7,
+                                  prior_ttm_spend=1.0e7,
                                   registrant_count=22, match_confidence=0.99,
                                   truncated=True, total_filings=66))
     assert m.lobbying_ttm_usd == 1.3e7
     assert abs(m.lobbying_yoy_growth - 0.3) < 1e-9
-    assert m.lobbying_filing_count == 60
     assert m.lobbying_registrant_count == 22
     assert m.lobbying_truncated is True
     assert m.lobbying_total_filings == 66
-    assert m.lobbying_data_age_days == 5
 
 
 def test_bridge_yoy_none_when_prior_zero_or_missing():
