@@ -252,22 +252,18 @@ def industry_lines(sic: Optional[str], get_series: Callable[[str], list[tuple[st
 
 
 def _fred(series_id: str) -> list[tuple[str, float]]:
-    import httpx
-
-    from ..data.macro import _FRED_API, _TIMEOUT
+    from ..data.macro import _TIMEOUT, fred_observations
     key = os.environ.get("FRED_API_KEY")
     if not key:
         return []
 
-    def work(_stop: threading.Event) -> Any:
-        r = httpx.get(_FRED_API, timeout=_TIMEOUT, params={
-            "series_id": series_id, "api_key": key, "file_type": "json", "sort_order": "desc",
+    def work(_stop: threading.Event) -> list[dict]:
+        return fred_observations(series_id, key, {
+            "sort_order": "desc",
             "observation_start": (utc_today() - timedelta(days=600)).isoformat()})
-        r.raise_for_status()
-        return r.json()
 
-    body = run_with_deadline(work, _TIMEOUT, name="fred-fetch")
-    return [(o["date"], v) for o in body.get("observations", [])
+    rows = run_with_deadline(work, _TIMEOUT, name="fred-fetch")
+    return [(o["date"], v) for o in rows
             if (v := num(o.get("value"))) is not None]
 
 

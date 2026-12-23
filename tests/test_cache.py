@@ -413,3 +413,18 @@ def test_screen_cli_default_enables_cache(monkeypatch, tmp_path):
     screen.main(["--tickers", "AAPL", "--config", str(cfg)])
     assert captured["t"] == "HttpCache"
     reset_default_cache()
+
+
+@pytest.mark.parametrize("block, kwargs, expected", [
+    ({}, {}, (True, False, None, None)),
+    ({"enabled": False}, {}, (False, False, None, None)),
+    ({"enabled": True}, {"enabled": False}, (False, False, None, None)),
+    ({"path": "p", "ttl": {"quote": 1}}, {"refresh": True}, (True, True, "p", {"quote": 1})),
+])
+def test_configure_from_config_passes_every_setting(monkeypatch, block, kwargs, expected):
+    import shortlist.cache as cache_mod
+    seen = []
+    monkeypatch.setattr(cache_mod, "configure_default_cache", lambda **kw: seen.append(
+        (kw["enabled"], kw["refresh"], kw["path"], kw["ttls"])))
+    cache_mod.configure_from_config({"cache": block}, **kwargs)
+    assert seen == [expected]

@@ -51,16 +51,21 @@ def classify_regime(vals: dict[str, float | None],
     return ("risk-on", False) if calm else ("neutral", False)
 
 
+def fred_observations(series_id: str, api_key: str, params: dict) -> list[dict]:
+    """The `observations` rows of one FRED series. Raises on a failed request."""
+    import httpx  # lazy: only needed for live runs
+    r = httpx.get(_FRED_API, params={
+        "series_id": series_id, "api_key": api_key, "file_type": "json", **params},
+        timeout=_TIMEOUT)
+    r.raise_for_status()
+    return r.json().get("observations", [])
+
+
 def _fetch_series(series_id: str, api_key: str) -> tuple[str | None, float | None]:
     """Latest non-missing (date, value) for a FRED series via the official API.
     FRED encodes a missing observation as '.'; we pull the most recent few and
     take the latest real value."""
-    import httpx  # lazy: only needed for live runs
-    r = httpx.get(_FRED_API, params={
-        "series_id": series_id, "api_key": api_key, "file_type": "json",
-        "sort_order": "desc", "limit": 10}, timeout=_TIMEOUT)
-    r.raise_for_status()
-    for obs in r.json().get("observations", []):
+    for obs in fred_observations(series_id, api_key, {"sort_order": "desc", "limit": 10}):
         raw = (obs.get("value") or "").strip()
         if raw and raw != ".":
             return obs.get("date"), float(raw)

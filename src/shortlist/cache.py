@@ -251,6 +251,13 @@ def configure_default_cache(*, enabled: bool = True, refresh: bool = False,
         _default_cache = NoOpCache()
 
 
+def configure_from_config(config: dict, *, enabled: bool = True, refresh: bool = False) -> None:
+    """`configure_default_cache` from the `cache:` block. `enabled=False` overrides the block."""
+    cfg = config.get("cache", {})
+    configure_default_cache(enabled=enabled and cfg.get("enabled", True), refresh=refresh,
+                            path=cfg.get("path"), ttls=cfg.get("ttl"))
+
+
 def get_default_cache():
     """Return the configured global cache, lazily creating an on-by-default one if no
     CLI configured it (programmatic callers / the config-less harness CLI)."""

@@ -207,13 +207,12 @@ def run_live(config: dict, *, universe_file: str = None) -> dict:
     from .._util import utc_today
     from ..data.sources import mom_6m, mom_12_1
     from ..data.yahoo_chart import CACHE_DIR, HEADERS
-    from ..screen import run_harness
+    from ..screen import DEFAULT_SOURCES, run_harness
     from .prices import fetch_history
     from .universe import load_universe
 
     tickers = load_universe(universe_file or "largecap")
-    sources = config.get("harness_sources",
-                         ["yahoo", "fmp", "finnhub", "edgar", "finra", "wsb"])
+    sources = config.get("harness_sources", list(DEFAULT_SOURCES))
     cards = [c for c in run_harness(tickers, sources, config) if c.composite is not None]
     scored = [c.ticker for c in cards]
     today = utc_today().isoformat()
