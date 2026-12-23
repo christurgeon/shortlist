@@ -413,19 +413,19 @@ def _persistence_text(a) -> str:
     return "   📏 ROIC persistence: " + reason[0].lower() + reason[1:]
 
 
-def _news_html(h, a) -> str:
+def _news_html(h, s) -> str:
     """The "Recent news" section. Every value is escaped; the link is only ever an http(s) URL
-    (the viewmodel drops anything else)."""
+    (news.from_record drops anything else)."""
     from ...research import news
     parts = [h.tag("b", news.HEADING),
-             h.tag("p", news.note(a.news_as_of, a.news_from, a.news_truncated), _class="muted")]
-    if a.news_status == news.UNAVAILABLE:
+             h.tag("p", news.note(s.as_of, s.covers_from, s.truncated), _class="muted")]
+    if s.status == news.UNAVAILABLE:
         parts.append(h.tag("p", news.UNAVAILABLE_TEXT))
-    elif not a.news:
+    elif not s.items:
         parts.append(h.tag("p", news.NONE_TEXT))
     else:
         lis = ""
-        for it in a.news:
+        for it in s.items:
             head = h.tag("a", it.headline, href=it.url) if it.url else h.esc(it.headline)
             meta = h.esc(f"{it.date} · {it.source} · {news.reports_label(it.reports)} — ")
             summary = (h.raw("details", h.tag("summary", "summary") +
@@ -436,28 +436,26 @@ def _news_html(h, a) -> str:
     return h.raw("div", "".join(parts), _class="block news")
 
 
-def _news_text(a) -> list[str]:
+def _news_text(s) -> list[str]:
     from ...research import news
-    if a.news_status == news.UNAVAILABLE:
+    if s.status == news.UNAVAILABLE:
         return ["   📰 News: the feed was unavailable for this brief."]
-    if not a.news:
+    if not s.items:
         return []
     return [f"   📰 {news.HEADING}:"] + [
-        f"      {it.date} · {it.headline} ({news.reports_label(it.reports)})" for it in a.news]
+        f"      {it.date} · {it.headline} ({news.reports_label(it.reports)})" for it in s.items]
 
 
-def _vendor_html(h, a) -> list[str]:
-    """The vendor-data sections the model did not write, in report order."""
-    parts = [_industry_html(h, a.industry)] if a.industry is not None else []
-    if a.news_status:
-        parts.append(_news_html(h, a))
-    if a.consensus is not None:
-        parts.append(_consensus_html(h, a.consensus))
-    if a.transcript is not None:
-        parts.append(_transcript_html(h, a.transcript))
-    if a.peers is not None:
-        parts.append(_peers_html(h, a.peers))
-    return parts
+def _vendor_sections(a) -> list[tuple]:
+    """(section, HTML renderer, text renderer) for each vendor-data section of the brief, in
+    report order. The model did not write these sections."""
+    from ...research import consensus, industry, peers, transcript
+    rows = ((a.industry, _industry_html, industry.text_lines),
+            (a.news, _news_html, _news_text),
+            (a.consensus, _consensus_html, consensus.text_lines),
+            (a.transcript, _transcript_html, transcript.text_lines),
+            (a.peers, _peers_html, peers.text_lines))
+    return [row for row in rows if row[0] is not None]
 
 
 def _industry_html(h, s) -> str:
@@ -626,7 +624,7 @@ class _Research:
                 lis = "".join(h.tag("li", x) for x in a.change_my_mind)
                 parts.append(h.raw("div", h.tag("b", "What would change my mind") +
                                    h.raw("ul", lis), _class="block"))
-            parts += _vendor_html(h, a)
+            parts += [html(h, s) for s, html, _ in _vendor_sections(a)]
             if a.reconciliation:
                 lis = "".join(h.raw("li", h.esc(f"{c.signal}: {c.tension}") +
                                     _evidence_html(h, c.status, c.filing_says, c.source))
@@ -684,20 +682,8 @@ class _Research:
                     out.append(_persistence_text(a))
                 if a.capital_allocation_computed:
                     out.append(_capital_allocation_text(a))
-                if a.industry is not None:
-                    from ...research.industry import text_lines as industry_text_lines
-                    out += industry_text_lines(a.industry)
-                if a.news_status:
-                    out += _news_text(a)
-                if a.consensus is not None:
-                    from ...research.consensus import text_lines as consensus_text_lines
-                    out += consensus_text_lines(a.consensus)
-                if a.transcript is not None:
-                    from ...research.transcript import text_lines as transcript_text_lines
-                    out += transcript_text_lines(a.transcript)
-                if a.peers is not None:
-                    from ...research.peers import text_lines as peer_text_lines
-                    out += peer_text_lines(a.peers)
+                for s, _, text in _vendor_sections(a):
+                    out += text(s)
                 for f in a.red_flags:
                     out.append(f"   🚩 {f.claim}")
                     out += _evidence_text(f.status, f.evidence, f.source)

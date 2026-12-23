@@ -7,6 +7,7 @@ from .abstain import log_abstain
 
 if TYPE_CHECKING:
     from .consensus import ConsensusSection
+    from .news import NewsSection
     from .transcript import TranscriptSection
 
 TRAJECTORIES = ("widening", "stable", "eroding")
@@ -396,12 +397,8 @@ class QualitativeAssessment:
     durability_line: str = ""
     durability_status: str = ""
     # The "Recent news" section (research/news.py), fetched AFTER assess() returns.
-    # Status "" means the section was off.
-    news_items: list[NewsItem] = field(default_factory=list)
-    news_status: str = ""
-    news_as_of: str = ""
-    news_from: str = ""             # first date the items can come from
-    news_truncated: bool = False    # the feed's article cap cut the window short
+    # None means the section was off.
+    news: Optional[NewsSection] = None
     # The "Peer comparison" section (research/peers.py), fetched AFTER assess() returns.
     peer_table: Optional[PeerTable] = None
     # Alpha Vantage sections (research/consensus.py, research/transcript.py), fetched AFTER

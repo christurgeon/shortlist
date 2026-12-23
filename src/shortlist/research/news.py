@@ -14,7 +14,7 @@ import re
 import threading
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -417,6 +417,34 @@ def fetch_section(card: Any, config: Optional[dict], *, now: Optional[datetime] 
         return NewsSection(as_of=as_of)
 
 
+def to_record(s: Optional[NewsSection]) -> dict:
+    """The flat `news_*` keys of the brief JSON; None (the section is off) gives empty values."""
+    s = s or NewsSection(status="")
+    return {"news_items": [asdict(i) for i in s.items], "news_status": s.status,
+            "news_as_of": s.as_of, "news_from": s.covers_from, "news_truncated": s.truncated}
+
+
+def _item(e: dict) -> NewsItem:
+    try:
+        reports = max(1, int(e.get("reports") or 1))
+    except (TypeError, ValueError):
+        reports = 1
+    return NewsItem(date=str(e.get("date") or ""), source=str(e.get("source") or ""),
+                    headline=str(e.get("headline") or ""), summary=str(e.get("summary") or ""),
+                    url=safe_url(e.get("url")), reports=reports)
+
+
+def from_record(rec: dict) -> Optional[NewsSection]:
+    """The section from a brief's JSON record; None for a brief without one. An item that is
+    not a dict is skipped, and a URL that is not safe becomes ""."""
+    if not rec.get("news_status"):
+        return None
+    return NewsSection(
+        [_item(e) for e in (rec.get("news_items") or []) if isinstance(e, dict)],
+        str(rec["news_status"]), str(rec.get("news_as_of") or ""),
+        str(rec.get("news_from") or ""), bool(rec.get("news_truncated")))
+
+
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]()<>#|~])")
 
 
@@ -432,17 +460,16 @@ def note(as_of: str, covers_from: str, truncated: bool) -> str:
     return f"{text} {TRUNCATED_TEXT}" if truncated else text
 
 
-def markdown_lines(items: list, status: str, as_of: str, covers_from: str = "",
-                   truncated: bool = False) -> list[str]:
+def markdown_lines(s: Optional[NewsSection]) -> list[str]:
     """The brief's section, starting with a blank line; [] when the section is off."""
-    if not status:
+    if s is None:
         return []
-    lines = ["", f"## {HEADING}", f"_{note(as_of, covers_from, truncated)}_"]
-    if status == UNAVAILABLE:
+    lines = ["", f"## {HEADING}", f"_{note(s.as_of, s.covers_from, s.truncated)}_"]
+    if s.status == UNAVAILABLE:
         return lines + [f"_{UNAVAILABLE_TEXT}_"]
-    if not items:
+    if not s.items:
         return lines + [f"_{NONE_TEXT}_"]
-    for it in items:
+    for it in s.items:
         head = _md(it.headline)
         url = safe_url(it.url).replace("(", "%28").replace(")", "%29")
         lines.append(f"- {it.date} · {_md(it.source)} · {reports_label(it.reports)} — "

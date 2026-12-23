@@ -106,10 +106,7 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
         ncfg = rcfg.get("news")
         if isinstance(ncfg, dict) and ncfg.get("enabled", False):
             from . import news
-            s = news.fetch_section(card, config)
-            (assessment.news_items, assessment.news_status, assessment.news_as_of,
-             assessment.news_from, assessment.news_truncated) = (
-                s.items, s.status, s.as_of, s.covers_from, s.truncated)
+            assessment.news = news.fetch_section(card, config)
         if peers_on:
             assessment.peer_table = peer_table or peers.fetch_section(card, config)
         estimate_rows = _alphavantage_sections(assessment, card, config, deadline)
