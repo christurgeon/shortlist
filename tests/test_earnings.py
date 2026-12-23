@@ -141,7 +141,6 @@ def test_bridge_derives_earnings_metrics():
     m = snapshot_to_metrics(s)
     assert m.earnings_quarters == 4
     assert m.earnings_beats == 2
-    assert m.earnings_beat_rate == 0.5
     assert abs(m.earnings_avg_surprise_pct - 1.25) < 1e-9
     assert m.earnings_last_surprise_pct == 2.0
     assert m.earnings_days_to_next == 44    # 2026-06-15 -> 2026-07-29
@@ -237,7 +236,7 @@ def test_bridge_none_safe_and_no_section():
     s = TickerSnapshot(ticker="AAPL", as_of="2026-06-15")
     s.earnings = Earnings(as_of="2026-06-15")   # no quarters / no next_date
     m = snapshot_to_metrics(s)
-    assert m.earnings_beat_rate is None and m.earnings_days_to_next is None
+    assert m.earnings_days_to_next is None
     assert snapshot_to_metrics(TickerSnapshot(ticker="KO")).earnings_quarters is None
 
 
@@ -252,7 +251,7 @@ def test_earnings_section_roundtrips():
 
 def test_metrics_fields_default_none():
     m = StockMetrics(ticker="AAPL")
-    for fld in ("earnings_beat_rate", "earnings_beats", "earnings_avg_surprise_pct",
+    for fld in ("earnings_beats", "earnings_avg_surprise_pct",
                 "earnings_last_surprise_pct", "earnings_quarters", "earnings_days_to_next"):
         assert getattr(m, fld) is None
 
@@ -266,7 +265,7 @@ def _m(**kw):
 
 
 def test_line_renders_with_beats_avg_and_next():
-    line = context_line(_m(earnings_quarters=4, earnings_beats=4, earnings_beat_rate=1.0,
+    line = context_line(_m(earnings_quarters=4, earnings_beats=4,
                            earnings_avg_surprise_pct=4.2, earnings_last_surprise_pct=1.1,
                            earnings_days_to_next=44), CFG)
     assert line is not None

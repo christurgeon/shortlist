@@ -63,7 +63,7 @@ is that it predicts forward returns, and we measure whether it does.
 
 ```bash
 uv sync                      # core + dev deps; uv.lock pins everything
-uv sync --extra edgar        # add the SEC EDGAR source (also: --extra bot, --extra fred)
+uv sync --extra edgar        # add the SEC EDGAR source (also: --extra bot)
 uv run ruff check src tests  # lint gate — exactly what CI runs
 uv run pytest                # full suite
 uv run pytest tests/test_scoring.py::test_norm_endpoints_midpoint_and_clamp

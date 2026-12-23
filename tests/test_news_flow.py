@@ -102,8 +102,6 @@ def test_bridge_derives_news_metrics():
                       count_window=30, latest_dt="2026-06-14")
     m = snapshot_to_metrics(s)
     assert m.news_count_7d == 12
-    assert m.news_count_prior_7d == 4
-    assert m.news_count_30d == 30
     assert m.news_flow_rising is True
     assert m.news_data_age_days == 1
 
@@ -127,6 +125,6 @@ def test_news_section_roundtrips():
 
 def test_metrics_fields_default_none():
     m = StockMetrics(ticker="AAPL")
-    for fld in ("news_count_7d", "news_count_prior_7d", "news_count_30d",
+    for fld in ("news_count_7d",
                 "news_flow_rising", "news_truncated", "news_data_age_days"):
         assert getattr(m, fld) is None

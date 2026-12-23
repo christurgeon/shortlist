@@ -35,7 +35,7 @@ def test_no_fire_when_stale():
 def test_no_fire_when_truncated_blanks_rising():
     # Free-tier cap truncated the window: prior unknown -> rising None -> no spurious fire
     # (this is the AAPL case: 247 articles all in the last few days).
-    m = _m(news_count_7d=247, news_count_prior_7d=None, news_flow_rising=None,
+    m = _m(news_count_7d=247, news_flow_rising=None,
            news_truncated=True, news_data_age_days=1)
     assert "news_spike" not in check_flags(m, CFG_FLAGS)
 

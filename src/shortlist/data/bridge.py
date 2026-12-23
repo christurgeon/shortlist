@@ -329,10 +329,7 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:  # noqa: C901 —
 
     soc = snap.social
     if soc:
-        # The apewisdom leaf computes the parallel WsbMention fields. Keep both
-        # derivations in lockstep.
         m.social_mentions = soc.mentions
-        m.social_rank = soc.rank
         if soc.mentions is not None and soc.mentions_24h_ago is not None:
             m.social_mentions_rising = soc.mentions > soc.mentions_24h_ago
         if soc.mentions is not None and soc.mentions_24h_ago:
@@ -344,7 +341,6 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:  # noqa: C901 —
     if gc:
         m.gov_contract_ttm_usd = gc.ttm_obligated
         m.gov_contract_prior_ttm_usd = gc.prior_ttm_obligated
-        m.gov_contract_award_count = gc.award_count_ttm
         m.gov_contract_match_confidence = gc.match_confidence
         m.gov_contract_recipient_count = gc.recipient_count
         m.gov_contract_truncated = gc.truncated
@@ -355,13 +351,9 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:  # noqa: C901 —
                 (gc.ttm_obligated - gc.prior_ttm_obligated) / gc.prior_ttm_obligated)
         if gc.ttm_obligated is not None and m.revenue:  # truthy excludes 0/None
             m.gov_contract_to_revenue = gc.ttm_obligated / m.revenue
-        # Age from the newest captured action date; falls back to the query date.
-        m.gov_contract_data_age_days = _age_days(snap.as_of, gc.latest_action or gc.as_of)
     lb = snap.lobbying
     if lb:
         m.lobbying_ttm_usd = lb.ttm_spend
-        m.lobbying_prior_ttm_usd = lb.prior_ttm_spend
-        m.lobbying_filing_count = lb.filing_count_ttm
         m.lobbying_registrant_count = lb.registrant_count
         m.lobbying_match_confidence = lb.match_confidence
         m.lobbying_truncated = lb.truncated
@@ -369,12 +361,9 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:  # noqa: C901 —
         if lb.ttm_spend is not None and lb.prior_ttm_spend:  # truthy excludes 0
             m.lobbying_yoy_growth = (
                 (lb.ttm_spend - lb.prior_ttm_spend) / lb.prior_ttm_spend)
-        m.lobbying_data_age_days = _age_days(snap.as_of, lb.latest_filing or lb.as_of)
     nf = snap.news
     if nf:
         m.news_count_7d = nf.count_recent
-        m.news_count_prior_7d = nf.count_prior
-        m.news_count_30d = nf.count_window
         m.news_truncated = nf.truncated
         # rising only when prior is reliable (None when the free-tier cap truncated it)
         if nf.count_recent is not None and nf.count_prior is not None:
@@ -386,7 +375,6 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:  # noqa: C901 —
             m.earnings_quarters = e.quarters
             if e.beats is not None:
                 m.earnings_beats = e.beats
-                m.earnings_beat_rate = e.beats / e.quarters
         if e.recent_surprise_pcts:
             m.earnings_avg_surprise_pct = sum(e.recent_surprise_pcts) / len(e.recent_surprise_pcts)
         m.earnings_last_surprise_pct = e.last_surprise_pct

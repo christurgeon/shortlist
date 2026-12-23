@@ -13,21 +13,12 @@ _PAYLOAD = {
 }
 
 
-def test_parse_derives_delta_and_rising():
+def test_parse_reads_mentions_and_as_of():
     idx = parse_wsb(_PAYLOAD, as_of="2026-06-07")
     gme = idx[norm_symbol("GME")]
     assert gme.ticker == "GME"
     assert gme.mentions == 300 and gme.mentions_24h_ago == 100
-    assert gme.mention_delta_pct == 2.0          # (300-100)/100
-    assert gme.rising is True
     assert gme.as_of == "2026-06-07"
-
-
-def test_parse_falling_name_not_rising():
-    idx = parse_wsb(_PAYLOAD, as_of="2026-06-07")
-    spy = idx[norm_symbol("SPY")]
-    assert spy.rising is False                    # 102 < 117
-    assert round(spy.mention_delta_pct, 4) == round((102 - 117) / 117, 4)
 
 
 def test_parse_skips_blank_ticker_and_handles_none_prev():
@@ -51,12 +42,11 @@ def test_parse_malformed_payload_never_raises():
     assert norm_symbol("GME") in idx and len(idx) == 1
 
 
-def test_parse_zero_prev_yields_none_delta():
+def test_parse_keeps_a_zero_prev():
     payload = {"results": [{"rank": 1, "ticker": "AMC", "mentions": 50,
                             "mentions_24h_ago": 0, "upvotes": 5, "rank_24h_ago": 1}]}
     amc = parse_wsb(payload, as_of="2026-06-07")[norm_symbol("AMC")]
-    assert amc.mention_delta_pct is None    # no ZeroDivisionError; 0 prev -> None
-    assert amc.rising is True               # 50 > 0
+    assert amc.mentions == 50 and amc.mentions_24h_ago == 0
 
 
 def test_norm_symbol_collapses_separators():

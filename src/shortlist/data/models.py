@@ -220,7 +220,7 @@ class GovContracts:
     window-scoped. Raw facts only — rates/ratios are DERIVED in the bridge.
     Auxiliary (NOT a KEY_OBJECT): sparse, never moves coverage."""
     as_of: Optional[str] = None             # query date "YYYY-MM-DD"
-    latest_action: Optional[str] = None         # newest captured Action Date (staleness)
+    latest_action: Optional[str] = None         # newest captured Action Date
     ttm_obligated: Optional[float] = None       # NET USD obligated, 0-12m (incl. de-obligations)
     prior_ttm_obligated: Optional[float] = None # NET USD obligated, 12-24m
     award_count_ttm: Optional[int] = None       # captured txn count, 0-12m
@@ -234,10 +234,10 @@ class GovContracts:
 @dataclass
 class Lobbying:
     """Senate LDA federal lobbying-disclosure spend for one client, window-scoped.
-    Raw facts only — YoY/staleness are DERIVED in the bridge. Auxiliary (NOT a
+    Raw facts only — YoY is DERIVED in the bridge. Auxiliary (NOT a
     KEY_OBJECT): sparse, never moves coverage."""
     as_of: Optional[str] = None             # query date "YYYY-MM-DD"
-    latest_filing: Optional[str] = None         # newest dt_posted date (staleness)
+    latest_filing: Optional[str] = None         # newest dt_posted date
     ttm_spend: Optional[float] = None           # USD, 0-12m (income-or-expenses summed)
     prior_ttm_spend: Optional[float] = None     # USD, 12-24m
     filing_count_ttm: Optional[int] = None      # captured filings, 0-12m
@@ -264,7 +264,7 @@ class NewsFlow:
 @dataclass
 class Earnings:
     """Finnhub earnings-surprise history + next-report date for one symbol. Raw facts
-    only — beat_rate/avg/days-to-next are DERIVED in the bridge. Auxiliary (NOT a
+    only — avg/days-to-next are DERIVED in the bridge. Auxiliary (NOT a
     KEY_OBJECT): sparse, never moves coverage."""
     as_of: Optional[str] = None
     recent_surprise_pcts: list = field(default_factory=list)  # newest-first surprisePercent (None skipped)
