@@ -1,3 +1,7 @@
+import json
+
+import pytest
+
 from shortlist.backtest.xbrl import build_cik_index, cik_for
 
 _RAW = {
@@ -101,17 +105,17 @@ class _HeaderClient(_FakeClient):
 
 
 def _fetch_tickers(tmp_path, client):
-    from shortlist.backtest.xbrl import fetch_company_tickers_raw
+    from shortlist.edgar.cik_tickers import fetch_company_tickers_raw
     return asyncio.run(fetch_company_tickers_raw(client, cache_dir=str(tmp_path), month="2026-06"))
 
 
 def test_company_tickers_fetch_draws_on_the_shared_sec_throttle_only_on_a_miss(tmp_path, monkeypatch):
-    import shortlist.backtest.xbrl as xbrl
+    import shortlist.edgar.cik_tickers as cik_tickers
     labels = []
-    monkeypatch.setattr(xbrl, "sec_throttle", lambda: labels.append)
+    monkeypatch.setattr(cik_tickers, "sec_throttle", lambda: labels.append)
     for _ in range(2):
         assert _fetch_tickers(tmp_path, _FakeClient(_RAW)) == _RAW
-    assert labels == ["backtest_company_tickers"]
+    assert labels == ["company_tickers"]
 
 
 def test_company_tickers_request_carries_the_sec_identity(tmp_path, monkeypatch):
@@ -126,3 +130,15 @@ def test_company_tickers_request_keeps_the_client_user_agent_without_an_identity
     client = _HeaderClient(_RAW)
     assert _fetch_tickers(tmp_path, client) == _RAW
     assert not client.headers
+
+
+def test_company_tickers_month_fetch_raises_and_never_uses_another_file(tmp_path):
+    for stamp in ("2026-05", "2026-06-01"):
+        (tmp_path / f"company_tickers-{stamp}.json").write_text(json.dumps(_RAW))
+
+    class _Down:
+        async def get(self, url, *a, **k):
+            raise RuntimeError("down")
+
+    with pytest.raises(RuntimeError, match="down"):
+        _fetch_tickers(tmp_path, _Down())

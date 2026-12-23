@@ -287,7 +287,7 @@ def test_only_a_collision_the_strip_created_is_ambiguous():
 def test_the_loaded_index_marks_ambiguous_names(monkeypatch):
     async def fake_raw(client, cache_dir, month):
         return _TICKERS_RAW
-    monkeypatch.setattr("shortlist.backtest.xbrl.fetch_company_tickers_raw", fake_raw)
+    monkeypatch.setattr("shortlist.edgar.cik_tickers.fetch_company_tickers_raw", fake_raw)
     calls = {"n": 0}
 
     def handler(req):

@@ -16,14 +16,14 @@ from .base import Source, _LoadOnce
 async def _load_ticker_name_index(client: Any, cache_dir: str,
                                   ) -> tuple[dict, frozenset[str], Optional[str]]:
     """Bulk-load SEC company_tickers.json into a ticker->name index (month-cached via
-    `backtest.xbrl`). Returns `(index, ambiguous, error)`: `ambiguous` is
+    `edgar.cik_tickers`). Returns `(index, ambiguous, error)`: `ambiguous` is
     `_ambiguous_tickers(raw)`; error is None on success. On failure index is `{}`,
     ambiguous is empty and error is the redacted exception string."""
     try:
-        from ...backtest import xbrl
+        from ...edgar import cik_tickers  # lazy: it loads httpx
         month = utc_today().strftime("%Y-%m")
-        raw = await xbrl.fetch_company_tickers_raw(client, cache_dir=cache_dir, month=month)
-        return xbrl.build_name_index(raw), _ambiguous_tickers(raw), None
+        raw = await cik_tickers.fetch_company_tickers_raw(client, cache_dir=cache_dir, month=month)
+        return cik_tickers.build_name_index(raw), _ambiguous_tickers(raw), None
     except Exception as e:
         return {}, frozenset(), redact_secrets(e)
 
