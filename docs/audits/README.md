@@ -167,6 +167,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-23 | `2026-12-23-sue-source-agreement.md` — the three SUE checks for the enabling PR, made before the evaluation and without returns: the Finnhub sign is right (n=2), Finnhub and Alpha Vantage surprises disagree (same sign 84%), the live anchor is close but not the same | measurement |
 | 2026-12-16 | `2026-12-16-value-weight.md` — does `value` earn its 0.22 weight after the Yahoo split fix? Pre-registered `no_value` variant on both universes; kept | pre-registration + verdict |
 | 2026-12-16 | `2026-12-16-macro-sensitivity-and-10b51-probes.md` — two `/deep` display-line ideas probed and declined: per-name macro betas (rate beta stable but sector; failed the 2022 test in large caps) and Item 408 10b5-1 plan disclosures (clean data, low value) | verdict |
 | 2026-12-15 | `2026-12-15-hidden-forecast-prereg.md` — does a price-blind next-quarter EPS forecast from filing text carry information that consensus lacks? A frozen 42-name panel, consensus frozen 10 days after the release, a per-group rank statistic after a linear first stage, one evaluation in 2029 | pre-registration |
