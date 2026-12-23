@@ -55,7 +55,7 @@ class _LoadOnce:
 class _KeyedHttpSource(Source):
     """Shared scaffolding for keyed JSON-over-HTTP sources (FMP, Finnhub): env-key
     resolution, a lazy httpx ``AsyncClient``, and a cache-delegating GET with optional
-    Retry-After-aware backoff. Subclasses set ``BASE`` / ``_ENV_VAR`` / ``_PROVIDER`` and
+    retries: Retry-After-aware for 429 and 5xx, and one for a timeout or connection error. Subclasses set ``BASE`` / ``_ENV_VAR`` / ``_PROVIDER`` and
     one of ``_AUTH_HEADER`` / ``_AUTH_PARAM``, and implement ``fetch``. ``_max_retries``
     defaults to 0 (one attempt); a subclass opts in by raising it."""
 
@@ -88,9 +88,18 @@ class _KeyedHttpSource(Source):
         if self._AUTH_PARAM:
             params[self._AUTH_PARAM] = self.key
 
+        import httpx
+
         async def fetch():
             for attempt in range(self._max_retries + 1):
-                r = await self._client.get(f"{self.BASE}/{path}", params=params)
+                try:
+                    r = await self._client.get(f"{self.BASE}/{path}", params=params)
+                except httpx.TransportError:
+                    # One retry only: each timeout already costs the full client timeout.
+                    if attempt or not self._max_retries:
+                        raise
+                    await asyncio.sleep(1)
+                    continue
                 if await _retry_after_backoff(r, attempt, self._max_retries):
                     continue
                 r.raise_for_status()
@@ -112,7 +121,8 @@ async def _fetch_sections(
         try:
             return name, await get(path, **params), None
         except Exception as e:
-            return name, None, f"{res.source}.{name}: {redact_secrets(e)}"
+            # An httpx timeout has no text, so name its type.
+            return name, None, f"{res.source}.{name}: {redact_secrets(e) or type(e).__name__}"
 
     for name, value, err in await asyncio.gather(
             *(_one(name, path, params) for name, (path, params) in sections.items())):

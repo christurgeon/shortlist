@@ -33,7 +33,10 @@ class FinnhubSource(_KeyedHttpSource):
     _AUTH_HEADER = "X-Finnhub-Token"
     _ENV_VAR = "FINNHUB_API_KEY"
     _PROVIDER = "finnhub"
-    # No retry: the 60/min limit is comfortable, so the base default is intentional.
+
+    def __init__(self, api_key: Optional[str] = None, timeout: float = 15.0, *, cache=None):
+        super().__init__(api_key, timeout, cache=cache)
+        self._max_retries = 2
 
     async def fetch(self, ticker: str) -> SourceResult:
         res = SourceResult(source=self.name)
