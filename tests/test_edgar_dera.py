@@ -237,6 +237,20 @@ def test_download_follows_a_redirect(tmp_path, monkeypatch):
     assert [p.read_bytes() for p in got] == [body]
 
 
+def test_a_line_break_in_the_identity_cannot_put_the_email_in_a_warning(tmp_path, monkeypatch):
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["User-Agent"])
+        return httpx.Response(404)
+
+    _serve(monkeypatch, handler)
+    with pytest.warns(UserWarning) as caught:
+        assert dera.ensure_quarters(["2025q1"], str(tmp_path), "A Name\nme@x.com\r\n") == []
+    assert seen == ["A Name me@x.com"]
+    assert not any("me@x.com" in str(w.message) for w in caught)
+
+
 def _broken_body():
     yield b"PK\x03\x04"
     raise httpx.ReadError("connection reset")

@@ -162,7 +162,7 @@ def ensure_quarters(quarters, cache_dir: str, identity: str) -> list[Path]:
                 import httpx  # lazy: only for live runs
                 # httpx quotes an illegal header value in its error, and stray whitespace
                 # makes one. Bytes, because httpx accepts only ASCII in a str value.
-                agent = identity.strip().encode("latin-1")
+                agent = " ".join(identity.split()).encode("latin-1")
                 with httpx.stream("GET", dera_zip_url(q), headers={"User-Agent": agent},
                                   timeout=120, follow_redirects=True) as r:
                     r.raise_for_status()
