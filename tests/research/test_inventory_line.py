@@ -181,23 +181,18 @@ def test_quant_context_back_compat_without_the_inventory_config():
 
 # --- the field is inert for scoring -----------------------------------------------
 
-def test_inventory_never_changes_a_score_or_a_flag():
+def test_inventory_never_changes_a_score_or_a_flag(shipped_config):
     """financial_series is scorer-inert by contract (models.py, bridge.py). The line is
     research context only: no sub-score, no composite move, no flag, no gate."""
-    from pathlib import Path
-
-    import yaml
-
     from shortlist.models import StockMetrics
     from shortlist.scoring import score
 
-    cfg = yaml.safe_load(Path("config.yaml").read_text())
     base = StockMetrics(ticker="HDSN", gross_margin=0.25, net_margin=0.05,
                         revenue=2.5e8, market_cap=8e8)
     withinv = StockMetrics(ticker="HDSN", gross_margin=0.25, net_margin=0.05,
                            revenue=2.5e8, market_cap=8e8)
     withinv.financial_series = [_year(135.9e6, 246.6e6, 62.1e6)]
-    a, b = score(base, cfg), score(withinv, cfg)
+    a, b = score(base, shipped_config), score(withinv, shipped_config)
     assert a.composite == b.composite
     assert a.scored == b.scored and a.passed == b.passed
     assert (a.flags or []) == (b.flags or [])

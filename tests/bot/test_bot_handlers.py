@@ -429,13 +429,13 @@ def test_deep_falls_back_to_the_screen_list_without_harness_sources():
     assert calls == [["mock"]]
 
 
-def test_real_config_deep_reads_harness_sources_screen_and_add_do_not(tmp_path, monkeypatch):
+def test_real_config_deep_reads_harness_sources_screen_and_add_do_not(
+        tmp_path, monkeypatch, shipped_config):
     """/deep must fetch every source its brief's context lines read, which is the
     chain `shortlist --research` uses; /screen and /add render none of the extra lines
     and keep the bot list."""
     from shortlist.screen import research_chain
-    from shortlist.config import load_config
-    cfg = load_config("config.yaml")
+    cfg = shipped_config
     cfg["portfolio"] = {**cfg.get("portfolio", {}), "store": str(tmp_path / "p.json"),
                         "decisions": str(tmp_path / "d.jsonl")}
     monkeypatch.setattr(TelegramBot, "_fetch_macro", staticmethod(lambda config: None))

@@ -2,9 +2,7 @@
 
 Mirrors test_news_spike_flag: fires below the similarity threshold, no-op when
 the config block is absent (byte-identical), and never touches the composite."""
-from pathlib import Path
-
-import yaml
+import copy
 
 from shortlist.models import StockMetrics
 from shortlist.scoring import check_flags, score
@@ -46,7 +44,7 @@ def test_noop_when_config_block_absent():
         _m(filing_text_similarity=0.1), {})
 
 
-def _cfg_with_flag_enabled() -> dict:
+def _cfg_with_flag_enabled(shipped: dict) -> dict:
     """The shipped config with filing_text_change force-enabled.
 
     The shipped block is `enabled: false` (2026-08-20 — the flag has no producer AND
@@ -54,16 +52,16 @@ def _cfg_with_flag_enabled() -> dict:
     RULE's behaviour for the day someone fixes both, so they inject the enabled block
     rather than reading the shipped state. `test_shipped_config_never_fires_the_flag`
     below pins the shipped state itself."""
-    cfg = yaml.safe_load(Path("config.yaml").read_text())
+    cfg = copy.deepcopy(shipped)
     cfg["flags"]["filing_text_change"] = {"max_similarity": 0.7}
     return cfg
 
 
-def test_disabled_config_is_byte_identical_card():
+def test_disabled_config_is_byte_identical_card(shipped_config):
     # Removing the filing_text_change block yields a card whose flags omit it and
     # whose composite/scored/passed are unchanged vs the no-metric baseline.
-    cfg = _cfg_with_flag_enabled()
-    cfg_off = _cfg_with_flag_enabled()
+    cfg = _cfg_with_flag_enabled(shipped_config)
+    cfg_off = _cfg_with_flag_enabled(shipped_config)
     cfg_off["flags"].pop("filing_text_change", None)
     m = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
                      revenue=4e11, market_cap=3e12, filing_text_similarity=0.2)
@@ -74,14 +72,13 @@ def test_disabled_config_is_byte_identical_card():
     assert on.scored == off.scored and on.passed == off.passed
 
 
-def test_shipped_config_never_fires_the_flag():
+def test_shipped_config_never_fires_the_flag(shipped_config):
     """The SHIPPED config must not emit filing_text_change, however low the similarity.
 
     Guards the 2026-08-20 retirement: `enabled: false` on the block. If someone flips
     it back on without also supplying a producer for filing_text_similarity and fixing
     the ~0.9 cosine floor, this fails and points them at the reasons."""
-    cfg = yaml.safe_load(Path("config.yaml").read_text())
-    assert cfg["flags"]["filing_text_change"]["enabled"] is False
+    assert shipped_config["flags"]["filing_text_change"]["enabled"] is False
     m = StockMetrics(ticker="AAPL", gross_margin=0.4, net_margin=0.25,
                      revenue=4e11, market_cap=3e12, filing_text_similarity=0.0)
-    assert "filing_text_change" not in (score(m, cfg).flags or [])
+    assert "filing_text_change" not in (score(m, shipped_config).flags or [])
