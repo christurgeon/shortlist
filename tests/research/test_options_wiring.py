@@ -8,6 +8,7 @@ opposite of what it says. Design: docs/audits/2026-08-24-options-surface-design.
 from __future__ import annotations
 
 import datetime
+import time
 
 from shortlist.research import options
 from shortlist.research.assess import _build_user_prompt
@@ -185,3 +186,19 @@ def test_the_request_to_cboe_carries_no_contact_email(monkeypatch):
     (request,) = sent
     assert request.headers["user-agent"].startswith("shortlist")
     assert "jane" not in str(request.headers).lower()
+
+
+def test_a_slow_chain_ends_at_the_wall_clock_limit(monkeypatch, capsys, release):
+    import httpx
+
+    def handler(request):
+        release.wait(5)
+        return httpx.Response(200, json={})
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    start = time.monotonic()
+    assert options.fetch_surface("ACME", {"timeout": 0.2}) is None
+    assert time.monotonic() - start < 2
+    assert "over the deadline" in capsys.readouterr().err

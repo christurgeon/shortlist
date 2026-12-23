@@ -5,6 +5,8 @@ Pure logic only; the EDGAR and price fetches are exercised by the live test.
 """
 from shortlist._util import utc_today
 import datetime
+import threading
+import time
 
 import pytest
 
@@ -143,3 +145,33 @@ def test_the_dead_ticker_envelope_yields_no_closes():
     assert em._closes_from_payload(dead) == []
     assert em._closes_from_payload({}) == []
     assert em._closes_from_payload(None) == []
+
+
+def test_a_slow_chart_ends_at_the_limit_and_never_writes_the_cache(tmp_path, monkeypatch, release):
+    import httpx
+
+    def slow(url, **kw):
+        release.wait(5)
+        return httpx.Response(200, json=_chart_payload([(D(2026, 7, 29), 100.0)]),
+                              request=httpx.Request("GET", url))
+
+    monkeypatch.setattr("httpx.get", slow)
+    start = time.monotonic()
+    with pytest.raises(TimeoutError):
+        earnings_moves.daily_closes("AAPL", 0.2, cache_dir=str(tmp_path))
+    assert time.monotonic() - start < 2
+
+    release.set()
+    for worker in threading.enumerate():
+        if worker.name == "earnings-closes-fetch":
+            worker.join(2)
+            assert not worker.is_alive()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_fetch_moves_abstains_on_a_slow_chart(tmp_path, monkeypatch, capsys, release):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(earnings_moves, "announcement_dates", lambda *a: [D(2026, 7, 29)])
+    monkeypatch.setattr("httpx.get", lambda url, **kw: release.wait(5))
+    assert earnings_moves.fetch_moves("AAPL", {"timeout": 0.2}) == []
+    assert "over the deadline" in capsys.readouterr().err
