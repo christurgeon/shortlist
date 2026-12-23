@@ -1,8 +1,8 @@
 """Dated daily price history from Yahoo (keyless) and forward-return math.
 
-Uses period1=0 epoch params for full daily history. NEVER range=max (it silently
-degrades to quarterly bars). Parses timestamp PAIRED with adjclose so a null close
-never desynchronizes dates from closes. Returns and momentum use the adjusted `closes`.
+Uses period1=0 epoch params for full daily history. Parses timestamp PAIRED with adjclose
+so a null close never desynchronizes dates from closes. Returns and momentum use the adjusted
+`closes`.
 
 Yahoo's quote[0].close is NOT the traded price: it is split-adjusted (only dividends are
 left in). `nominal_closes` multiplies it back by every split after each date, from the
@@ -16,20 +16,14 @@ import sys
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
-from pathlib import Path
 from typing import Any, Optional
 
 from .._util import atomic_write_text, finite_number, is_finite_number
+from ..data import yahoo_chart
 
-_BASE = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
 # A one-day adjusted-close gain this large is a broken series, not a trade: a bankruptcy
 # relisting joined to the old equity, or a bad print. Upward only, so real crashes stay in.
 _MAX_DAILY_GAIN = 5.0
-_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) shortlist/0.1"
-
-
-def _utc_day(ts: float) -> date:
-    return datetime.fromtimestamp(ts, tz=timezone.utc).date()
 
 
 def parse_splits(raw: Any) -> list[tuple[date, float]]:
@@ -50,7 +44,7 @@ def parse_splits(raw: Any) -> list[tuple[date, float]]:
         if not (num > 0 and den > 0):
             continue
         try:
-            day = _utc_day(ts)
+            day = yahoo_chart.utc_day(ts)
         except (OverflowError, OSError, ValueError):
             continue
         out.append((day, float(num) / float(den)))
@@ -63,13 +57,11 @@ def parse_chart(raw: Any) -> tuple[list[date], list[float], list[Optional[float]
     `nominal_closes` are the traded prices: `quote[0].close` times every later split
     ratio, aligned 1:1 to `dates`, None where `quote[0].close` is absent/non-numeric."""
     try:
-        result = raw["chart"]["result"][0]
-        ts = result["timestamp"]
-        adj = result["indicators"]["adjclose"][0]["adjclose"]
+        ts, adj = yahoo_chart.timestamps_and_series(raw, "adjclose")
     except (KeyError, IndexError, TypeError):
         return [], [], []
     try:
-        quote = result["indicators"]["quote"][0]["close"]
+        quote = yahoo_chart.timestamps_and_series(raw, "quote_close")[1]
     except (KeyError, IndexError, TypeError):
         quote = []
     splits = parse_splits(raw)
@@ -78,7 +70,7 @@ def parse_chart(raw: Any) -> tuple[list[date], list[float], list[Optional[float]
     nominal: list[Optional[float]] = []
     for i, (t, c) in enumerate(zip(ts, adj, strict=False)):
         if is_finite_number(c) and is_finite_number(t):
-            d = _utc_day(t)
+            d = yahoo_chart.utc_day(t)
             dates.append(d)
             closes.append(float(c))
             q = finite_number(quote[i] if i < len(quote) else None)
@@ -204,17 +196,12 @@ class PriceHistory:
         return self._jumps
 
 
-def _cache_path(cache_dir: str, symbol: str, today: str) -> Path:
-    # A distinct name, because a cache written without events=splits looks split-free.
-    return Path(cache_dir) / f"{symbol.upper()}-fullhist-splits-{today}.json"
-
-
 async def fetch_history(symbol: str, client, *, cache_dir: str, today: str,
                         period1: int = 0) -> PriceHistory:
     """Fetch full daily history (period1=0) with day-caching under a DISTINCT
-    filename so it never collides with the 2y harness cache. `client` is an
+    filename so it never collides with the harness cache. `client` is an
     httpx.AsyncClient. `today` pins the fetch as-of for reproducibility."""
-    path = _cache_path(cache_dir, symbol, today)
+    path = yahoo_chart.history_cache_path(cache_dir, symbol, today)
     raw: Any = None
     if path.exists():
         try:
@@ -225,26 +212,12 @@ async def fetch_history(symbol: str, client, *, cache_dir: str, today: str,
     if raw is None:
         now = int(datetime.now(tz=timezone.utc).timestamp())
         resp = await client.get(
-            _BASE.format(sym=symbol),
-            params={"period1": period1, "period2": now, "interval": "1d",
-                    "events": "splits"},
-            headers={"User-Agent": _UA},
+            yahoo_chart.chart_url(symbol),
+            params=yahoo_chart.period_params(period1, now),
+            headers=yahoo_chart.HEADERS,
             timeout=30.0,
         )
-        try:
-            resp.raise_for_status()
-        except Exception as exc:  # noqa: BLE001 — status is inspected, non-404 re-raised
-            # Only 404 is a definitive answer about the symbol (delisted/unknown). Treat
-            # it as an empty envelope so it is day-cached; otherwise dead tickers are
-            # re-fetched every run and bait the WAF
-            # (docs/audits/2026-08-05-cohort-price-coverage.md §5).
-            # Anything else (429, 5xx, timeout) describes the connection and MUST
-            # propagate uncached, or a block would cache a day of fake no-data.
-            if getattr(getattr(exc, "response", None), "status_code", None) != 404:
-                raise
-            raw = {"chart": {"result": None, "error": {"code": "Not Found"}}}
-        else:
-            raw = resp.json()
+        raw = yahoo_chart.payload_or_empty(resp)
         fetched = True
     dates, closes, nominal = parse_chart(raw)
     if fetched:

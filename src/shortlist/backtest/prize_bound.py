@@ -206,8 +206,9 @@ def run_live(config: dict, *, universe_file: str = None) -> dict:
 
     from .._util import utc_today
     from ..data.sources import mom_6m, mom_12_1
+    from ..data.yahoo_chart import CACHE_DIR, HEADERS
     from ..screen import run_harness
-    from .prices import _UA, fetch_history
+    from .prices import fetch_history
     from .universe import load_universe
 
     tickers = load_universe(universe_file or "largecap")
@@ -219,10 +220,10 @@ def run_live(config: dict, *, universe_file: str = None) -> dict:
 
     async def _closes() -> dict:
         out = {}
-        async with httpx.AsyncClient(headers={"User-Agent": _UA}) as client:
+        async with httpx.AsyncClient(headers=HEADERS) as client:
             for tk in scored:
                 try:
-                    h = await fetch_history(tk, client, cache_dir=".cache/yahoo", today=today)
+                    h = await fetch_history(tk, client, cache_dir=CACHE_DIR, today=today)
                     out[tk] = h.closes
                 except Exception as e:   # one bad symbol never aborts the gate
                     print(f"warn: closes fetch failed for {tk}: {type(e).__name__}")
