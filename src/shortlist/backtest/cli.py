@@ -479,124 +479,130 @@ def _sue_source(args, tickers, hists, spy, thresholds, config
     return SueSignalSource(hists, spy, thresholds, rows, min_history=200), coverage
 
 
-def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand dispatch
-    load_env()  # pick up SEC_IDENTITY / API keys from a .env file if present
-    ap = build_arg_parser()
-    args = ap.parse_args(argv)
+class UsageError(Exception):
+    """A bad argument or configuration: `main` prints the message and returns 2."""
+
+
+def _residualize_spec(ap, args) -> Optional[tuple[str, list[str]]]:
+    """`(target, controls)` of `--residualize`, or None without the flag. A bad value exits
+    through `ap.error`."""
+    if not args.residualize:
+        return None
+    # An explicit --step-months puts the residuals on a different grid than the
+    # per-horizon non-overlapping step. The default 0 is falsy.
+    if args.step_months:
+        ap.error("--residualize cannot be combined with an explicit --step-months "
+                 "override (the residual grid must track each horizon's own "
+                 "non-overlapping step)")
+    try:
+        target, controls = _parse_residualize(args.residualize)
+    except ValueError as e:
+        ap.error(str(e))
+    else:
+        if args.source == "xbrl":
+            known = set(XbrlSignalSource._AXES)
+            bad = [a for a in (target, *controls) if a not in known]
+            if bad:
+                ap.error(f"--residualize names must be known --source xbrl axes "
+                         f"(unknown: {bad}; known: {sorted(known)})")
+    return target, controls
+
+
+def _validate(ap, args) -> tuple[list[str], list[int], Optional[tuple[str, list[str]]], dict]:
+    """Return `(tickers, horizons, residualize, config)`. The checks run in a fixed order,
+    so the first error decides the message. A bad `--residualize` exits through `ap.error`;
+    every other refusal raises UsageError."""
     # Flag-combination checks run before the SEC_IDENTITY check, so each refusal names
     # its own cause.
     if args.fit and args.source != "xbrl":
-        print("--fit requires --source xbrl (fundamental axes come from XBRL)",
-              file=sys.stderr)
-        return 2
+        raise UsageError("--fit requires --source xbrl (fundamental axes come from XBRL)")
     if args.fit and args.fit_horizon is None:
-        print("--fit requires --fit-horizon (months); fitted ratios are horizon-conditional",
-              file=sys.stderr)
-        return 2
+        raise UsageError(
+            "--fit requires --fit-horizon (months); fitted ratios are horizon-conditional")
     if args.source == "snapshot":
         # Gate on the store's real history and report the count found, so a refusal is
         # falsifiable.
         n_days = len(capture_days(args.store_root))
         if n_days < _SNAPSHOT_MIN_CAPTURE_DAYS:
-            print(f"--source snapshot needs >= {_SNAPSHOT_MIN_CAPTURE_DAYS} captured days "
-                  f"in the store; {args.store_root!r} has {n_days}. Run "
-                  f"shortlist-accumulate, point --store-root at the real store, or use "
-                  f"--source momentum.", file=sys.stderr)
-            return 2
+            raise UsageError(
+                f"--source snapshot needs >= {_SNAPSHOT_MIN_CAPTURE_DAYS} captured days "
+                f"in the store; {args.store_root!r} has {n_days}. Run "
+                f"shortlist-accumulate, point --store-root at the real store, or use "
+                f"--source momentum.")
     if args.fit and args.fit_horizon < 1:
         # A 0-month horizon would loop observation_grid forever.
-        print("--fit-horizon must be a positive integer month (>= 1)", file=sys.stderr)
-        return 2
+        raise UsageError("--fit-horizon must be a positive integer month (>= 1)")
 
-    residualize: tuple[str, list[str]] | None = None
-    if args.residualize:
-        # An explicit --step-months puts the residuals on a different grid than the
-        # per-horizon non-overlapping step. The default 0 is falsy.
-        if args.step_months:
-            ap.error("--residualize cannot be combined with an explicit --step-months "
-                     "override (the residual grid must track each horizon's own "
-                     "non-overlapping step)")
-        try:
-            target, controls = _parse_residualize(args.residualize)
-        except ValueError as e:
-            ap.error(str(e))
-        else:
-            if args.source == "xbrl":
-                known = set(XbrlSignalSource._AXES)
-                bad = [a for a in (target, *controls) if a not in known]
-                if bad:
-                    ap.error(f"--residualize names must be known --source xbrl axes "
-                             f"(unknown: {bad}; known: {sorted(known)})")
-            residualize = (target, controls)
+    residualize = _residualize_spec(ap, args)
 
     if args.source == "xbrl" and not os.environ.get("SEC_IDENTITY"):
-        print("SEC_IDENTITY (a contact email) is required for --source xbrl — "
-              "set it in .env, e.g. SEC_IDENTITY='you@example.com'.", file=sys.stderr)
-        return 2
+        raise UsageError("SEC_IDENTITY (a contact email) is required for --source xbrl — "
+                         "set it in .env, e.g. SEC_IDENTITY='you@example.com'.")
 
     tickers = load_universe(args.tickers or args.universe)
     _spec = args.tickers or args.universe
     if is_named_universe(_spec) and not args.allow_stale_universe:
         dead = stale_tickers(tickers, _known_symbols(args.xbrl_cache_dir))
         if dead:
-            print(
+            raise UsageError(
                 f"universe contains {len(dead)} symbol(s) absent from SEC's current "
                 f"ticker map: {', '.join(dead)}\n"
                 "Each is renamed or delisted, so it yields no data and silently shrinks "
                 "the cross-section — which is why this aborts at measurement time rather "
                 "than producing a quietly narrower result.\n"
                 "Fix the universe file (a rename keeps the same CIK), or re-run with "
-                "--allow-stale-universe to proceed anyway.", file=sys.stderr)
-            return 2
+                "--allow-stale-universe to proceed anyway.")
     try:
         horizons = [int(h) for h in args.horizons.split(",") if h.strip()]
     except ValueError:
-        print("--horizons must be comma-separated integer months, e.g. 1,3,6,12",
-              file=sys.stderr)
-        return 2
+        raise UsageError("--horizons must be comma-separated integer months, e.g. 1,3,6,12") from None
     if not horizons:
-        print("--horizons must contain at least one integer month", file=sys.stderr)
-        return 2
+        raise UsageError("--horizons must contain at least one integer month")
     if any(h < 1 for h in horizons):
-        print("--horizons must be positive integer months (>= 1)", file=sys.stderr)
-        return 2
+        raise UsageError("--horizons must be positive integer months (>= 1)")
     for flag, value in (("--start", args.start), ("--end", args.end)):
         if value:
             try:
                 date.fromisoformat(value)
             except ValueError:
-                print(f"{flag} must be an ISO date (YYYY-MM-DD); got {value!r}",
-                      file=sys.stderr)
-                return 2
-    today = utc_today().isoformat()
+                raise UsageError(f"{flag} must be an ISO date (YYYY-MM-DD); got {value!r}") from None
     # 'weights' is read only by the --fit path, which guards its own missing key.
     try:
         config = load_config(args.config, required_keys=("thresholds",))
     except ConfigError as e:
-        print(f"shortlist-backtest: {e}", file=sys.stderr)
-        return 2
-    thresholds = config["thresholds"]
+        raise UsageError(f"shortlist-backtest: {e}") from e
+    return tickers, horizons, residualize, config
 
+
+def _load_inputs(args, tickers, today: str
+                 ) -> Optional[tuple[dict[str, PriceHistory], PriceHistory, date, date]]:
+    """Return `(hists, spy, start, end)`, or None (after a message) without price history."""
     hists, spy = asyncio.run(_load_histories(tickers, args.cache_dir, today))
     hists = {k: v for k, v in hists.items() if v.dates}
     if not hists or not spy.dates:
         print("no price history available", file=sys.stderr)
-        return 1
+        return None
 
     earliest = min(min(h.dates) for h in hists.values())
     start = date.fromisoformat(args.start) if args.start else _grid_start(earliest)
     end = date.fromisoformat(args.end) if args.end else date.fromisoformat(today)
     if start > end:
-        print("--start must be <= --end", file=sys.stderr)
-        return 2
+        raise UsageError("--start must be <= --end")
+    return hists, spy, start, end
 
+
+def _build_source(args, tickers, hists, spy, config, today: str) -> Optional[tuple]:
+    """Return `(source, sue_coverage)`, or None (after a message) when the source has no
+    data. `sue_coverage` is None unless `--source sue`."""
+    thresholds = config["thresholds"]
+    sue_coverage = None
     if args.source == "xbrl":
         month = today[:7]   # YYYY-MM — companyfacts is month-cached
         resolved, cik_index = asyncio.run(
             _load_companyfacts(tickers, args.xbrl_cache_dir, month))
         if not resolved:
             print("no companyfacts available for the universe", file=sys.stderr)
-            return 1
+            return None
         # Lazy loader over the warmed disk cache: with the engine's ticker-major
         # iteration each ticker loads once, so RAM is bounded by the source's LRU.
         _cdir, _month = args.xbrl_cache_dir, month
@@ -609,12 +615,63 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
     elif args.source == "sue":
         src, sue_coverage = _sue_source(args, tickers, hists, spy, thresholds, config)
         if src is None:
-            return 1
+            return None
     elif args.source == "snapshot":
         # Forward returns still come from `hists`; the store only supplies the signals.
         src = SnapshotSignalSource(args.store_root, config)
     else:
         src = MomentumSignalSource(hists, spy, thresholds, min_history=200)
+    return src, sue_coverage
+
+
+def _diagnose_collinearity(args, src, hists, start, end, horizons) -> dict[str, float]:
+    """Collinearity of the candidate axes, printed to stderr so --json stays clean.
+    Empty for `--source snapshot`."""
+    collinearity: dict[str, float] = {}
+    if args.source in ("xbrl", "momentum", "sue"):
+        diag_grid = observation_grid(start, end, args.step_months or horizons[0])
+        diag_obs = collect_observations(src, sorted(hists.keys()), diag_grid)
+        collinearity = _collinearity(diag_obs)
+        for pair, c in collinearity.items():
+            warn = "  <-- >~0.5: largely duplicates, would dilute not add" if abs(c) >= _COLLINEARITY_REDUNDANT else ""
+            print(f"Leg collinearity  corr({pair}) = {c:+.3f}{warn}", file=sys.stderr)
+    return collinearity
+
+
+def _emit(args, report, collinearity, residualized_json, sue_coverage) -> None:
+    if args.csv:
+        _write_csv(report, args.csv)
+    if args.json:
+        d = report_to_dict(report)
+        if collinearity:
+            d["collinearity"] = collinearity
+        if residualized_json is not None:
+            d["residualized"] = residualized_json
+        if args.source == "sue":
+            d["sue_coverage"] = sue_coverage
+        print(json.dumps(d, indent=2))
+    else:
+        print(render_table(report))
+
+
+def main(argv=None) -> int:
+    load_env()  # pick up SEC_IDENTITY / API keys from a .env file if present
+    ap = build_arg_parser()
+    args = ap.parse_args(argv)
+    try:
+        tickers, horizons, residualize, config = _validate(ap, args)
+        today = utc_today().isoformat()
+        inputs = _load_inputs(args, tickers, today)
+    except UsageError as e:
+        print(e, file=sys.stderr)
+        return 2
+    if inputs is None:
+        return 1
+    hists, spy, start, end = inputs
+    built = _build_source(args, tickers, hists, spy, config, today)
+    if built is None:
+        return 1
+    src, sue_coverage = built
     if args.fit:
         return _run_fit(args, src, hists, spy, start, end, config)
     report = run_backtest([src], hists, spy, start=start, end=end,
@@ -631,30 +688,8 @@ def main(argv=None) -> int:  # noqa: C901 — argparse surface + flat subcommand
             return_mode=args.return_mode, n_buckets=args.buckets)
         report.reports.extend(extra_reports)
 
-    # Collinearity diagnostics for candidate axes (XBRL and momentum paths). Printed to
-    # stderr so --json stays clean.
-    collinearity: dict[str, float] = {}
-    if args.source in ("xbrl", "momentum", "sue"):
-        diag_grid = observation_grid(start, end, args.step_months or horizons[0])
-        diag_obs = collect_observations(src, sorted(hists.keys()), diag_grid)
-        collinearity = _collinearity(diag_obs)
-        for pair, c in collinearity.items():
-            warn = "  <-- >~0.5: largely duplicates, would dilute not add" if abs(c) >= _COLLINEARITY_REDUNDANT else ""
-            print(f"Leg collinearity  corr({pair}) = {c:+.3f}{warn}", file=sys.stderr)
-
-    if args.csv:
-        _write_csv(report, args.csv)
-    if args.json:
-        d = report_to_dict(report)
-        if collinearity:
-            d["collinearity"] = collinearity
-        if residualized_json is not None:
-            d["residualized"] = residualized_json
-        if args.source == "sue":
-            d["sue_coverage"] = sue_coverage
-        print(json.dumps(d, indent=2))
-    else:
-        print(render_table(report))
+    collinearity = _diagnose_collinearity(args, src, hists, start, end, horizons)
+    _emit(args, report, collinearity, residualized_json, sue_coverage)
     return 0
 
 
