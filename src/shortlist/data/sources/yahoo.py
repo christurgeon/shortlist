@@ -7,6 +7,7 @@ from typing import Any, Optional
 
 from ..._util import utc_today
 from ...env import redact_secrets
+from .. import yahoo_chart
 from ..diskcache import read_json_cache, write_json_cache
 from ..models import SourceResult, TickerSnapshot
 from .base import Source
@@ -25,12 +26,10 @@ class YahooSource(Source):
     is fetched once per run and reused across tickers."""
 
     name = "yahoo"
-    BASE = "https://query1.finance.yahoo.com/v8/finance/chart"
-    UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) shortlist/0.1"
 
-    def __init__(self, timeout: float = 15.0, cache_dir: str = ".cache/yahoo"):
+    def __init__(self, timeout: float = 15.0, cache_dir: str = yahoo_chart.CACHE_DIR):
         import httpx  # lazy: only needed for live runs
-        self._client = httpx.AsyncClient(timeout=timeout, headers={"User-Agent": self.UA})
+        self._client = httpx.AsyncClient(timeout=timeout, headers=yahoo_chart.HEADERS)
         self._cache_dir = Path(cache_dir)
         self._spy_closes: Optional[list[float]] = None
         self._spy_dates: Optional[list[date]] = None
@@ -41,7 +40,7 @@ class YahooSource(Source):
         await self._client.aclose()
 
     def _cache_path(self, symbol: str) -> Path:
-        return self._cache_dir / f"{symbol.upper()}-{utc_today().isoformat()}.json"
+        return yahoo_chart.day_cache_path(self._cache_dir, symbol, utc_today())
 
     async def _get_chart(self, symbol: str) -> Any:
         """Raw chart payload, day-cached on disk. Override target in tests."""
@@ -49,19 +48,9 @@ class YahooSource(Source):
         cached = read_json_cache(cp)
         if cached is not None:
             return cached
-        r = await self._client.get(
-            f"{self.BASE}/{symbol}", params={"range": "5y", "interval": "1d"})
-        try:
-            r.raise_for_status()
-        except Exception as exc:  # noqa: BLE001 — status inspected, non-404 re-raised
-            # Only 404 is a definitive answer about the symbol: day-cache the empty envelope.
-            # Anything else (429 WAF blocks above all) describes the connection and must
-            # propagate uncached, or a block would fabricate "no price data" for a live ticker.
-            if getattr(getattr(exc, "response", None), "status_code", None) != 404:
-                raise
-            raw = {"chart": {"result": None, "error": {"code": "Not Found"}}}
-        else:
-            raw = r.json()
+        r = await self._client.get(yahoo_chart.chart_url(symbol),
+                                   params=yahoo_chart.FIVE_YEAR_PARAMS)
+        raw = yahoo_chart.payload_or_empty(r)
         write_json_cache(cp, raw)
         return raw
 

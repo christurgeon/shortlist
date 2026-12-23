@@ -30,7 +30,7 @@ The evidence for each item code is in `docs/design/REFACTOR_REVIEW_2026-12-20.md
 - **Owner decisions:** A4 (backtest `momentum` axis omits the live residual leg; do not change
   it before the SUE evaluation in §3), A5 (a wider `/deep` signal set can change the screening
   call), C6 (bridge split), R5 (unused config knobs) and S5 (old `Provider` classes).
-- **Larger refactors:** H2, H5, H6 (its second point), H9 (its second and third points), C1, C3,
+- **Larger refactors:** H5, H6 (its second point), H9 (its second and third points), C1, C3,
   C5 (its second point), C8, C9, R3, R4, R7, S1 to S3, T10, T11 and T13.
 - **Unused cache data (owner decision):** `.cache/sec_xbrl` is not pruned, because an audit can
   need an old month. In `/opt/shortlist/.cache`, `dera`, `famafrench`, `symbology` and

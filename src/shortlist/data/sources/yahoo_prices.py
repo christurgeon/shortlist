@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Any, Optional
 
 from ...stats import residual_momentum as _stats_residual_momentum
+from .. import yahoo_chart
 from ..models import Price, TickerSnapshot
 
 # --- Yahoo price math (pure, unit-tested) ---------------------------------
@@ -135,8 +136,7 @@ def _chart_ts_and_series(raw: Any) -> tuple[Optional[list], Optional[list]]:
     malformed shape. Not used by `_closes_from_chart`, which must accept a payload with
     closes but no timestamps."""
     try:
-        result = raw["chart"]["result"][0]
-        return result["timestamp"], result["indicators"]["adjclose"][0]["adjclose"]
+        return yahoo_chart.timestamps_and_series(raw, "adjclose")
     except (KeyError, IndexError, TypeError):
         return None, None
 
@@ -152,7 +152,7 @@ def _dates_from_chart(raw: Any) -> list[date]:
     for t, c in zip(ts, series, strict=False):
         if not isinstance(c, (int, float)):
             continue  # mirror _closes_from_chart: drop non-numeric closes + their date
-        out.append(datetime.fromtimestamp(t, tz=timezone.utc).date())
+        out.append(yahoo_chart.utc_day(t))
     return out
 
 
@@ -162,8 +162,7 @@ def _monthly_closes_from_chart(raw: Any) -> list[list]:
     or misaligned, or the payload is malformed. Never falls back to `adjclose`: its
     dividend adjustment biases the historical P/E low."""
     try:
-        result = raw["chart"]["result"][0]
-        ts, series = result["timestamp"], result["indicators"]["quote"][0]["close"]
+        ts, series = yahoo_chart.timestamps_and_series(raw, "quote_close")
     except (KeyError, IndexError, TypeError):
         return []
     if not ts or not series or len(ts) != len(series):
@@ -172,7 +171,7 @@ def _monthly_closes_from_chart(raw: Any) -> list[list]:
     for t, c in zip(ts, series, strict=False):
         if not isinstance(c, (int, float)):
             continue
-        d = datetime.fromtimestamp(t, tz=timezone.utc).date()
+        d = yahoo_chart.utc_day(t)
         by_month[f"{d.year}-{d.month:02d}"] = [d.isoformat(), float(c)]
     return [by_month[k] for k in sorted(by_month)]
 

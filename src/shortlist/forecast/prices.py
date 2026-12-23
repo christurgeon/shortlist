@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
 from .._util import finite_number
-from ..backtest.prices import _BASE, _UA
+from ..data import yahoo_chart
 from . import rules
 
 
@@ -18,10 +18,6 @@ class Quotes:
     splits: list[date] = field(default_factory=list)
 
 
-def _day(ts: Any) -> date:
-    return datetime.fromtimestamp(int(ts), tz=timezone.utc).date()
-
-
 def parse(raw: Any) -> Quotes:
     try:
         result = raw["chart"]["result"][0]
@@ -29,8 +25,10 @@ def parse(raw: Any) -> Quotes:
         closes = result["indicators"]["quote"][0].get("close") or []
     except (KeyError, IndexError, TypeError):
         return Quotes()
-    rows = [(_day(t), c) for t, v in zip(stamps, closes, strict=False) if (c := finite_number(v))]
-    splits = sorted(_day(t) for t in ((result.get("events") or {}).get("splits") or {}))
+    rows = [(yahoo_chart.utc_day(int(t)), c)
+            for t, v in zip(stamps, closes, strict=False) if (c := finite_number(v))]
+    events = (result.get("events") or {}).get("splits") or {}
+    splits = sorted(yahoo_chart.utc_day(int(t)) for t in events)
     return Quotes(sorted(rows), splits)
 
 
@@ -44,8 +42,9 @@ def fetch(symbol: str, start: date, end: date, *, get: Optional[Callable] = None
     params = {"period1": period(start), "period2": period(end + timedelta(days=1)),
               "interval": "1d", "events": "splits"}
     get = get or httpx.get
-    resp = get(_BASE.format(sym=symbol), params=params, headers={"User-Agent": _UA},
+    resp = get(yahoo_chart.chart_url(symbol), params=params, headers=yahoo_chart.HEADERS,
                timeout=30.0)
+    # Not payload_or_empty: a 404 must raise here, so that the run records a skip reason.
     resp.raise_for_status()
     return parse(resp.json())
 

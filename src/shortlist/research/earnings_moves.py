@@ -26,10 +26,10 @@ from __future__ import annotations
 import datetime
 import re
 import threading
-from pathlib import Path
 from typing import Any, Optional
 
 from .._util import run_with_deadline, utc_today
+from ..data import yahoo_chart
 from ..data.diskcache import read_json_cache, write_json_cache
 from .abstain import log_abstain
 from .options import MAX_DEADLINE_S
@@ -39,11 +39,6 @@ _ITEM_202 = re.compile(r"(?<![\d.])2\.02(?![\d])")
 _DEFAULT_QUARTERS = 6
 # 8-K filings scanned back from newest. Large filers post many non-2.02 8-Ks between prints.
 _INDEX_SCAN = 40
-# Shared with data/sources/yahoo.py: same directory, key format and params, so both hit
-# the same day-cache entry.
-_YAHOO_CACHE_DIR = ".cache/yahoo"
-_YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart"
-_YAHOO_PARAMS = {"range": "5y", "interval": "1d"}
 
 
 def is_results_8k(items: Optional[str]) -> bool:
@@ -106,20 +101,18 @@ def announcement_dates(ticker: str, quarters: int = _DEFAULT_QUARTERS,
 
 
 def daily_closes(ticker: str, timeout: float = 20.0,
-                 cache_dir: str = _YAHOO_CACHE_DIR) -> list:
+                 cache_dir: str = yahoo_chart.CACHE_DIR) -> list:
     """Daily closes as [(date, close)] ascending.
 
-    REUSES THE PRICE SOURCE'S DAY-CACHED PAYLOAD — same path, same request params — so a
-    /deep costs ZERO extra Yahoo requests: `data/sources/yahoo.py` has already fetched
-    and cached this exact chart earlier in the same run. Do not add a second fetch (Yahoo
-    answers the v8 chart slowly from a datacenter IP, adding tens of seconds per brief),
-    and do not change `range`/`interval` here without changing them in the source too, or
-    the two will write different payloads to the same cache key.
+    REUSES THE PRICE SOURCE'S DAY-CACHED PAYLOAD, so a /deep costs ZERO extra Yahoo
+    requests: `data/sources/yahoo.py` has already cached this chart earlier in the same run.
+    Do not add a second fetch: Yahoo answers the v8 chart slowly from a datacenter IP.
 
     Falls back to a live fetch (and populates the shared cache) when the file is absent,
-    which is the `--provider`-narrowed or research-only path. `timeout` is the wall-clock
-    limit of that fetch; past it, raises TimeoutError."""
-    path = Path(cache_dir) / f"{ticker.upper()}-{utc_today().isoformat()}.json"
+    which is the `--provider`-narrowed or research-only path. A 404 caches an empty envelope
+    and gives []. `timeout` is the wall-clock limit of that fetch; past it, raises
+    TimeoutError."""
+    path = yahoo_chart.day_cache_path(cache_dir, ticker, utc_today())
     raw = read_json_cache(path)
     if raw is None:
         import httpx
@@ -127,12 +120,11 @@ def daily_closes(ticker: str, timeout: float = 20.0,
         deadline_s = min(max(timeout, 0.1), MAX_DEADLINE_S)
 
         def work(_stop: threading.Event) -> Any:
-            r = httpx.get(f"{_YAHOO_CHART}/{ticker.upper()}",
-                          params=_YAHOO_PARAMS,
-                          headers={"User-Agent": "Mozilla/5.0 (shortlist research)"},
+            r = httpx.get(yahoo_chart.chart_url(ticker.upper()),
+                          params=yahoo_chart.FIVE_YEAR_PARAMS,
+                          headers=yahoo_chart.HEADERS,
                           timeout=deadline_s)
-            r.raise_for_status()
-            return r.json()
+            return yahoo_chart.payload_or_empty(r)
 
         raw = run_with_deadline(work, deadline_s, name="earnings-closes-fetch")
         # Written by the caller only: an abandoned worker must not write the shared cache.
@@ -150,7 +142,7 @@ def _closes_from_payload(raw: Any) -> list:
     stamps = result.get("timestamp") or []
     quote = (result.get("indicators") or {}).get("quote") or [{}]
     values = quote[0].get("close") or []
-    return [(datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date(), c)
+    return [(yahoo_chart.utc_day(t), c)
             # strict=False: Yahoo can return fewer closes than timestamps; truncate.
             for t, c in zip(stamps, values, strict=False) if c is not None]
 

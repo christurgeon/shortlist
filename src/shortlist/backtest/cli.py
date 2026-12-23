@@ -16,6 +16,7 @@ import httpx
 from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..data.store import capture_days
+from ..data.yahoo_chart import CACHE_DIR, HEADERS, USER_AGENT
 from ..env import load_env
 from .engine import (
     _TRUST_MIN_BREADTH,
@@ -26,7 +27,7 @@ from .engine import (
     run_backtest,
 )
 from .metrics import aggregate_ic, cross_signal_xs_corr, spearman_ic
-from .prices import _UA, PriceHistory, _add_months, fetch_history
+from .prices import PriceHistory, _add_months, fetch_history
 from .report import _ic_dict, render_table, report_to_dict
 from .residual import residual_rows
 from .signals import MomentumSignalSource, SnapshotSignalSource, SueSignalSource, XbrlSignalSource
@@ -121,7 +122,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--start", help="grid start YYYY-MM-DD (default ~ earliest usable)")
     ap.add_argument("--end", help="grid end YYYY-MM-DD (default today)")
     ap.add_argument("--config", default=str(Path(__file__).parents[3] / "config.yaml"))
-    ap.add_argument("--cache-dir", dest="cache_dir", default=".cache/yahoo")
+    ap.add_argument("--cache-dir", dest="cache_dir", default=CACHE_DIR)
     ap.add_argument("--allow-stale-universe", action="store_true",
                     help="proceed even if universe symbols are absent from SEC's "
                          "current ticker map (renamed/delisted names contribute nothing)")
@@ -152,7 +153,7 @@ def _known_symbols(cache_dir: str) -> dict[str, str]:
     set; a refused request would otherwise make the check abstain silently."""
     from .xbrl import build_cik_index, fetch_company_tickers_raw
 
-    ua = os.environ.get("SEC_IDENTITY") or _UA
+    ua = os.environ.get("SEC_IDENTITY") or USER_AGENT
 
     async def go():
         async with httpx.AsyncClient(headers={"User-Agent": ua}, timeout=30.0) as c:
@@ -209,7 +210,7 @@ async def _load_companyfacts(tickers, cache_dir, month) -> tuple[list[str], dict
 async def _load_histories(tickers, cache_dir, today) -> tuple[dict[str, PriceHistory], PriceHistory]:
     # Serial: the conservative default for an unofficial endpoint. If wall-clock matters,
     # bound a gather with a small asyncio.Semaphore rather than going unbounded.
-    async with httpx.AsyncClient(headers={"User-Agent": _UA}) as client:
+    async with httpx.AsyncClient(headers=HEADERS) as client:
         try:
             spy = await fetch_history("SPY", client, cache_dir=cache_dir, today=today)
         except Exception as e:               # empty spy => main()'s `not spy.dates` clean exit

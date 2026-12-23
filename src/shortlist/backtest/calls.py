@@ -22,6 +22,7 @@ from statistics import mean, median
 from typing import Callable, Iterable, Optional
 
 from .._util import is_finite_number, utc_today
+from ..data.yahoo_chart import CACHE_DIR
 from ..research.models import STANCES
 from .metrics import aggregate_ic, spearman_ic
 from .prices import PriceHistory, _add_months
@@ -315,7 +316,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--horizons", default="1,3,6,12", help="months, comma separated")
     ap.add_argument("--since", help="only calls on or after YYYY-MM-DD")
     ap.add_argument("--prompt", help="only calls with this prompt fingerprint")
-    ap.add_argument("--cache-dir", dest="cache_dir", default=".cache/yahoo")
+    ap.add_argument("--cache-dir", dest="cache_dir", default=CACHE_DIR)
     ap.add_argument("--json", action="store_true")
     return ap
 
