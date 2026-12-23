@@ -432,8 +432,9 @@ research:
                                # harness_sources: /screen would spend the per-IP budget on data
                                # no screen renders. Feed, guards and constants:
                                # docs/audits/2026-08-24-options-surface-design.md
-    enabled: true
-    timeout: 20                # seconds; a slow chain must never stall a brief
+    enabled: false             # the vendor blocks the production host; see docs/ROADMAP.md
+                               # before you enable it
+    timeout: 20                # wall-clock seconds per fetch; values above 45 read as 45
     delta_tolerance: 0.10      # reject a strike whose ACHIEVED delta is this far from target.
                                # Not a minimum contract count: that passes thin chains, which
                                # produce the worst skews.
