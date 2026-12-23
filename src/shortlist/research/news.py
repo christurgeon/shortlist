@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
-from .._util import utc_today
+from .._util import run_with_deadline, utc_today
 from ..data.sources.finnhub import _NEWS_TRUNCATE_AT as TRUNCATE_AT
 from .abstain import log_abstain
 from .models import NewsItem
@@ -339,27 +339,15 @@ def _get(key: str, params: dict, deadline_s: float, transport: Any) -> Any:
     server or a read timeout ends it."""
     import httpx
 
-    box: dict = {}
+    def work(_stop: threading.Event) -> Any:
+        with httpx.Client(timeout=deadline_s, transport=transport,
+                          headers={"X-Finnhub-Token": key}) as client:
+            r = client.get(URL, params=params)
+        if r.status_code != 200:
+            raise RuntimeError(f"HTTP {r.status_code}")
+        return r.json()
 
-    def work() -> None:
-        try:
-            with httpx.Client(timeout=deadline_s, transport=transport,
-                              headers={"X-Finnhub-Token": key}) as client:
-                r = client.get(URL, params=params)
-            if r.status_code != 200:
-                raise RuntimeError(f"HTTP {r.status_code}")
-            box["body"] = r.json()
-        except Exception as e:          # noqa: BLE001 — carried to the caller below
-            box["error"] = e
-
-    worker = threading.Thread(target=work, name="news-fetch", daemon=True)
-    worker.start()
-    worker.join(deadline_s)
-    if worker.is_alive():
-        raise TimeoutError("the request is over the deadline")
-    if "error" in box:
-        raise box["error"]
-    return box["body"]
+    return run_with_deadline(work, deadline_s, name="news-fetch")
 
 
 def fetch_articles(ticker: str, cfg: dict, *, today: Optional[date] = None,

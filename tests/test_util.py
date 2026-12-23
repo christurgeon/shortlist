@@ -1,4 +1,9 @@
-from shortlist._util import first, from_millions, pct, pick, retry_after_seconds
+import threading
+
+import pytest
+
+from shortlist._util import (first, from_millions, pct, pick, retry_after_seconds,
+                             run_with_deadline)
 
 
 def test_pick_returns_first_present_key():
@@ -95,3 +100,27 @@ def test_retry_after_seconds_garbage_header_falls_back():
 def test_retry_after_seconds_non_finite_header_falls_back():
     assert retry_after_seconds("nan", 3.0) == 3.0
     assert retry_after_seconds("inf", 3.0) == 3.0
+
+
+def test_run_with_deadline_returns_the_result_from_a_named_daemon_thread():
+    t = run_with_deadline(lambda stop: threading.current_thread(), 5, name="x-fetch")
+    assert (t.name, t.daemon) == ("x-fetch", True)
+
+
+@pytest.mark.parametrize("error", [ValueError("boom"), TimeoutError("inner")])
+def test_run_with_deadline_reraises_the_same_exception(error):
+    stops = []
+    def work(stop):
+        stops.append(stop)
+        raise error
+    with pytest.raises(type(error)) as caught:
+        run_with_deadline(work, 5, name="x-fetch")
+    assert caught.value is error and not stops[0].is_set()
+
+
+@pytest.mark.parametrize("deadline_s", [0.05, 0, -1])
+def test_run_with_deadline_sets_stop_and_raises_past_the_deadline(deadline_s):
+    stopped = threading.Event()
+    with pytest.raises(TimeoutError, match="^the request is over the deadline$"):
+        run_with_deadline(lambda stop: stop.wait(5) and stopped.set(), deadline_s, name="x-fetch")
+    assert stopped.wait(2)

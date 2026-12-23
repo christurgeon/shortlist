@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from .._util import finite_number
+from .._util import finite_number, run_with_deadline
 from .abstain import log_abstain
 from .models import PeerRow, PeerTable
 
@@ -518,30 +518,22 @@ def fetch_section(card: Any, config: Optional[dict], *, now: Optional[datetime] 
         log_abstain("peer section failed", ticker or "?", e)
         return PeerTable(UNAVAILABLE, UNAVAILABLE_TEXT, as_of, ticker)
 
-    stop, box = threading.Event(), {}
-
-    def work() -> None:
+    def work(stop: threading.Event) -> dict:
         import httpx
-        try:
-            with httpx.Client(timeout=min(_REQUEST_TIMEOUT_S, deadline_s), transport=transport,
-                              headers={"X-Finnhub-Token": key}) as client:
-                box["raw"] = collect(_Vendor(client, cfg, stop), ticker, cfg, floor_m,
-                                     now.date().isoformat())
-        except Exception as e:      # noqa: BLE001 — carried to the caller below
-            box["error"] = e
+        with httpx.Client(timeout=min(_REQUEST_TIMEOUT_S, deadline_s), transport=transport,
+                          headers={"X-Finnhub-Token": key}) as client:
+            return collect(_Vendor(client, cfg, stop), ticker, cfg, floor_m, now.date().isoformat())
 
-    worker = threading.Thread(target=work, name="peers-fetch", daemon=True)
-    worker.start()
-    worker.join(deadline_s)
-    if worker.is_alive():
-        stop.set()
+    try:
+        raw = run_with_deadline(work, deadline_s, name="peers-fetch")
+    except TimeoutError:
         log_abstain("peer fetch failed", ticker, TimeoutError("over the deadline"))
         return PeerTable(UNAVAILABLE, UNAVAILABLE_TEXT, as_of, ticker)
-    if "error" in box:
-        log_abstain("peer fetch failed", ticker, RuntimeError(str(box["error"]).replace(key, "***")))
+    except Exception as e:      # noqa: BLE001 — never-raises contract
+        log_abstain("peer fetch failed", ticker, RuntimeError(str(e).replace(key, "***")))
         return PeerTable(UNAVAILABLE, UNAVAILABLE_TEXT, as_of, ticker)
     try:
-        return build(ticker, getattr(card, "sic_bucket", None), box["raw"], cfg, floor_m, as_of)
+        return build(ticker, getattr(card, "sic_bucket", None), raw, cfg, floor_m, as_of)
     except Exception as e:      # noqa: BLE001 — never-raises contract
         log_abstain("peer section failed", ticker, e)
         return PeerTable(UNAVAILABLE, UNAVAILABLE_TEXT, as_of, ticker)
