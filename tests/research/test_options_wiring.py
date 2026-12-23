@@ -11,7 +11,7 @@ import datetime
 import time
 
 from shortlist.research import options
-from shortlist.research.assess import _build_user_prompt
+from shortlist.research.prompt import _build_user_prompt
 from shortlist.research.models import FilingBundle, FilingText
 
 TODAY = datetime.date(2026, 8, 24)

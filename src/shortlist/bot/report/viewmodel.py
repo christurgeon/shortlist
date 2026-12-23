@@ -114,7 +114,7 @@ class AssessmentVM:
     moat_sources: list[FindingVM] = field(default_factory=list)
     management_findings: list[FindingVM] = field(default_factory=list)
     capital_allocation: str = ""
-    # Straight from the record, never recomputed here: research/assess.py owns the
+    # Straight from the record, never recomputed here: research/grounding.py owns the
     # classification and the two populations must not be mixed (see FindingVM).
     unverified_count: int = 0
     inference_count: int = 0
@@ -183,7 +183,7 @@ class ReportVM:
 def _status(item: dict, *, inference_ok: bool) -> str:
     """A record written before `verified` existed carries no verification at all, so
     it is `unknown` rather than a failure. An empty quote is a declared inference in
-    the two lists where research/assess.py counts it as one, and nowhere else."""
+    the two lists where research/grounding.py counts it as one, and nowhere else."""
     if "verified" not in item:
         return "unknown"
     if item.get("verified"):
@@ -337,7 +337,7 @@ def _implied_growth(m, reverse_dcf_cfg) -> "ImpliedGrowth | None":
     if not reverse_dcf_cfg:
         return None
     from ...research import reverse_dcf
-    from ...research.assess import _fcf_col
+    from ...research.prompt import _fcf_col
     ig = reverse_dcf.implied_growth(_fcf_col(getattr(m, "financial_series", None)),
                                     getattr(m, "market_cap", None), reverse_dcf_cfg)
     # A positive base from an older year must not read as healthy while the name burns cash.

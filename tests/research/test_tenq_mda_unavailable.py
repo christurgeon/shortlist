@@ -8,7 +8,7 @@ this quarter" from "we could not read it".
 The recovery alternative is KILLED on evidence — see
 docs/audits/2026-08-14-tenq-mda-recovery-kill.md.
 """
-from shortlist.research.assess import _build_user_prompt
+from shortlist.research.prompt import _build_user_prompt
 from shortlist.research.models import FilingBundle, FilingText
 
 TENK = FilingText(ticker="X", accession="a", filing_date="d", business="We make widgets.")

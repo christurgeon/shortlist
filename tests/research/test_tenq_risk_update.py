@@ -115,7 +115,7 @@ def test_bundle_segment_is_labelled_and_enters_the_haystack():
 
 
 def test_prompt_section_is_omitted_when_empty_and_present_when_not():
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     tenk = FilingText(ticker="X", accession="a", filing_date="d", business="Business.")
     base = FilingBundle(tenk=tenk, primary_accession="a", cache_key="a", filing_date="d")
     with_update = FilingBundle(tenk=tenk, primary_accession="a", cache_key="a",
@@ -131,7 +131,7 @@ def test_prompt_section_is_omitted_when_empty_and_present_when_not():
 
 
 def test_verified_quote_is_attributed_to_the_10q_not_the_10k():
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import Finding, QualitativeAssessment
     b = FilingBundle(tenk=FilingText(ticker="X", accession="a", filing_date="d",
                                      business="We make widgets."),

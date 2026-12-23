@@ -90,7 +90,7 @@ def test_findings_are_capped_at_max_risks_and_max_red_flags():
 
 
 def test_findings_default_cap_is_eight():
-    """Matches assess.py's prompt default (rcfg.get('max_risks', 8)) — the model
+    """Matches prompt.py's prompt default (rcfg.get('max_risks', 8)) — the model
     is told 8 is the ceiling, so the parser's default must agree."""
     payload = {**PAYLOAD, "risks": [{"claim": f"r{i}", "evidence": ""} for i in range(20)]}
     a = assessment_from_payload(payload, ticker="X", as_of="t", accession="a",
@@ -339,7 +339,7 @@ def test_a_zero_ceiling_keeps_no_item_of_any_list():
 def test_a_null_quote_is_an_empty_quote_not_the_text_none():
     """A model declaring an inference with `"evidence": null` must not be scored as a
     fabricated quote reading "None"."""
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import FilingBundle, FilingText, assessment_from_payload
     p = _capped_payload()
     p["moat"]["sources"] = [{"claim": "brand", "evidence": None}]

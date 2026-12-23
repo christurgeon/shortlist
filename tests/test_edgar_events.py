@@ -381,7 +381,7 @@ def test_card_dict_emits_events_block_only_when_present():
     assert "events" not in _card_dict(plain)
 
 
-from shortlist.research.assess import _build_user_prompt
+from shortlist.research.prompt import _build_user_prompt
 from shortlist.research.models import FilingText
 
 

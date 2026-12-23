@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from ..env import redact_secrets
-from ..research.assess import _salvage_json
 from ..research.guidance_text import figures
+from ..research.payload import _salvage_json
 from . import rules
 from .target import Target
 

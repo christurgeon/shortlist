@@ -61,7 +61,7 @@ _DEFAULTS = {"enabled": True, "window_chars": 240, "tolerance_days": 20,
              "max_quote_chars": 600}
 
 # A quote shorter than this cannot be attributed to a sentence and is not worth
-# showing; `assess._MIN_EVIDENCE_CHARS` is 12 for the same reason.
+# showing; `grounding._MIN_EVIDENCE_CHARS` is 12 for the same reason.
 _MIN_QUOTE_CHARS = 40
 
 

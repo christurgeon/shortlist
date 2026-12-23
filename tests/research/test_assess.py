@@ -1,6 +1,7 @@
 import json
 
-from shortlist.research.assess import _parse_payload, _salvage_json, assess
+from shortlist.research.assess import assess
+from shortlist.research.payload import _parse_payload, _salvage_json
 from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import FilingText
 
@@ -261,7 +262,7 @@ def test_assess_skips_on_truncation():
 
 
 def test_verify_grounding_conflicts():
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import (QualitativeAssessment, Thesis, Conflict)
     # has "manufacturing is performed by outsourcing partners"
     a = QualitativeAssessment(
@@ -285,7 +286,7 @@ def test_verify_grounding_conflicts():
 
 
 def test_quant_context_lists_present_scores_and_omits_none():
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     from shortlist.models import ScoreCard, StockMetrics
     card = ScoreCard(
         ticker="AAPL", composite=72.0, quality=80.0, moat=None, growth=40.0,
@@ -322,7 +323,7 @@ def test_assess_passes_valid_signals():
 
 
 def test_prompt_includes_new_sections_when_present():
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     from shortlist.research.models import FilingBundle, FilingText
     tenk = FilingText("AAPL", "acc", "2025-10-31", business="b", mda="m", risk_factors="r")
     bundle = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc+q",
@@ -334,7 +335,7 @@ def test_prompt_includes_new_sections_when_present():
 
 
 def test_prompt_omits_new_sections_when_empty():
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     from shortlist.research.models import FilingBundle, FilingText
     tenk = FilingText("AAPL", "acc", "d", business="b", mda="m", risk_factors="r")
     bundle = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc",
@@ -345,7 +346,7 @@ def test_prompt_omits_new_sections_when_empty():
 
 
 def test_grounding_verifies_tenq_quote_not_prior_year():
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import (FilingBundle, FilingText, Finding,
                                            QualitativeAssessment, Moat, Thesis)
     tenk = FilingText("A", "acc", "d", business="b", mda="m", risk_factors="r")
@@ -381,7 +382,7 @@ def _assessment_with(risks):
 def test_a_quote_only_in_the_8k_verifies_and_names_the_8k_as_its_source():
     """An 8-K IS filing text, so it grounds a quote — but "verified" must not
     silently widen from "the 10-K" to "a furnished press release"."""
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import Finding
     bundle = _bundle_with_8k("Fourth-quarter revenue rose 8% to $94.0 billion.")
     a = _assessment_with([Finding(claim="growth", evidence="revenue rose 8% to $94.0 billion")])
@@ -391,7 +392,7 @@ def test_a_quote_only_in_the_8k_verifies_and_names_the_8k_as_its_source():
 
 
 def test_a_10k_quote_still_reports_the_10k_as_its_source():
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import Finding
     bundle = _bundle_with_8k("Fourth-quarter revenue rose 8%.")
     a = _assessment_with([Finding(claim="supply", evidence="Supply is concentrated.")])
@@ -403,7 +404,7 @@ def test_a_fabricated_or_stitched_quote_still_fails_with_an_8k_present():
     """Adding a segment can change what a quote is ATTRIBUTED to; it must never
     change what verifies. A span stitched across the 10-K and the 8-K matches
     neither document on its own."""
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import Finding
     bundle = _bundle_with_8k("Fourth-quarter revenue rose 8%.")
     a = _assessment_with([
@@ -419,7 +420,7 @@ def test_a_fabricated_or_stitched_quote_still_fails_with_an_8k_present():
 def test_a_quote_spanning_the_elision_marker_cannot_verify():
     """The `[…]` splice joins two non-adjacent spans, so a quote crossing it fails
     whether or not it reproduces the marker."""
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.eightk import _ELISION
     from shortlist.research.models import Finding
     bundle = _bundle_with_8k(f"Revenue rose 8%.{_ELISION}Outlook: we expect growth.")
@@ -432,7 +433,7 @@ def test_a_quote_spanning_the_elision_marker_cannot_verify():
 def test_a_quote_stitched_across_two_10k_items_cannot_verify():
     """Items 1, 7 and 1A reach the model as separate sections, so a span joining the end of
     one to the start of the next is stitched, though both halves are in the 10-K."""
-    from shortlist.research.assess import _verify_grounding
+    from shortlist.research.grounding import _verify_grounding
     from shortlist.research.models import Finding
     bundle = _bundle_with_8k("Fourth-quarter revenue rose 8%.")
     a = _assessment_with([Finding(claim="stitched", evidence="designs devices. Net sales increased."),
@@ -446,6 +447,7 @@ def test_the_8k_system_addendum_is_keyed_on_the_bundle_not_the_config():
     """No qualifying 8-K => no block => no instructions about a section that is not
     there, and a byte-identical system prompt."""
     from shortlist.research import assess as A
+    from shortlist.research.prompt_text import EIGHTK_SYSTEM_ADDENDUM
 
     seen = {}
 
@@ -455,8 +457,8 @@ def test_the_8k_system_addendum_is_keyed_on_the_bundle_not_the_config():
 
     A.assess(None, BUNDLE, CONFIG, runner=_runner)
     A.assess(None, _bundle_with_8k("Revenue rose 8%."), CONFIG, runner=_runner)
-    assert A.EIGHTK_SYSTEM_ADDENDUM not in seen[0]
-    assert seen[1] == seen[0] + A.EIGHTK_SYSTEM_ADDENDUM
+    assert EIGHTK_SYSTEM_ADDENDUM not in seen[0]
+    assert seen[1] == seen[0] + EIGHTK_SYSTEM_ADDENDUM
 
 
 def test_assess_sets_cache_key():
@@ -479,8 +481,8 @@ def test_assess_sets_cache_key():
 
 def test_a_change_in_any_rendered_series_column_moves_the_context_digest():
     """A column that the prompt prints and the digest does not hash gives a stale brief."""
-    from shortlist.research import assess as A
     from shortlist.research import cachekey
+    from shortlist.research.prompt import _render_series
 
     read = set()
 
@@ -489,7 +491,7 @@ def test_a_change_in_any_rendered_series_column_moves_the_context_digest():
             read.add(key)
             return super().get(key, default)
 
-    A._render_series([_Row(revenue=1e9)])
+    _render_series([_Row(revenue=1e9)])
     assert {"revenue", "total_debt", "diluted_eps", "period_end"} <= read
 
     def digest(row):
@@ -499,21 +501,21 @@ def test_a_change_in_any_rendered_series_column_moves_the_context_digest():
     base = dict.fromkeys(read, 2e9)
     for key in read:
         changed = {**base, key: 3e9}
-        assert A._render_series([changed]) != A._render_series([base]), key
+        assert _render_series([changed]) != _render_series([base]), key
         assert digest(changed) != digest(base), key
 
 
 def test_render_series_shows_cash_beside_debt():
     """Cash is the input `SYSTEM_PROMPT`'s do-the-arithmetic clause needs for cash
     runway and refinancing coverage; without it the instruction is unanswerable."""
-    from shortlist.research.assess import _render_series
+    from shortlist.research.prompt import _render_series
     out = _render_series([{"fiscal_year": 2025, "cash_and_equivalents": 30e9,
                            "total_debt": 100e9}])
     assert "cash 30,000" in out and "debt 100,000" in out
 
 
 def test_render_series_formats_usd_millions_and_eps():
-    from shortlist.research.assess import _render_series
+    from shortlist.research.prompt import _render_series
     series = [
         {"fiscal_year": 2025, "period_end": "2025-09-28", "revenue": 391_035e6,
          "gross_profit": 180_683e6, "net_income": 93_736e6,
@@ -528,7 +530,7 @@ def test_render_series_formats_usd_millions_and_eps():
 
 
 def test_render_series_omits_none_cells_and_skips_empty_rows():
-    from shortlist.research.assess import _render_series
+    from shortlist.research.prompt import _render_series
     series = [
         {"fiscal_year": 2025, "period_end": None, "revenue": 100e6,
          "gross_profit": None, "net_income": None, "operating_cash_flow": None,
@@ -546,12 +548,12 @@ def test_render_series_omits_none_cells_and_skips_empty_rows():
 
 
 def test_render_series_empty_returns_blank():
-    from shortlist.research.assess import _render_series
+    from shortlist.research.prompt import _render_series
     assert _render_series(None) == "" and _render_series([]) == ""
 
 
 def test_quant_context_includes_series_when_present():
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     from shortlist.models import ScoreCard, StockMetrics
     m = StockMetrics(ticker="AAPL", revenue_cagr=0.03, financial_series=[
         {"fiscal_year": 2025, "period_end": "2025-09-28", "revenue": 391_035e6,
@@ -566,7 +568,7 @@ def test_quant_context_includes_series_when_present():
 
 
 def test_system_prompt_mentions_trajectory():
-    from shortlist.research.assess import SYSTEM_PROMPT
+    from shortlist.research.prompt_text import SYSTEM_PROMPT
     assert "trajectory" in SYSTEM_PROMPT.lower()
 
 
@@ -574,7 +576,7 @@ def test_system_prompt_carries_the_three_2026_08_04_audit_clauses():
     """D3/D6/D7 of `docs/audits/2026-08-04-deep-brief-assessment.md` are prompt-only
     fixes, so nothing but the prompt text can pin them. Each was measured saturating
     or drifting on a 35-brief corpus; losing a clause silently reopens the defect."""
-    from shortlist.research.assess import SYSTEM_PROMPT
+    from shortlist.research.prompt_text import SYSTEM_PROMPT
     low = SYSTEM_PROMPT.lower()
     # D3 — the count caps are ceilings, not a quota (risks 33/35 at cap).
     assert "hard ceilings, never targets" in low
@@ -588,7 +590,7 @@ def test_system_prompt_carries_the_three_2026_08_04_audit_clauses():
 
 
 def test_user_prompt_frames_the_caps_as_ceilings():
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     from shortlist.research.models import FilingBundle, FilingText
     tenk = FilingText(ticker="X", accession="a", filing_date="d", business="B.")
     bundle = FilingBundle(tenk=tenk, primary_accession="a", cache_key="a",
@@ -613,27 +615,27 @@ _RDCFG = {"enabled": True, "discount_rate": 0.10, "base_years": 3,
 
 
 def test_quant_context_includes_reverse_dcf_line():
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     out = _quant_context(_dcf_card(), "", _RDCFG)
     assert "Price-implied FCF growth:" in out
 
 
 def test_quant_context_omits_reverse_dcf_when_disabled():
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     out = _quant_context(_dcf_card(), "", {"enabled": False})
     assert "Price-implied FCF growth:" not in out
 
 
 def test_quant_context_two_arg_call_emits_no_dcf_line():
     # back-compat: existing 2-arg / 1-arg callers must still work, no DCF line.
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     assert "Price-implied FCF growth:" not in _quant_context(_dcf_card(), "")
     assert "Price-implied FCF growth:" not in _quant_context(_dcf_card())
 
 
 def test_reverse_dcf_line_excluded_from_haystack():
     # the computed number must never be verifiable as a filing quote.
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     from shortlist.research.models import FilingBundle, FilingText
     line = _quant_context(_dcf_card(), "", _RDCFG)
     assert "perpetual FCF growth" in line
@@ -673,7 +675,7 @@ def test_typographic_punctuation_in_filing_does_not_break_grounding():
 def test_quant_context_includes_valuation_inputs():
     """D2: the model is asked to reconcile a `value` sub-score; without a multiple it
     can only infer meaning from the score. Measured: 1/35 briefs cited any multiple."""
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
 
     class _M:
         revenue_cagr = fcf_cagr = eps_cagr = revenue_growth_persistence = None
@@ -698,7 +700,7 @@ def test_quant_context_includes_valuation_inputs():
 def test_apply_guards_persists_card_confidence():
     """D4: confidence is the input to two of three conviction guards but was never
     persisted, so no retrospective could attribute a conviction to a rule."""
-    from shortlist.research.assess import apply_guards
+    from shortlist.research.guards import apply_guards
     from shortlist.research.models import QualitativeAssessment, ScreeningCall
 
     class _C:
@@ -715,7 +717,7 @@ def test_apply_guards_persists_card_confidence():
 def test_filing_events_line_includes_8k_item_codes():
     """D5: edgartools already returns 8-K item codes and the repo discards them, so a
     non-reliance restatement (4.02) renders as an undated form label."""
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     events = [{"form": "8-K", "filed": "2026-07-23", "items": "4.02,9.01"}]
     prompt = _build_user_prompt(BUNDLE, CONFIG, None, filing_events=events)
     assert "4.02" in prompt
@@ -725,7 +727,7 @@ def test_macro_line_rendered_when_enabled():
     """D8: MacroContext is fetched in _do_deep and threaded to score() and the report,
     but never to the brief — which reasons about a discount rate and leverage."""
     from shortlist.data.macro import MacroContext
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     macro = MacroContext(as_of="2026-08-04", dgs10=4.21, t10y2y=0.35, hy_oas=2.87,
                          vix=15.2, fedfunds=4.33, regime="neutral", risk_off=False)
     cfg = {"research": {**CONFIG["research"], "macro": {"enabled": True}}}
@@ -735,7 +737,7 @@ def test_macro_line_rendered_when_enabled():
 
 def test_macro_absent_leaves_prompt_byte_identical():
     """Repo-wide convention: a new config block is a byte-identical no-op when absent."""
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     base = _build_user_prompt(BUNDLE, CONFIG, None)
     with_macro_key_but_no_macro = _build_user_prompt(BUNDLE, CONFIG, None, macro=None)
     assert base == with_macro_key_but_no_macro
@@ -744,7 +746,7 @@ def test_macro_absent_leaves_prompt_byte_identical():
 def test_valuation_scalars_never_render_in_scientific_notation():
     """`%g` renders a BRK.A-class share price as 7.12e+05 and a thin FCF yield as
     3.1e-05; the model then has to decode them."""
-    from shortlist.research.assess import _fmt_num
+    from shortlist.research.prompt import _fmt_num
     assert _fmt_num(712000.0) == "712,000"
     assert _fmt_num(5000.0) == "5,000"
     assert _fmt_num(214.5) == "214.5"
@@ -757,7 +759,7 @@ def test_market_cap_is_never_reported_as_zero_for_a_small_cap():
     """A sub-$1B cap under `$%.0fB` prints '$0B' — a confidently WRONG number, worse
     than the scientific notation it replaced. RBKB/TACT are sub-$1B and get briefs
     (the /deep path researches gated names: require_passed=False)."""
-    from shortlist.research.assess import _fmt_mcap
+    from shortlist.research.prompt import _fmt_mcap
     assert _fmt_mcap(150e6) == "$150M"
     assert _fmt_mcap(490e6) == "$490M"
     assert _fmt_mcap(5e9) == "$5.0B"
@@ -765,7 +767,7 @@ def test_market_cap_is_never_reported_as_zero_for_a_small_cap():
 
 
 def test_similarity_line_renders_and_stays_out_of_the_haystack():
-    from shortlist.research.assess import _similarity_line
+    from shortlist.research.prompt import _similarity_line
     line = _similarity_line(0.62)
     assert "38%" in line                     # 1 - 0.62, rendered as percent rewritten
     assert "0.62" in line
@@ -773,13 +775,13 @@ def test_similarity_line_renders_and_stays_out_of_the_haystack():
 
 
 def test_similarity_line_absent_when_none():
-    from shortlist.research.assess import _similarity_line
+    from shortlist.research.prompt import _similarity_line
     assert _similarity_line(None) == ""
 
 
 def test_prompt_is_byte_identical_when_similarity_is_none():
     """Disabled / uncomputable similarity must not perturb the prompt."""
-    from shortlist.research.assess import _build_user_prompt, _similarity_line
+    from shortlist.research.prompt import _build_user_prompt, _similarity_line
     from shortlist.research.models import FilingBundle, FilingText
     tenk = FilingText("A", "acc", "2026-01-01", business="b", mda="m", risk_factors="r")
     base = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc",
@@ -832,7 +834,7 @@ def test_assess_records_stub_sections_from_the_10k():
 
 def test_quant_context_prints_the_price_trend_that_falling_knife_reads():
     from shortlist.models import ScoreCard, StockMetrics
-    from shortlist.research.assess import _price_trend_line, _quant_context
+    from shortlist.research.prompt import _price_trend_line, _quant_context
     m = StockMetrics(ticker="NFLX", price_vs_200dma=-0.254, rel_strength_6m=-0.267)
     card = ScoreCard(ticker="NFLX", composite=60.0, quality=95.0, moat=None, growth=91.0,
                      momentum=17.0, value=86.0, opportunity=86.0, insider=None,
@@ -847,7 +849,7 @@ def test_quant_context_prints_the_price_trend_that_falling_knife_reads():
 
 def test_price_trend_line_is_empty_without_finite_inputs():
     from shortlist.models import StockMetrics
-    from shortlist.research.assess import _price_trend_line
+    from shortlist.research.prompt import _price_trend_line
     assert _price_trend_line(StockMetrics(ticker="X")) == ""
     assert _price_trend_line(StockMetrics(
         ticker="X", price_vs_200dma=float("nan"), rel_strength_6m=float("inf"))) == ""

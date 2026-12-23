@@ -6,7 +6,7 @@ from shortlist.bot.report.sections import (
     Detail, _implied_growth_text, render_html_body, render_text)
 from shortlist.bot.report.viewmodel import LeaderVM, ReportVM, _metrics_vm, build_view_model
 from shortlist.models import ScoreCard, StockMetrics
-from shortlist.research.assess import _quant_context
+from shortlist.research.prompt import _quant_context
 
 _CFG = {"enabled": True, "discount_rate": 0.10, "base_years": 3,
         "run_rate_flag_ratio": 1.5, "display_floor": -0.50}

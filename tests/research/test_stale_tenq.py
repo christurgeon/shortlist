@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 
 from shortlist.research import eightk, filings
-from shortlist.research.assess import _build_user_prompt
+from shortlist.research.prompt import _build_user_prompt
 from shortlist.research.models import FilingText
 
 TENK_ACC = "0000320193-26-000100"

@@ -293,7 +293,7 @@ def test_the_prompt_does_not_change_with_the_sections_inputs():
     from shortlist.config import load_config
     from shortlist.data.bridge import snapshot_to_metrics
     from shortlist.data.models import Statements, TickerSnapshot
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     from shortlist.scoring import score
 
     config = load_config(str(Path(__file__).resolve().parents[2] / "config.yaml"))

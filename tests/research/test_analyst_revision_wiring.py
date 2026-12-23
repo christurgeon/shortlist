@@ -8,7 +8,7 @@ properties no single module enforces:
   3. the rating drift moves the cache key, so a consensus that shifts after a brief
      was written does not serve the stale brief back.
 """
-from shortlist.research.assess import _build_user_prompt
+from shortlist.research.prompt import _build_user_prompt
 from shortlist.research.cachekey import _PROMPT_MODULES, context_digest
 from shortlist.research.models import FilingBundle, FilingText
 from shortlist.models import ScoreCard, StockMetrics

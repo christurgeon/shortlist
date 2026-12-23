@@ -12,8 +12,10 @@ from shortlist.bot.report.sections import Detail, _Research
 from shortlist.bot.report.viewmodel import _assessment_vm
 from shortlist.research import filings
 from shortlist.research import notes as nm
-from shortlist.research.assess import (SYSTEM_PROMPT, _build_user_prompt,
-                                       _verify_grounding, assess)
+from shortlist.research.assess import assess
+from shortlist.research.grounding import _verify_grounding
+from shortlist.research.prompt import _build_user_prompt
+from shortlist.research.prompt_text import SYSTEM_PROMPT
 from shortlist.research.cachekey import brief_key
 from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import (EXPOSURE_KINDS, SCHEMA_HINT, Exposure, FilingBundle,

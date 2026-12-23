@@ -1,6 +1,6 @@
 """Reading figures, fiscal periods and directions in filing text, for research/industry.py.
 
-Every function expects `assess._norm`alized text. The rule throughout: when the wording is not
+Every function expects `grounding._norm`alized text. The rule throughout: when the wording is not
 plainly understood, answer "cannot tell". A wrong direction or period is worse than a gap.
 """
 from __future__ import annotations

@@ -57,7 +57,7 @@ def config_block(config: Optional[dict]) -> dict:
 
 
 def _norm_ws(text: Any) -> str:
-    """Collapse whitespace on ingest. Safe: `assess._norm` collapses it on both sides at
+    """Collapse whitespace on ingest. Safe: `grounding._norm` collapses it on both sides at
     verification, so a quote that matched before still matches."""
     return re.sub(r"\s+", " ", str(text or "")).strip()
 

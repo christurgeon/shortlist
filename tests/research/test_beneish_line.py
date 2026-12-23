@@ -61,7 +61,7 @@ def test_the_cache_key_moves_with_the_rendered_line():
 
 
 def test_the_line_reaches_the_quant_context_not_the_filing_text():
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     card = _card(dataclasses.replace(_m({**FLAT, "DSRI": 1.5})))
     q = _quant_context(card, bmcfg=ON)
     assert "Beneish M-score:" in q and "QUANT CONTEXT" in q

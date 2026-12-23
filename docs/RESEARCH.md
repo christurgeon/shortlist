@@ -472,7 +472,7 @@ one document: each 10-K item (1, 1A, 7) is its own segment, and so is each side 
 ## The screening call
 
 Each brief ends with a **buy/hold/avoid stance plus a conviction level**, bounded by three
-deterministic guards in `assess.py:apply_guards`. The guards run in code, after the model
+deterministic guards in `guards.py:apply_guards`. The guards run in code, after the model
 returns — the model cannot talk its way past them.
 
 1. **Gate clamp.** A tripped gate imposes a stance ceiling and can only ever move the call

@@ -151,7 +151,7 @@ def test_inventory_line_excluded_from_haystack():
     """A computed number must never be verifiable as a filing quote. Mirrors
     test_reverse_dcf_line_excluded_from_haystack — the line is assembled in
     _quant_context, which never touches FilingBundle."""
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
     from shortlist.research.models import FilingBundle, FilingText
 
     card = _card([
@@ -172,7 +172,7 @@ def test_inventory_line_excluded_from_haystack():
 def test_quant_context_back_compat_without_the_inventory_config():
     """invcfg defaults to None, so every existing call arity still works and emits no
     inventory line."""
-    from shortlist.research.assess import _quant_context
+    from shortlist.research.prompt import _quant_context
 
     card = _card([_year(135.9e6, 246.6e6, 62.1e6)])
     assert "Inventory:" not in _quant_context(card)

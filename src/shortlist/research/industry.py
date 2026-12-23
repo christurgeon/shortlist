@@ -11,7 +11,7 @@ from datetime import date
 from typing import Any, NamedTuple, Optional
 
 from . import guidance_text as gt
-from .assess import _locate, _norm
+from .grounding import _locate, _norm
 from .models import ELISION, EightKText
 
 SHOWN, NOT_SHOWN, UNAVAILABLE = "shown", "not_shown", "unavailable"

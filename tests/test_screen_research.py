@@ -90,7 +90,7 @@ def test_run_research_phase_survives_enrich_exception(capsys, monkeypatch):
 
 
 def test_research_prompt_includes_short_interest_context():
-    from shortlist.research.assess import _build_user_prompt
+    from shortlist.research.prompt import _build_user_prompt
     from shortlist.research.models import FilingText
     from shortlist.models import StockMetrics, ScoreCard
 

@@ -1,6 +1,7 @@
 import json
 from types import SimpleNamespace
-from shortlist.research.assess import SYSTEM_PROMPT, assess
+from shortlist.research.assess import assess
+from shortlist.research.prompt_text import SYSTEM_PROMPT
 from shortlist.research.claude_cli import CliResult
 from shortlist.research.models import FilingText, FilingBundle
 
@@ -76,7 +77,7 @@ def test_disabled_makes_no_call_and_adds_nothing_to_the_prompt():
 
 
 def test_enabled_injects_data_gaps_and_addendum():
-    from shortlist.research.assess import CALL_SYSTEM_ADDENDUM
+    from shortlist.research.prompt_text import CALL_SYSTEM_ADDENDUM
     cfg = {"research": {"screening_call": {"enabled": True,
         "gate_clamp": {"_default": "HOLD"}, "conviction_cap": {"low_below": 0.45,
         "medium_below": 0.70}, "high_conviction": {"contra_flags": []}}}}

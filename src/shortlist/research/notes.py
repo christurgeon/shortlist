@@ -1,6 +1,6 @@
 """Targeted statement notes for the research brief — selection + extraction.
 
-Two note FAMILIES, each feeding one shipped prompt instruction. `assess.py` otherwise
+Two note FAMILIES, each feeding one shipped prompt instruction. `prompt.py` otherwise
 sends only Item 1, Item 7, Item 1A and the 10-Q MD&A.
 
 - **debt** (10-K and 10-Q): the maturity ladder behind `SYSTEM_PROMPT`'s
@@ -93,7 +93,7 @@ DEBT = _Family("debt", (_TITLE_RE,), _EXCLUDE_RE, _DEFAULTS, "notes")
 EXPOSURE = _Family("exposure", _EXPOSURE_TITLE_RES, _EXPOSURE_EXCLUDE_RE,
                    _EXPOSURE_DEFAULTS, "exposure_notes")
 
-# Truncation is signalled in the PROMPT HEADER (assess.py), never inside the note text.
+# Truncation is signalled in the PROMPT HEADER (prompt.py), never inside the note text.
 # `StatementNote.text` is a haystack segment, so any marker in it would be quotable
 # filing text and could pass quote-verification as evidence. SYSTEM_PROMPT tells the
 # model to NAME a missing input, which needs the truncation visible in the header.
@@ -140,7 +140,7 @@ def _title(note: Any) -> str:
 def _norm_ws(text: Any) -> str:
     """Collapse intra-line whitespace and blank-line runs, keeping the newlines that
     separate markdown table rows. Do it BEFORE any cap, or the cap spends its budget on
-    padding. Costs nothing at verification — `assess._norm` collapses whitespace on both
+    padding. Costs nothing at verification — `grounding._norm` collapses whitespace on both
     sides, so a quote that matched before still matches."""
     out = re.sub(r"[ \t]+", " ", str(text or ""))
     return re.sub(r"\n{3,}", "\n\n", out).strip()
