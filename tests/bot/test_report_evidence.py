@@ -8,17 +8,10 @@ from datetime import date
 
 import pytest
 
+from factories import leader_vm, report_vm
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.sections import Detail, _Research
-from shortlist.bot.report.viewmodel import (
-    AssessmentVM,
-    FindingVM,
-    LeaderVM,
-    MetricsVM,
-    ReconciliationVM,
-    ReportVM,
-    _assessment_vm,
-)
+from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, ReconciliationVM, ReportVM, _assessment_vm
 
 _QUOTE = "our results depend on a small number of customers"
 
@@ -110,10 +103,7 @@ def test_silent_reconciliation_is_silent_not_unverified():
 # ---- HTML: the artifact Telegram delivers ----
 
 def _vm(a: AssessmentVM) -> ReportVM:
-    ld = LeaderVM(ticker="X", name=None, composite=70, subscores={}, masked=set(),
-                  gates=[], flags=[], confidence=0.8, thin=False, scored=True,
-                  coverage_note=None, metrics=MetricsVM(), assessment=a)
-    return ReportVM(session=date(2026, 8, 22), leaders=[ld], notes=[])
+    return report_vm([leader_vm(assessment=a)], session=date(2026, 8, 22))
 
 
 def _html(a: AssessmentVM) -> str:

@@ -5,24 +5,21 @@ consensus did not move, add nothing a reader needs. The /deep prompt makes the
 opposite call deliberately (an explicit "unchanged" there stops the model inferring
 change from an absent line) — a glanceable card has no such failure mode.
 """
-from datetime import date
 
+from factories import leader_vm, report_vm
 from shortlist.models import ScoreCard, StockMetrics
-from shortlist.bot.report.viewmodel import ReportVM, LeaderVM, MetricsVM, _metrics_vm
+from shortlist.bot.report.viewmodel import MetricsVM, _metrics_vm
 from shortlist.bot.report.sections import (
     render_html_body, render_text, Detail, _revision_text)
 from shortlist.screen import _card_dict
 
 
 def _leader(ticker, mvm):
-    return LeaderVM(ticker=ticker, name=None, composite=70.0,
-                    subscores={"quality": 70}, masked=set(), gates=[], flags=[],
-                    confidence=0.8, thin=False, scored=True, coverage_note=None,
-                    metrics=mvm, assessment=None)
+    return leader_vm(ticker=ticker, subscores={"quality": 70}, metrics=mvm)
 
 
 def _vm(leaders):
-    return ReportVM(session=date(2026, 6, 4), leaders=leaders, notes=[])
+    return report_vm(leaders)
 
 
 DRIFT = dict(rating_months=3, rating_buy_delta=-2,

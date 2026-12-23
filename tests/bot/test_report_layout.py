@@ -2,19 +2,18 @@
 import re
 from datetime import date
 
+from factories import leader_vm, report_vm
 from shortlist.bot.report.sections import Detail, render_html_body, render_text
-from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, LeaderVM, MetricsVM, ReportVM
+from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, MetricsVM
 
 
 def _leader(ticker, comp, assessment=None, flags=None, metrics=None):
-    return LeaderVM(ticker=ticker, name=None, composite=comp, subscores={"quality": 70},
-                    masked=set(), gates=[], flags=flags or [], confidence=0.8, thin=False,
-                    scored=True, coverage_note=None, metrics=metrics or MetricsVM(pe_ttm=30.0),
-                    assessment=assessment)
+    return leader_vm(ticker=ticker, composite=comp, subscores={"quality": 70}, flags=flags or [],
+                     metrics=metrics or MetricsVM(pe_ttm=30.0), assessment=assessment)
 
 
 def _vm(*leaders):
-    return ReportVM(session=date(2026, 10, 18), leaders=list(leaders), notes=[])
+    return report_vm(list(leaders), session=date(2026, 10, 18))
 
 
 def _call(**over):

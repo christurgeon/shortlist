@@ -2,9 +2,10 @@
 import json
 from datetime import date
 
+from factories import leader_vm, report_vm
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.sections import Detail, _Research
-from shortlist.bot.report.viewmodel import AssessmentVM, LeaderVM, MetricsVM, ReportVM
+from shortlist.bot.report.viewmodel import AssessmentVM
 from shortlist.research import consensus, industry, news, peers, report, transcript
 from shortlist.research.models import NewsItem, PeerTable, QualitativeAssessment
 
@@ -27,10 +28,7 @@ def _assessment() -> QualitativeAssessment:
 def test_vendor_sections_keep_their_order_in_html_and_text():
     a = AssessmentVM(call_stance="HOLD", industry=industry.IndustrySection("not_shown", "Reason I."),
                      news=NEWS, peers=PEERS, **OTHERS)
-    ld = LeaderVM(ticker="X", name=None, composite=70, subscores={}, masked=set(), gates=[],
-                  flags=[], confidence=0.8, thin=False, scored=True, coverage_note=None,
-                  metrics=MetricsVM(), assessment=a)
-    vm = ReportVM(session=date(2026, 10, 16), leaders=[ld], notes=[])
+    vm = report_vm([leader_vm(assessment=a)], session=date(2026, 10, 16))
     assert _in_order(_Research().render_html(vm, HtmlBuilder()), industry.HEADING, news.HEADING,
                      consensus.HEADING, transcript.HEADING, peers.HEADING)
     rendered = _Research().render_text(vm, Detail.FULL)

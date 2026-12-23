@@ -1,26 +1,22 @@
 import io
 import pytest
-from datetime import date
-from shortlist.bot.report.viewmodel import (
-    ReportVM, LeaderVM, MetricsVM)
 
 pytest.importorskip("PIL")
 from PIL import Image
+from factories import leader_vm, report_vm
 from shortlist.bot.report.png import render_glance
 
 _ALL = ["quality", "moat", "growth", "value", "momentum", "insider", "risk"]
 
 
 def _leader(t, c, subs=None):
-    return LeaderVM(ticker=t, name=None, composite=c,
-                    subscores=subs or {"quality": 90, "moat": None, "growth": 60, "value": 40,
-                                       "momentum": 5, "insider": 50, "risk": 70},
-                    masked=set(), gates=[], flags=[], confidence=0.8, thin=False,
-                    scored=True, coverage_note=None, metrics=MetricsVM(), assessment=None)
+    return leader_vm(ticker=t, composite=c,
+                     subscores=subs or {"quality": 90, "moat": None, "growth": 60, "value": 40,
+                                        "momentum": 5, "insider": 50, "risk": 70})
 
 
 def _vm(leaders):
-    return ReportVM(session=date(2026, 6, 4), leaders=leaders, notes=[])
+    return report_vm(leaders)
 
 
 def test_render_returns_valid_png_bytes():

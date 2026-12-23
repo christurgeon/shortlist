@@ -1,22 +1,16 @@
-from datetime import date
-
+from factories import leader_vm, report_vm
 from shortlist.models import StockMetrics
-from shortlist.bot.report.viewmodel import (
-    ReportVM, LeaderVM, MetricsVM, _metrics_vm)
+from shortlist.bot.report.viewmodel import MetricsVM, _metrics_vm
 from shortlist.bot.report.sections import (
     render_html_body, render_text, Detail, _earnings_text)
 
 
 def _leader(ticker, mvm):
-    return LeaderVM(ticker=ticker, name=None, composite=70.0,
-                    subscores={"quality": 70}, masked=set(), gates=[], flags=[],
-                    confidence=0.8, thin=False, scored=True, coverage_note=None,
-                    metrics=mvm, assessment=None)
+    return leader_vm(ticker=ticker, subscores={"quality": 70}, metrics=mvm)
 
 
 def _vm(leaders):
-    return ReportVM(session=date(2026, 6, 4), leaders=leaders,
-                    notes=[])
+    return report_vm(leaders)
 
 
 def test_metrics_vm_projects_earnings():

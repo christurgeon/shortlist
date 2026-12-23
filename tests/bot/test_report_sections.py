@@ -1,20 +1,18 @@
-from datetime import date
-from shortlist.bot.report.viewmodel import (
-    ReportVM, LeaderVM, MetricsVM, AssessmentVM, FindingVM)
+from factories import leader_vm, report_vm
+from shortlist.bot.report.viewmodel import MetricsVM, AssessmentVM, FindingVM
 from shortlist.bot.report.sections import render_html_body, render_text, Detail
 
 
 def _leader(ticker, comp, assessment=None, gates=None, subs=None, flags=None):
-    return LeaderVM(ticker=ticker, name=None, composite=comp,
-                    subscores=subs or {"quality": 70, "risk": None}, masked=set(),
-                    gates=gates or [], flags=flags or [], confidence=0.8, thin=False, scored=True,
-                    coverage_note=None, metrics=MetricsVM(pe_ttm=30.0, target_upside=0.37),
-                    assessment=assessment)
+    return leader_vm(ticker=ticker, composite=comp,
+                     subscores=subs or {"quality": 70, "risk": None},
+                     gates=gates or [], flags=flags or [],
+                     metrics=MetricsVM(pe_ttm=30.0, target_upside=0.37),
+                     assessment=assessment)
 
 
 def _vm(leaders):
-    return ReportVM(session=date(2026, 6, 4), leaders=leaders,
-                    notes=[])
+    return report_vm(leaders)
 
 
 def test_html_body_lists_every_leader_and_funnel():
