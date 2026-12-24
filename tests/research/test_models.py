@@ -112,7 +112,7 @@ def test_default_valid_signals_covers_axes_gates_flags():
     from shortlist.research.models import default_valid_signals
     s = default_valid_signals()
     assert "value" in s and "narrative_tone" in s and "short_interest" in s
-    assert "gate:negative_fcf" in s and "gate:heavy_insider_selling" in s
+    assert "gate:negative_fcf" in s and "flag:insider_net_disposal" in s
     assert "flag:crowded_short" in s and "flag:activist_13d" in s
     assert "flag:planned_insider_sale_144" not in s
     assert "flag:value_trap" in s and "flag:falling_knife" in s

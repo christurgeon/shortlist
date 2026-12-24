@@ -89,7 +89,6 @@ gates:
   # nothing about dollar volume. docs/audits/2026-08-07-investability-floor.md
   min_market_cap:          3.0e+8
   max_debt_to_equity:      5.0
-  min_insider_sentiment:  -0.60   # trips "heavy_insider_selling" below this
   # Net-debt/EBITDA primary; D/E fallback when EBITDA is unavailable or untrustworthy.
   # Removing the block restores the plain raw-D/E gate.
   leverage:
@@ -144,6 +143,9 @@ flags:
   # Inert unless insider.conviction is enabled.
   insider_cluster_buy: { min_distinct: 3 }
   planned_sale:        { min_value: 1 }
+  # Finnhub MSPR below this. It counts grants, tax withholding and gifts, not only sales.
+  # Advisory, not a gate: docs/audits/2026-12-24-insider-prereg.md
+  insider_net_disposal: { max_sentiment: -0.60 }
   cash_burn:           { enabled: true }   # fires whenever FCF is negative
   dilution:            { min_share_cagr: 0.03 }   # diluted-share growth per year
   # Looks cheap while quality OR growth is weak. Level-based: no trend without history.

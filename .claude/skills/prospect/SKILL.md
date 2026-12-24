@@ -98,7 +98,7 @@ limits its screening call, so the run is usually wasted:
 |---|---|
 | Burning FCF with no growth excuse | `negative_fcf` gate |
 | Net debt above about 4x EBITDA; without usable EBITDA, high debt/equity and weak interest coverage | `over_leveraged` gate |
-| Large open-market sales by several insiders | bear signal. The `heavy_insider_selling` gate reads a vendor ratio that also counts grants and tax withholding, so you cannot predict it from sales alone |
+| Large open-market sales by several insiders | bear signal to state in the key risk. It is not a gate |
 | Pure WSB / social hype, no fundamental thesis | momentum mirage |
 | Recent reverse split, dilution spiral, going-concern language | data trap / value trap |
 

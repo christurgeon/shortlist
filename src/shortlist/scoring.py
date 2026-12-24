@@ -17,10 +17,9 @@ _FILING_STREAM_FLAGS = ("activist_13d", "recent_8k", "passive_13g",
                         "sec_comment_letter", "restatement_8k", "auditor_change",
                         "listing_deficiency")
 KNOWN_GATES = frozenset({
-    "negative_fcf", "below_min_mktcap", "over_leveraged",
-    "heavy_insider_selling"})
+    "negative_fcf", "below_min_mktcap", "over_leveraged"})
 KNOWN_FLAGS = frozenset({
-    "crowded_short", "insider_cluster_buy", "planned_sale", "dilution",
+    "crowded_short", "insider_cluster_buy", "planned_sale", "insider_net_disposal", "dilution",
     "cash_burn", "social_hype", "news_spike", "filing_text_change",
     "value_trap", "falling_knife", "risk_off_regime", "altman_distress",
     "beneish_manipulation", *_FILING_STREAM_FLAGS})
@@ -482,9 +481,6 @@ def check_gates(m: StockMetrics, g: dict, bucket: str = "unknown",
                 tripped.append("over_leveraged")
         elif _over_leveraged(m, g, lv):
             tripped.append("over_leveraged")
-    if m.insider_sentiment is not None and m.insider_sentiment < g["min_insider_sentiment"] \
-            and gate_applicable(bucket, "heavy_insider_selling", config):
-        tripped.append("heavy_insider_selling")
     return tripped
 
 
@@ -523,6 +519,10 @@ def _insider_cluster_buy(x: _FlagInputs, blk: dict) -> bool:
 def _planned_sale(x: _FlagInputs, blk: dict) -> bool:
     value = x.m.insider_planned_sell_value
     return value is not None and value >= blk["min_value"]
+
+
+def _insider_net_disposal(x: _FlagInputs, blk: dict) -> bool:
+    return _present(x.m.insider_sentiment) and x.m.insider_sentiment < blk["max_sentiment"]
 
 
 def _dilution(x: _FlagInputs, blk: dict) -> bool:
@@ -626,6 +626,7 @@ _FLAG_RULES: tuple[tuple[str, Optional[Callable[[_FlagInputs, dict], bool]]], ..
     *((name, None) for name in _FILING_STREAM_FLAGS),
     ("insider_cluster_buy", _insider_cluster_buy),
     ("planned_sale", _planned_sale),
+    ("insider_net_disposal", _insider_net_disposal),
     ("dilution", _dilution),
     ("cash_burn", _cash_burn),
     ("social_hype", _social_hype),

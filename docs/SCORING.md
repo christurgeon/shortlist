@@ -66,7 +66,6 @@ table, shown in red with the gate named in the Flags column, but `--research` sk
 | `below_min_mktcap` | Market cap under `gates.min_market_cap` (default **$300M**) |
 | `negative_fcf` | Negative free cash flow — **stage-aware**, excused when revenue CAGR *and* persistence both clear their bar |
 | `over_leveraged` | Net-debt/EBITDA above 4.0 when EBITDA is usable, else an artifact-guarded D/E fallback above 5.0 (`gates.leverage`) |
-| `heavy_insider_selling` | Insider sentiment below `gates.min_insider_sentiment` (default −0.60) |
 
 The `over_leveraged` D/E fallback abstains on equity distortion and only trips plausible
 leverage when interest coverage is also weak — this deliberately spares thin-equity buyback
@@ -87,6 +86,7 @@ both ON) and pinned by `tests/test_gate_backcompat.py`.
 | `dilution` | Persistent net share issuance |
 | `insider_cluster_buy` | Multiple insiders buying together. Needs `insider.conviction` |
 | `planned_sale` | Sales under a pre-arranged 10b5-1 plan |
+| `insider_net_disposal` | Finnhub insider sentiment (MSPR), mean of about six months, below `flags.insider_net_disposal.max_sentiment` (−0.60). MSPR counts all share movements, such as tax withholding and gifts, so it is not proof of selling. It was a gate until a test showed that the names it removed did not do worse ([`audits/2026-12-24`](audits/2026-12-24-insider-prereg.md)) |
 | `risk_off_regime` | Leveraged name during a FRED-detected risk-off regime. Needs `FRED_API_KEY` |
 | `social_hype` / `news_spike` | WSB / Finnhub mention-volume spikes |
 | `filing_text_change` | Large YoY 10-K/10-Q rewrite (Lazy-Prices signal). **Disabled:** nothing produces its input |

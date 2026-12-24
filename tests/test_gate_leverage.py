@@ -5,7 +5,6 @@ from shortlist.scoring import check_gates
 GATES_ON = {
     "min_market_cap": 2.0e9,
     "max_debt_to_equity": 5.0,
-    "min_insider_sentiment": -0.60,
     "leverage": {
         "enabled": True,
         "max_net_debt_to_ebitda": 4.0,

@@ -20,8 +20,9 @@ from ._ticker_rules import _TRUE
 from .insider import InsiderTxn
 from .sec_throttle import sec_throttle
 
-_BASE = ("https://www.sec.gov/files/structureddata/data/"
-         "insider-transactions-data-sets")
+_BASE = "https://www.sec.gov/files/{}/data/insider-transactions-data-sets"
+# SEC publishes each quarter from this one on under a new folder; the older files did not move.
+_NEW_FOLDER_FROM = "2026q2"
 
 _MONTHS = {m: i + 1 for i, m in enumerate(
     ["JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -30,7 +31,8 @@ _MONTHS = {m: i + 1 for i, m in enumerate(
 
 def dera_zip_url(quarter: str) -> str:
     """'2025q1' -> the quarterly Form 345 ZIP URL."""
-    return f"{_BASE}/{quarter}_form345.zip"
+    folder = "datastandardsinnovation" if quarter >= _NEW_FOLDER_FROM else "structureddata"
+    return f"{_BASE.format(folder)}/{quarter}_form345.zip"
 
 
 def parse_dera_date(raw: str | None) -> date | None:

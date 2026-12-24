@@ -39,7 +39,7 @@ done
 | Variable | Source | Impact if missing |
 |---|---|---|
 | `FMP_API_KEY` | fmp | Analyst-target upside, PEG and some ratios lost; EDGAR and Yahoo still supply the rest |
-| `FINNHUB_API_KEY` | finnhub | Insider sentiment (MSPR) and its gate, analyst ratings and news unavailable |
+| `FINNHUB_API_KEY` | finnhub | Insider sentiment (MSPR) and its flag, analyst ratings and news unavailable |
 | `SEC_IDENTITY` | edgar | EDGAR source skipped: no 10-K financials, Form 4 trades, filing events or sector |
 
 If **all keys are absent**, offer demo mode rather than running live.  
@@ -137,11 +137,12 @@ Translate each triggered gate to plain English, referencing actual thresholds fr
 | `negative_fcf` | Negative free cash flow, unless revenue growth and its persistence are both high enough to excuse it (`gates.fcf`) |
 | `below_min_mktcap` | Market cap below the configured minimum (`gates.min_market_cap` in config.yaml) |
 | `over_leveraged` | Net debt/EBITDA above `gates.leverage.max_net_debt_to_ebitda`, or a guarded debt/equity fallback |
-| `heavy_insider_selling` | Finnhub insider sentiment (MSPR) below the configured floor (`gates.min_insider_sentiment`). MSPR counts all insider share movements, including grants and shares withheld for tax, so do not say that insiders sold heavily without checking the Form 4 trades |
 
 A gated ticker still ranks by composite, but `passed` is false and `--research` skips it.
 
 Flags are advisory and never change a score. Look up each one in `docs/SCORING.md` → Gates vs flags.
+`insider_net_disposal` is not proof of selling: it also counts tax withholding and gifts. Check the Form 4 trades
+before you say that insiders sold.
 
 ### Standouts
 1–2 sentences on the top name with specific score reasoning.

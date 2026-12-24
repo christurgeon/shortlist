@@ -154,8 +154,7 @@ _SNAPSHOT_CONFIG = {
                             "insider_net_ratio": [-0.0005, 0.0005]},
     "weights": {"quality": 0.2, "moat": 0.2, "growth": 0.15,
                 "value": 0.22, "momentum": 0.08, "insider": 0.15},
-    "gates": {"min_market_cap": 2e9, "max_debt_to_equity": 5.0,
-              "min_insider_sentiment": -0.60},
+    "gates": {"min_market_cap": 2e9, "max_debt_to_equity": 5.0},
 }
 
 
@@ -242,8 +241,7 @@ def test_snapshot_source_emits_sue_axis_when_earnings_accumulated(tmp_path):
                                       "insider_net_ratio": [-0.0005, 0.0005]},
               "weights": {"quality": 0.2, "moat": 0.2, "growth": 0.15,
                           "value": 0.22, "momentum": 0.08, "insider": 0.15},
-              "gates": {"min_market_cap": 2e9, "max_debt_to_equity": 5.0,
-                        "min_insider_sentiment": -0.60}}
+              "gates": {"min_market_cap": 2e9, "max_debt_to_equity": 5.0}}
     obs = SnapshotSignalSource(str(tmp_path), config).observe("AAA", date(2026, 1, 15))
     assert obs is not None
     assert "sue" in obs.signals and obs.signals["sue"] > 50.0   # a fresh beat tilts up

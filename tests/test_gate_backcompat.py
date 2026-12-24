@@ -3,7 +3,7 @@ the pre-feature behavior exactly (raw debt_to_equity > max; any negative FCF tri
 from shortlist.models import StockMetrics
 from shortlist.scoring import check_gates
 
-OLD_GATES = {"min_market_cap": 2.0e9, "max_debt_to_equity": 5.0, "min_insider_sentiment": -0.60}
+OLD_GATES = {"min_market_cap": 2.0e9, "max_debt_to_equity": 5.0}
 
 
 def gates(m):
