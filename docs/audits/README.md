@@ -185,6 +185,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-24 | `2026-12-24-insider-prereg.md` — does the `insider` leg (0.135) earn its weight, and the `heavy_insider_selling` gate its power to remove a name? Finnhub history plus SEC Form 4 data, both universes, one run after a fidelity check | pre-registration |
 | 2026-12-23 | `2026-12-23-backtest-broken-series.md` — CHRD's bankruptcy relisting (258x in one day) inflated small/mid quantile spreads; forward windows across a ≥ 5x one-day gain now abstain. Also: the composite's free-backtest power limit, and the open measurement list (insider via DERA, survivorship-free universe, sector-neutral IC) | evidence |
 | 2026-12-23 | `2026-12-23-sue-source-agreement.md` — the three SUE checks for the enabling PR, made before the evaluation and without returns: the Finnhub sign is right (n=2), Finnhub and Alpha Vantage surprises disagree (same sign 84%), the live anchor is close but not the same | measurement |
 | 2026-12-16 | `2026-12-16-value-weight.md` — does `value` earn its 0.22 weight after the Yahoo split fix? Pre-registered `no_value` variant on both universes; kept | pre-registration + verdict |
