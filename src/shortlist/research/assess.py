@@ -7,7 +7,7 @@ from typing import Callable, Optional
 
 from .._util import utcnow_iso
 from ..env import redact_secrets
-from . import claude_cli
+from . import claude_cli, reverse_dcf, trade_plan
 from . import earnings_moves as earnings_moves_mod
 from . import options as options_ctx
 from . import peers as peers_ctx
@@ -29,6 +29,7 @@ from .prompt_text import (
     EIGHTK_SYSTEM_ADDENDUM,
     OPTIONS_SYSTEM_ADDENDUM,
     PEERS_SYSTEM_ADDENDUM,
+    PLAN_SYSTEM_ADDENDUM,
     PROXY_SYSTEM_ADDENDUM,
     SYSTEM_PROMPT,
 )
@@ -94,8 +95,12 @@ def assess(card, bundle: FilingBundle, config: dict,
     user_prompt = _build_user_prompt(bundle, config, card, filing_events=fe,
                                      insider_recent=ir, proxy_facts=proxy_facts,
                                      macro=macro, **extra)
+    call_on = scfg.get("enabled", True)
+    rdcfg = rcfg.get("reverse_dcf")
     system = (SYSTEM_PROMPT
-              + (CALL_SYSTEM_ADDENDUM if scfg.get("enabled", True) else "")
+              + (CALL_SYSTEM_ADDENDUM if call_on else "")
+              + (PLAN_SYSTEM_ADDENDUM
+                 if call_on and reverse_dcf.terms(rdcfg) is not None else "")
               + (PROXY_SYSTEM_ADDENDUM if pcfg.get("enabled", False) else "")
               # Keyed on the BUNDLE, not the config: no 8-K block, no instructions about one.
               + (EIGHTK_SYSTEM_ADDENDUM if getattr(bundle, "eightks", None) else "")
@@ -146,9 +151,11 @@ def assess(card, bundle: FilingBundle, config: dict,
                 assessment.text_similarity = getattr(bundle, "text_similarity", None)
                 assessment.stub_sections = bundle.tenk.stub_sections()
                 _verify_grounding(assessment, bundle)
-                if scfg.get("enabled", True):
+                if call_on:
                     assessment.screening_call = _screening_call(payload)
                     apply_guards(assessment, card, config)
+                    trade_plan.attach(assessment.screening_call, payload, card, rdcfg,
+                                      assessment.as_of)
                 _log_attempt(filing.ticker, attempt, max_attempts, dur, "ok",
                              f"stop={res.stop_reason} cost=${total_cost:.4f}")
                 return assessment

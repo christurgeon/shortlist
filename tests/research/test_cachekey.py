@@ -402,3 +402,19 @@ def test_each_prompt_context_line_is_in_the_digest(monkeypatch):
     bundle = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc", filing_date="d")
     prompt = prompt_mod._build_user_prompt(bundle, config, _Card(metrics=StockMetrics(ticker="X")))
     assert "\n".join(lines) in prompt
+
+
+def test_the_base_rate_table_is_in_the_fingerprint(monkeypatch):
+    from shortlist.research import expectations
+    assert {"expectations", "trade_plan"} <= set(cachekey._PROMPT_MODULES)
+    before = cachekey._prompt_fingerprint()
+    text = expectations.table_source()
+    monkeypatch.setattr(expectations, "table_source", lambda: text + " ")
+    assert cachekey._prompt_fingerprint() != before
+
+
+def test_a_missing_base_rate_table_does_not_cost_the_fingerprint(monkeypatch):
+    from shortlist.research import expectations
+    monkeypatch.setattr(expectations, "_TABLE_PATH", pathlib.Path("/nonexistent/table.json"))
+    assert expectations.table_source() == ""
+    assert cachekey._prompt_fingerprint() != cachekey._FINGERPRINT_FALLBACK

@@ -109,9 +109,19 @@ Evidence: `docs/audits/2026-08-23-icfr-adverse-conclusion-detection.md`.
 Several **prompt-only context lines** ride along. These are deliberately kept out of the
 quote-verification haystack, so a computed value can never pass itself off as a filing fact:
 
-- A reverse-DCF "price-implied FCF growth" reframing (`research/reverse_dcf.py`). The reader
-  also sees it, as the report's **Implied growth** cell, computed from the same FCF series and
-  config; the cell is hidden for sector-masked names and current FCF burn, the prompt keeps it.
+- **Price-implied FCF growth** (`research/reverse_dcf.py`): the constant yearly FCF growth for
+  `years`, then `terminal_growth`, that makes the present value equal to the market cap, at
+  `discount_rate` and at `second_discount_rate`. The FCF base is the median of the last
+  `base_years` positive years. When the latest FCF is more than `run_rate_flag_ratio` times that
+  base, the line also gives the rates on the latest FCF. A result outside -50% to +100% prints as
+  "below -50%" or "over 100%". The line ends with the base rate of
+  `research/expectations.py` (next-year revenue growth at companies of similar size and growth),
+  and says that it covers one year and survivors only. The prompt tells the model to compare the
+  rate with the realized growth and the base rate, and to say if the filing supports that growth
+  for that long. Banks, insurers and REITs get no line. The reader sees the rate as the report's
+  **Implied growth** cell, from the same FCF series and config; the cell is also hidden for
+  current FCF burn, and the prompt keeps the line. Reason for the method:
+  `docs/audits/2026-12-24-deep-price-bar-prereg.md`.
 - Recent SEC filings and recent insider Form-4 trades
 - DEF 14A pay and governance fields (`research/proxy.py`)
 - Government contract awards, federal lobbying, earnings execution history, macro regime
@@ -370,7 +380,8 @@ the industry report, how did this company's guidance change, and is the change s
   earnings release does not repeat a value, the row shows "as of" and its filing date. Fewer than
   two other companies with a checked point means no industry read. Dropped items are counted in the
   section. The model's own sentences are not checked, and the section says so.
-- **What code adds** (`research/expectations.py`). The Alpha Vantage consensus for the same fiscal
+- **What code adds** (`research/expectations.py`; the model sees only the base rate, in the
+  price-implied growth line of the brief's prompt). The Alpha Vantage consensus for the same fiscal
   period, with no gap computed, because the two can be on different bases. The match needs the
   row's period end. When the model gives none, code computes it from the label and the 10-K's
   period of report: a fiscal year is named by the year it ends in, and a quarter ends at a month
@@ -487,6 +498,30 @@ returns — the model cannot talk its way past them.
 The guard *input* (confidence) is snapshotted next to the guard *output*
 (`conviction_capped`), so a later retrospective can attribute a conviction to a rule instead
 of inferring it. Tune under `config.yaml: research.screening_call`.
+
+### The trade plan
+
+The model's `call` object also carries a `plan` for every stance: a bear, a base and a bull
+assumption for 10-year FCF growth, a reason for each, and one review event.
+`research/trade_plan.py` computes the value per share of each: the price times present value ÷
+market cap, at `research.reverse_dcf.discount_rate`, with the same formula as the price-implied
+growth line. The FCF base is the latest FCF when it is more than `run_rate_flag_ratio` times the
+median, else the median.
+
+- **Shown** for a final BUY or STRONG_BUY only, in the markdown brief and the Telegram report: the
+  loss case (the bear value against the price), "buy below" (the base value), the bull value, and
+  "review by" (6 months after the call, or the event if it is earlier).
+- **Not a guard.** It runs after the guards and changes neither the stance nor the conviction. If
+  the price is above "buy below", the brief says so. A rule that uses it to change a stance needs
+  its own pre-registration.
+- **Abstention.** No values for banks, insurers and REITs, without a price, a market cap or a
+  positive FCF year, or when the assumptions are missing, not numbers, not in percent, out of order
+  or outside -50% to +60%. The brief gives the reason. A bad plan never costs the brief.
+- **Not filing text.** The assumptions and the values never enter the haystack. Code checks the
+  arithmetic, not the assumptions.
+- **Record.** `screening_call.plan` in the JSON holds the assumptions, the values, the price, the
+  market cap, the FCF base, the terms, the review date and the abstention reason. A record from
+  before the plan has no key and renders without it.
 
 ## Caching and output
 

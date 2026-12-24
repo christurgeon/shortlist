@@ -138,6 +138,8 @@ class AssessmentVM:
     call_decided_without: list[str] = field(default_factory=list)
     # The stance the gate replaced; empty when nothing was clamped.
     call_model_stance: str = ""
+    # research/trade_plan.py lines; [] unless the call is a buy with a plan in its record.
+    call_plan: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -223,6 +225,8 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
     from ...research.news import from_record as news_from_record
     from ...research.peers import from_record as peers_from_record
     from ...research.report import clamp_reason, watch_line
+    from ...research.trade_plan import from_record as plan_from_record
+    from ...research.trade_plan import lines as plan_lines
     from ...research.transcript import from_record as transcript_from_record
     th = rec.get("thesis") or {}
     sc = rec.get("screening_call") if isinstance(rec.get("screening_call"), dict) else None
@@ -274,6 +278,7 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
         call_watch=watch,
         call_decided_without=[str(x) for x in ((sc.get("decided_without") if sc else None) or [])],
         call_model_stance=model_stance,
+        call_plan=plan_lines(plan_from_record(sc.get("plan")), stance) if sc else [],
     )
 
 
@@ -300,11 +305,11 @@ def _implied_growth(m, reverse_dcf_cfg) -> "ImpliedGrowth | None":
     if not reverse_dcf_cfg:
         return None
     from ...research import reverse_dcf
-    from ...research.prompt import _fcf_col
-    ig = reverse_dcf.implied_growth(_fcf_col(getattr(m, "financial_series", None)),
-                                    getattr(m, "market_cap", None), reverse_dcf_cfg)
+    ig = reverse_dcf.implied_growth(
+        reverse_dcf.fcf_column(getattr(m, "financial_series", None)),
+        getattr(m, "market_cap", None), reverse_dcf_cfg)
     # A positive base from an older year must not read as healthy while the name burns cash.
-    if ig is None or ig.latest_fcf is None or ig.latest_fcf <= 0:
+    if ig is None or ig.base.latest <= 0:
         return None
     return ig
 

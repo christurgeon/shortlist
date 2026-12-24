@@ -390,12 +390,16 @@ research:
       medium_below: 0.70       # confidence below this -> at most MEDIUM
     high_conviction:
       contra_flags: [value_trap]  # flags that block HIGH on a bullish call
-  reverse_dcf:                 # price-implied FCF growth line
-    enabled: true
-    discount_rate: 0.10        # cost-of-equity prior; the only model knob
+  reverse_dcf:                 # price-implied FCF growth line, report cell and trade plan
+    enabled: true              # false also removes the trade plan
+    discount_rate: 0.10        # main yearly return; must be above terminal_growth, or all is off
+    second_discount_rate: 0.08 # the prompt line also gives the growth at this return
+    years: 10                  # the prompt text asks the model for 10-year assumptions
+                               # (prompt_text.py:PLAN_SYSTEM_ADDENDUM); keep the two equal
+    terminal_growth: 0.03      # yearly growth after `years`
     base_years: 3              # FCF normalization window (median of positive years)
-    run_rate_flag_ratio: 1.5   # flag the line when latest FCF > this x base
-    display_floor: -0.50       # clamp display; below => "distressed/special-situation"
+    run_rate_flag_ratio: 1.5   # latest FCF > this x base: the line adds the rate on the latest
+                               # FCF, and the trade plan uses the latest FCF
 
   inventory:                   # inventory balance + days-inventory-outstanding trend. Does NOT
                                # compute "FCF excluding the inventory build": that adjustment
