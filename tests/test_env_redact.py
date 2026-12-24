@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from shortlist.env import load_env, redact_secrets
 
 
@@ -32,6 +34,63 @@ def test_redacts_telegram_bot_token_at_end_of_string_no_trailing_slash():
     out = redact_secrets(raw)
     assert "123456:ABCdef-token" not in out
     assert "<redacted>" in out
+
+
+_ALPACA_NAMES = (
+    "APCA-API-KEY-ID",
+    "APCA-API-SECRET-KEY",
+    "APCA_API_KEY_ID",
+    "APCA_API_SECRET_KEY",
+)
+
+
+@pytest.mark.parametrize("name", [n for u in _ALPACA_NAMES for n in (u, u.lower())])
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "{n}: {v}",
+        "{n}={v}",
+        "{n} = {v}",
+        "{n} : '{v}'",
+        '{n}="{v}"',
+        "{{'{n}': '{v}', 'accept': '*/*'}}",
+        '{{"{n}": "{v}"}}',
+        "{{b'{n}': b'{v}'}}",
+        "[('{n}', '{v}'), ('accept', '*/*')]",
+        "[(b'{n}', b'{v}')]",
+        '("{n}", "{v}")',
+        "GET https://x?{n}={v}&p=1",
+        "{n}={v}\nnext line",
+    ],
+)
+def test_redacts_alpaca_value_and_keeps_surrounding_text(name, shape):
+    raw = shape.format(n=name, v="FAKEfake0+/123=")
+    assert redact_secrets(raw) == shape.format(n=name, v="<redacted>")
+
+
+def test_redacts_two_alpaca_credentials_in_one_string():
+    raw = "{'apca-api-key-id': 'FAKEID', 'apca-api-secret-key': 'FAKESECRET'}"
+    assert redact_secrets(raw) == (
+        "{'apca-api-key-id': '<redacted>', 'apca-api-secret-key': '<redacted>'}"
+    )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "APCA_API_KEY_ID is not set",
+        "set APCA_API_KEY_ID and APCA_API_SECRET_KEY in .env",
+        "missing APCA_API_KEY_ID, APCA_API_SECRET_KEY",
+        "missing ('APCA_API_KEY_ID', 'APCA_API_SECRET_KEY')",
+        "missing ['APCA_API_KEY_ID', 'APCA_API_SECRET_KEY']",
+        "APCA_API_KEY_ID=\nnext line",
+        "APCA_API_KEY_ID= APCA_API_SECRET_KEY=",
+        "{'APCA-API-KEY-ID': '', 'accept': '*/*'}",
+        "[(b'apca-api-key-id', b'')]",
+    ],
+)
+def test_alpaca_name_without_value_is_unchanged(raw):
+    assert redact_secrets(raw) == raw
 
 
 # --- load_env: an explicit `export` must always win over the .env file --------

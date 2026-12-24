@@ -15,6 +15,16 @@ _TOKEN_RE = re.compile(r"sk-ant-[A-Za-z0-9_-]+")
 # (an httpx error's str() can end right after the token).
 _TELEGRAM_BOT_RE = re.compile(r"/bot[^/\s]+/?")
 
+# Alpaca credentials as header or environment variable, in plain, dict, JSON or tuple form.
+# The lookahead keeps a list of names, with no values, unchanged.
+_ALPACA_NAME = r"APCA(?:-API-(?:KEY-ID|SECRET-KEY)|_API_(?:KEY_ID|SECRET_KEY))"
+_ALPACA_RE = re.compile(
+    rf"((?:\(\s*b?['\"]{_ALPACA_NAME}['\"][ \t]*,|{_ALPACA_NAME}['\"]?[ \t]*[:=])"
+    rf"[ \t]*(?:b?['\"])?)"
+    rf"(?!b['\"]|{_ALPACA_NAME})[^\s'\",;&(){{}}\[\]<>]+",
+    re.IGNORECASE,
+)
+
 
 def _redact_telegram_match(m: "re.Match[str]") -> str:
     return "/bot<redacted>/" if m.group(0).endswith("/") else "/bot<redacted>"
@@ -25,6 +35,7 @@ def redact_secrets(text: object) -> str:
     or a leaked Anthropic token in subprocess output)."""
     s = _SECRET_RE.sub(r"\1<redacted>", str(text))
     s = _TOKEN_RE.sub("<redacted>", s)
+    s = _ALPACA_RE.sub(r"\1<redacted>", s)
     return _TELEGRAM_BOT_RE.sub(_redact_telegram_match, s)
 
 
