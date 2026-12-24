@@ -1,0 +1,116 @@
+# 2026-12-24 — pre-registration: do the `insider` leg and its gate earn their place?
+
+Status: **pre-registered, not yet measured.** The author wrote these rules before any forward
+return was joined to an insider value. The tool does not exist yet. The sections "What was seen
+before the rules" and "Rules" are fixed when this note merges.
+
+The `insider` leg has a composite weight of 0.135. The `heavy_insider_selling` gate removes a name
+from `passed`. Neither has a committed verdict (`2026-12-23-backtest-broken-series.md` → What is
+still open).
+
+## What was seen before the rules
+
+All of these are data checks. None uses a return.
+
+1. **Finnhub serves its own history.** `stock/insider-sentiment` returns monthly rows on the free
+   key. For all 8 test names the first row is in 2010 or earlier. So the test uses the live vendor
+   input, and not an approximation from SEC data.
+2. **MSPR is not a measure of selling.** MSPR is Finnhub's monthly share purchase ratio, from −100
+   to 100. Over 50 name-months it matched the net of **all** Form 4 share movements in 33 and the
+   net of purchases and sales (codes P and S) in 20 of 48. It counts grants, option exercises,
+   gifts and shares withheld for tax. In the four quarters checked, P and S were 23% to 45% of the
+   transaction rows for the two universes.
+3. **MSPR is dated by the trade, not by the filing.** The trade month matched more often than the
+   filing month (33 against 29 of 50). At least 97% of rows were filed within 14 days of the trade.
+4. **The live gate.** In the latest snapshot of each of the 42 stored names, 4 trip it: COST, GS,
+   NVDA and WMT. For COST, GS and WMT, six months of net sales are less than 0.006% of market cap.
+5. **SEC moved its files.** From 2026q2 the quarterly ZIP is under
+   `/files/datastandardsinnovation/data/`. `edgar/dera.py` has only the old address and gets a 404.
+
+## Inputs, fixed
+
+At grid date T, let C be the last trading day on or before T. The forward return starts at the
+close of C.
+
+- **Sentiment leg.** The mean of the Finnhub monthly `mspr` values, divided by 100 and clamped to
+  [−1, 1], over the six complete calendar months before the month of T. A month without a row is
+  left out, as live. No row gives no leg.
+- **Flow leg.** Net open-market dollars (P minus S) from the SEC quarterly data sets, divided by
+  market cap. It uses original Form 4 filings dated from C − 183 days to the day before C, joined
+  by issuer CIK. The live rules in `providers/_form4.py` apply: no amendments, the same duplicate
+  rule and the newest 200 filings. No P or S trade gives no leg.
+- **Market cap.** The value that `XbrlSignalSource` builds for that date.
+- **Score.** The real `scoring.insider_score` with the shipped bands. `insider.conviction` is off.
+- **Gate.** The sentiment value is less than −0.60, the shipped threshold.
+
+**Difference from the live leg.** Live, the sentiment window is 183 days and holds the current,
+partial month. The test uses complete months only. The grid is on the 15th, so each month has had
+at least 14 days for its filings to arrive.
+
+## Method, fixed
+
+- **Universes.** `largecap` (md5 `e55435e5…`) and `smallmid` (md5 `6d99e354…`). A name without data
+  drops out. It is not replaced.
+- **Grid.** From 2010-07-15, on the 15th, with step = horizon. h ∈ {1, 3, 6, 12} months. h = 12 is
+  reported, not used.
+- **Returns.** Forward return in excess of SPY, through `PriceHistory.forward_return`.
+- **Breadth.** The engine floor of 30 names on a date for rank IC. For the gate, a date counts when
+  at least 3 names trip it and at least 30 do not.
+- **Composite pair.** `no_risk` is the composite in `probe_composite_weights.py`, which has no
+  `insider`. `with_insider` adds `insider` at 0.135. Both use the same names on each date.
+- **Gate spread.** On each date, the mean return of the names that trip minus the mean of the
+  others. The t-value is over dates.
+
+## Fidelity check, before any return
+
+Rebuild the live values at the newest snapshot day on or before 2026-09-30, with the live 183-day
+window, and compare them with the stored snapshots.
+
+- **Sentiment:** within 0.05 for at least 90% of names. This also shows if Finnhub changes old rows.
+- **Flow:** the same sign, and within 10% of the stored net dollars, for at least 90% of names.
+
+If a check fails, stop. Do not compute a return. Find the cause and amend this note first.
+
+## Rules
+
+Run **once**, after the fidelity check passes.
+
+**Validity.** At h = 1, 3 and 6 the `insider` report is not EXPLORATORY in either universe. For the
+gate, at least 24 dates count at h = 3 and h = 6 in each universe. Otherwise that part is invalid,
+not a fail.
+
+**Weight.** The rule is the `moat-weight` and `value-weight` rule. Set `weights.insider` to 0.0
+only if all three hold:
+
+1. the `insider` rank IC is negative in **both** universes at h = 1, 3 and 6;
+2. in at least one universe, some h ≤ 6 has t ≤ −2;
+3. `with_insider` minus `no_risk` is negative in both universes at h = 1, 3 and 6.
+
+Otherwise the weight stays at 0.135. The register records it as **supported** only if the rank IC
+is positive in both universes at h = 1, 3 and 6 with t ≥ 2 for some h ≤ 6 in each. If not, it
+records **unproven**.
+
+**Gate.** A gate removes a name, so it must show that the names it removes do worse. Keep
+`heavy_insider_selling` as a gate only if both hold:
+
+1. the gate spread is negative in both universes at h = 3 and h = 6;
+2. in at least one universe, h = 3 or h = 6 has t ≤ −2.
+
+Otherwise a separate PR changes it to an advisory flag, with a name and a glossary text that say
+what MSPR measures.
+
+**Report, do not test.** The rank IC of each leg alone, the correlation of `insider` with the other
+axes, the gate rate, and the spread at h = 1 and h = 12.
+
+Do not run again with other bands, windows, horizons, thresholds or transaction codes. A score
+from purchases only is a different signal and needs its own pre-registration.
+
+## Known limits
+
+- **Survivorship.** Both universes hold names that are listed today.
+- **Vendor history.** The fidelity check can find changed rows only near the present. Old rows can
+  include filings that arrived late.
+- **Late filings.** Up to 3% of rows were filed more than 14 days after the trade. Those can leak
+  into the sentiment leg. The flow leg uses the filing date and has no such leak.
+- **Power.** About 65 non-overlapping dates at h = 3 and 32 at h = 6. A small true effect can read
+  as unproven.

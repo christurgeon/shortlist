@@ -77,19 +77,18 @@ the top.
 
 - **`insider` (weight 0.135) and the `heavy_insider_selling` gate.** Neither has ever been
   measured. Insider history is not in companyfacts, but SEC publishes it as quarterly Form
-  3/4/5 data sets, which `edgar/dera.py` already ingests. Both
-  are driven mostly by *sales* (Finnhub MSPR), the side the literature finds uninformative
-  (Lakonishok-Lee 2001; Cohen-Malloy-Pomorski 2012 — purchases predict, routine sales do not).
+  3/4/5 data sets, which `edgar/dera.py` already ingests. The gate
+  and half of the leg read Finnhub MSPR, which counts all share movements (grants, tax
+  withholding, gifts), not only sales. The literature finds sales uninformative and purchases
+  predictive (Lakonishok-Lee 2001; Cohen-Malloy-Pomorski 2012).
   On the 2026-09-24 store the gate removed **6 of 42** large caps, including NVDA, the top
   composite at 77.4, plus COST, CSCO and QCOM; `insider_sentiment` sat at the 0 clamp for 17
   of 42. The candidate change is weight down and gate → flag, but that is an argument, and the
   register's rule needs evidence first.
 
-**Status:** open, not blocked. Snapshot replay is too short (42 names, about 3 periods against
-the 24-period floor), but the DERA route needs no waiting. The flow input (6-month net insider
-dollars over market cap) rebuilds directly. The gate reads Finnhub MSPR, which DERA can only
-approximate, so a gate test must state that approximation in its pre-registration.
-`docs/audits/2026-12-23-backtest-broken-series.md` → What is still open.
+**Status:** pre-registered in `docs/audits/2026-12-24-insider-prereg.md`. Next: build the data path
+(Finnhub MSPR history, SEC Form 4 flow, the new SEC file address in `edgar/dera.py`), pass the
+fidelity check, then run the test once.
 
 ## Waiting on calendar time
 
