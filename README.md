@@ -95,9 +95,9 @@ sub-scores are weighted into the composite. `risk` is shown but not weighted.
 | **Risk** | 0.0 | Volatility and max drawdown, inverted — shown, not weighted ([why](docs/audits/2026-09-25-risk-tilt-disable.md)) |
 
 **Gates** mark a name that fails a hard rule: negative free cash flow, market cap under
-$300M, too much leverage, or heavy insider selling. A gated name stays in the table, shown in
+$300M, or too much leverage. A gated name stays in the table, shown in
 red with the gate named, but it is not picked for `--research`. **Flags** such as
-`crowded_short` or `value_trap` are notes only and never change a score.
+`crowded_short`, `value_trap` or `insider_net_disposal` are notes only and never change a score.
 
 All weights, bands and thresholds live in `config.yaml`. Tuning needs no code change.
 
