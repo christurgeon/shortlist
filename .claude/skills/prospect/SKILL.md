@@ -19,7 +19,7 @@ should I even look at this week" brain; the downstream `/deep` run is the real
 diligence.
 
 **Core principle:** cast a wide, multi-lens net, then be a skeptic. Discovery is
-noisy — your job is to hand over only names worth a rate-limited `/deep` run.
+noisy — your job is to hand over only names worth a paid `/deep` run.
 
 ## When to use
 
@@ -78,8 +78,9 @@ For each hit, capture: ticker, the lens it came from, a one-line "why it
 surfaced," the catalyst, and a source URL.
 
 **Phase 2 — Verify & dedupe.** Confirm each ticker is real and **US-listed
-(NYSE/Nasdaq), roughly ≥ $300M market cap, and not a thin foreign (20-F) ADR**
-(those come back empty in `/deep`). Drop everything else. Dedupe.
+(NYSE/Nasdaq), roughly ≥ $300M market cap, and files a 10-K**. `/deep` writes no
+brief for a foreign issuer that files a 20-F or 40-F, whatever its size. Drop
+everything else. Dedupe.
 
 **Market-cap band:** aim for roughly **$1B–$30B**. Keep **at most one name above
 $200B** in the final brief. The user's alternative to a stock pick is an index fund,
@@ -90,13 +91,14 @@ confluence names** — those that appear in *both* a value and a breakout lens.
 Cheap *and* waking up is the highest-conviction setup there is.
 
 **Phase 3 — Skeptic filter (mirror the `shortlist` gates).** Drop or down-rank
-names the screener would gate, so you don't burn a `/deep` run on them:
+names the screener would gate. `/deep` still researches a gated name, but the gate
+limits its screening call, so the run is usually wasted:
 
 | Disqualifier | Why |
 |---|---|
 | Burning FCF with no growth excuse | `negative_fcf` gate |
-| Over-leveraged without interest coverage | `over_leveraged` gate |
-| Heavy insider selling | `heavy_insider_selling` gate |
+| Net debt above about 4x EBITDA; without usable EBITDA, high debt/equity and weak interest coverage | `over_leveraged` gate |
+| Large open-market sales by several insiders | bear signal. The `heavy_insider_selling` gate reads a vendor ratio that also counts grants and tax withholding, so you cannot predict it from sales alone |
 | Pure WSB / social hype, no fundamental thesis | momentum mirage |
 | Recent reverse split, dilution spiral, going-concern language | data trap / value trap |
 
@@ -157,7 +159,7 @@ run any single name on its own with `/deep TICKER`)
 - **Value must contribute:** if every survivor is a breakout/momentum name, you're
   chasing. Go back and work the value lenses until at least the Undervalued bucket
   has real names.
-- **Stay in-universe:** US-listed, ≈ ≥ $300M, no thin foreign issuers.
+- **Stay in-universe:** US-listed, ≈ ≥ $300M, files a 10-K.
 - **Tight beats broad:** 5–8 high-conviction names, not a watchlist dump.
 
 ## Common mistakes
@@ -171,5 +173,5 @@ run any single name on its own with `/deep TICKER`)
   "stocks to buy" or "52-week lows" list, the lenses did not run. Go back to Phase 1.
 - **Dropping the `/deep` block or conviction tags** — that handoff is the entire
   reason this skill exists.
-- **Wasting the `/deep` rate budget** (FMP free ≈ 19 tickers/day) on gate-trippers
-  you could have filtered out in Phase 3.
+- **Wasting `/deep` runs** on gate-trippers you could have filtered out in Phase 3.
+  Each new brief takes minutes and makes paid model calls.
