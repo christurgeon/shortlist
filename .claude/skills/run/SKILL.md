@@ -38,8 +38,8 @@ done
 
 | Variable | Source | Impact if missing |
 |---|---|---|
-| `FMP_API_KEY` | fmp | Primary fundamentals lost; the run may return thin or empty results |
-| `FINNHUB_API_KEY` | finnhub | Insider sentiment (MSPR), analyst ratings and news unavailable |
+| `FMP_API_KEY` | fmp | Analyst-target upside, PEG and some ratios lost; EDGAR and Yahoo still supply the rest |
+| `FINNHUB_API_KEY` | finnhub | Insider sentiment (MSPR) and its gate, analyst ratings and news unavailable |
 | `SEC_IDENTITY` | edgar | EDGAR source skipped: no 10-K financials, Form 4 trades, filing events or sector |
 
 If **all keys are absent**, offer demo mode rather than running live.  
@@ -66,10 +66,13 @@ uv run shortlist --demo --json
 
 **Optional flags:**
 - `--csv <path>` — write ranked results to a CSV (`rank,ticker,composite,quality,moat,growth,momentum,value,opportunity,insider,risk,upside_to_target,gates,scored,confidence,sic_bucket,piotroski_f,share_count_cagr,net_debt_to_ebitda`; gates are pipe-joined, `piotroski_f` is `won/legs`, `net_debt_to_ebitda` is floored at 0 for net-cash names)
-- `--research N` — generate Claude-written 10-K briefs for the top-N non-gated names; requires `claude` CLI on PATH and `SEC_IDENTITY` set
+- `--research N` — generate Claude-written 10-K briefs for the top-N names that pass the gates and are scored; requires `claude` CLI on PATH, the
+  `edgar` extra and `SEC_IDENTITY` set. Each new brief makes paid model calls, and stderr prints the cost
 - `--refresh` — force regeneration of cached research briefs (the cache key is wider than the
   filing accessions — it also folds in a prompt/config fingerprint and a context digest, see
   `research/cachekey.py` — so `--refresh` forces a regen sooner than a natural cache miss would)
+- `--no-cache` — disable the HTTP response cache for this run
+- `--refresh-cache` — bypass cached HTTP responses and store new ones (it uses FMP quota)
 - Omit `--provider` to use the defaults from `config.yaml`
 
 Run from the **repo root** so `.env` is found.
@@ -86,12 +89,19 @@ The JSON array contains one object per ticker:
 
 ```
 ticker, composite, quality, moat, growth, momentum, value, opportunity,
-insider, risk, upside_to_target, gates[], flags{}, sic_bucket, confidence,
+insider, risk, upside_to_target, gates[], flags[], sic_bucket, confidence,
 scored, thin, piotroski_f, piotroski_f_legs, share_count_cagr,
-ebitda, net_debt_to_ebitda (floored to 0 for net-cash names in output),
-abstentions[] (when any), events{} (when filing events present),
+asset_growth, accruals, shareholder_yield, altman_z, beneish_m,
+earnings_surprise_dispersion, earnings_days_since_last_report,
+filing_text_similarity, ebitda,
+net_debt_to_ebitda (floored to 0 for net-cash names in output),
+abstentions[] (when any), analyst_revision{} (when Finnhub has ratings),
+events{} (when filing events present),
 coverage{} (when a provider had trouble), research_path (if --research used)
 ```
+
+`pct_to_52w_high`, `max_daily_return` and `vol_scaled_momentum` are also present. They are
+backtest-only and feed no score, so do not narrate them.
 
 `risk` is the 7th sub-score (realized volatility + max drawdown, inverted so
 safer scores higher). It is displayed but carries weight `0.0`, and is
@@ -110,45 +120,64 @@ State the top ticker(s) by composite score and identify the leading sub-score(s)
 ### Opportunity axis
 `value` and `momentum` are weighted independently in the composite (value-tilted,
 ~3:1); `opportunity = max(momentum, value)` is reported but is **display-only**.  
-Example: "GOOGL ranks on value (65) more than momentum (78); the composite weights value above momentum."
+Example: "Momentum (78) is higher than value (65), but value moves the composite more, because its weight is larger."
 
 ### Growth
 `growth` is a separate sub-score (revenue/FCF/EPS CAGR + revenue-growth persistence) — it measures fundamental compounding, distinct from price momentum and from PEG. Mention it when it materially helps or drags the composite.
 
 ### Null sub-scores
 If a sub-score field is `null`, it had no data inputs and its weight was redistributed to the remaining components. Call this out explicitly.  
-Example: "Insider score was unavailable for SCHW — no EDGAR data; its weight (13.5% by default) was redistributed."
+Example: "The insider score was unavailable for XYZ: no Finnhub sentiment and no Form 4 trades. Its weight was redistributed."
 
 ### Gates
 Translate each triggered gate to plain English, referencing actual thresholds from `config.yaml`:
 
 | Gate key | Plain-English meaning |
 |---|---|
-| `negative_fcf` | Negative free cash flow |
+| `negative_fcf` | Negative free cash flow, unless revenue growth and its persistence are both high enough to excuse it (`gates.fcf`) |
 | `below_min_mktcap` | Market cap below the configured minimum (`gates.min_market_cap` in config.yaml) |
 | `over_leveraged` | Net debt/EBITDA above `gates.leverage.max_net_debt_to_ebitda`, or a guarded debt/equity fallback |
-| `heavy_insider_selling` | Insider sentiment (MSPR) below the configured floor (`gates.min_insider_sentiment`) |
+| `heavy_insider_selling` | Finnhub insider sentiment (MSPR) below the configured floor (`gates.min_insider_sentiment`). MSPR counts all insider share movements, including grants and shares withheld for tax, so do not say that insiders sold heavily without checking the Form 4 trades |
 
 A gated ticker still ranks by composite, but `passed` is false and `--research` skips it.
+
+Flags are advisory and never change a score. Look up each one in `docs/SCORING.md` → Gates vs flags.
 
 ### Standouts
 1–2 sentences on the top name with specific score reasoning.
 
 ### Coverage gaps
-If a ticker had `402` responses from FMP, note it — that symbol is gated on the free plan and data will be thin.
+Read the `coverage` block, which is present when a provider had trouble. It has `providers` (a status
+for each source), `unavailable` (the empty outputs) and usually a `note`. Do not infer the cause from a null score.
+The same facts print to stderr under `Coverage notes`.
 
-**FMP `402`s = symbol gating, not a bug.** When you see `402` warnings on stderr for a symbol (and `coverage.providers.fmp == "gated_402"`), don't hunt for a code fault. Confirm it's per-symbol gating (the symbol 402s while AAPL/MSFT/LMT return data on the same key) rather than an exhausted quota. When a symbol gates: `fcf_yield` and `pe_vs_history` are rebuilt from free EDGAR 10-K financials + Yahoo closes, and `growth`/`risk` come from EDGAR/Yahoo too — so a gated symbol usually still scores `value`, `growth`, and `risk`. Only `upside_to_target` and PEG stay `null` (both FMP-only). This is the normal, expected output for a gated small/mid-cap — narrate it as recovered coverage, not a gap. (If `growth` is also `null`, the symbol likely has no XBRL 10-K financials — e.g. a recent IPO or Form 20-F filer — so that leg abstained and its weight redistributed; `confidence` drops below 1.0.) A paid FMP plan lifts the gating.
+| Status | Meaning | Action |
+|---|---|---|
+| `gated_402` | The free FMP plan does not serve this symbol. Not a bug | None. Only a paid plan changes it |
+| `rate_limited_429` | The request limit is used up. The symbol itself is fine | See below |
+| `empty` | The source answered with no usable data | None |
+| `error` | Another failure, such as a timeout | Read the stderr warning, then run the ticker again |
 
-`market_cap` and the `insider` sub-score still populate because Finnhub backfills the market cap — so a non-null `insider` alongside `fmp: gated_402` is the signature of FMP gating, not missing data.
+**`gated_402`:** EDGAR and Yahoo still supply `fcf_yield`, `pe_vs_history`, `growth` and `risk`, so the
+name usually has a `value` score. Only `upside_to_target` and PEG stay empty, because only FMP has them.
+Narrate this as recovered coverage, not as a gap. If `growth` is also `null`, the name probably has no
+XBRL 10-K financials, for example a recent IPO or a Form 20-F filer.
 
-The screener now emits this machine-readably: each affected card carries a `coverage` block (`providers` map with per-provider status — `ok`/`gated_402`/`empty`/`error` —, the `unavailable` output fields, and an interpretive `note`), and a `Coverage notes` summary prints to stderr. Read `coverage` directly instead of inferring the cause from a null `value`; a `gated_402`/`empty` status on `fmp` with a non-null `insider` is the FMP-gating signature.
+**`rate_limited_429` on `fmp`:** the free plan has a limit per minute and a limit of 250 calls a day.
+To find which one applies, run one affected ticker again after about 60 seconds.
 
-**`429 Too Many Requests` is NOT gating — it's a quota/rate limit, diagnosed and fixed differently.** A `429` collapses to coverage status `"error"` (not `gated_402`), with the generic note "fmp: supplied no usable data for this symbol" — so you can only distinguish it from a true fault by **reading the stderr warning**, which names the HTTP code (`429 Client Error: Too Many Requests`). Detection: several symbols in one run come back with `fmp: "error"` + null `value`/`growth` while stderr shows `429`s. There are two flavors, and they have different fixes — tell them apart by **re-running just the affected tickers as a tiny (1–2 symbol) batch**:
+- If it succeeds, the cause was the limit per minute. Run the rest in smaller batches.
+- If it fails again with 429, the daily quota is used up. Wait for the reset, or use a paid plan.
 
-- **Per-minute burst throttle** (free tier is ~5 calls/min; the screener spends a few calls per ticker, so a 5-ticker basket can trip it even though earlier symbols in the same run returned `200`). The small re-run *succeeds*. Fix: just space the work out — re-run in smaller batches or wait ~60s.
-- **Daily quota exhaustion** (free tier is 250 calls/day). The small re-run **still `429`s immediately on the first, cheapest `/stable/quote` call**. A short wait does nothing — the allowance is spent until the daily reset. Fix: wait for the next-day reset, or a paid FMP plan, which raises the ceiling.
+### Research briefs (only with `--research`)
+Read the file at `research_path`. Report the screening call and its conviction, the bull and bear case,
+the main risks and what would change the call.
 
-Either way the data is missing because of throttling, **not** per-symbol gating, so the `402` "needs Starter to ever work" framing does not apply — the symbol itself is fine. **Telltale contrast in one run:** AXON `gated_402` (structural — that symbol needs Starter) vs. KO/NVDA `error`+`429` (quota — every symbol comes back once quota resets). If a same-minute tiny re-run still `429`s on the bare quote endpoint, say plainly the daily FMP quota is exhausted, not that there's a bug.
+- If a gate lowered the call, say so. The brief names the gate and the stance that the model gave.
+- Say which claims are marked "unverified": their quote was not found in the filing, or they have none.
+- The call is screening triage, not advice. Its accuracy is not proven, so do not present it as a forecast
+  that works. `docs/BACKTEST.md` → Scoring `/deep` calls.
+- A gated name gets no brief here. The Telegram command `/deep TICKER` researches it anyway.
 
 ---
 
@@ -165,6 +194,6 @@ reason to buy.
 
 - `SEC_IDENTITY` unset → `edgar` skipped; growth, sector handling and the Form 4 part of `insider` lose their data. Mention this.
 - `--research` requested but `claude` CLI not on PATH → screener warns on stderr and continues without briefs.
-- `--research` skips gated tickers regardless of their rank.
-- Banks/insurers (e.g. SCHW) will have blank moat/quality proxies by design — note it.
+- `--research` skips gated and not-scored tickers regardless of their rank.
+- Banks and insurers (e.g. SCHW) have a blank `moat` and fewer `quality` inputs by design. Read `abstentions[]` and say so.
 - Margins and returns are stored as fractions (0.42 = 42%) — don't re-convert when narrating.
