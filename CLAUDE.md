@@ -1,247 +1,160 @@
 # CLAUDE.md
 
-Orientation for Claude Code in this repo: **what exists, and where the authority for it
-lives.** Deliberately short. Detail belongs next to the code it constrains — a module
-docstring or `docs/` page can be reviewed in the same diff as the change it governs, which
-is why the gotchas that used to be inlined here are pointers now.
+Rules for coding agents in this repo, and a map to the document that owns each area.
+Put detail in the owning document or docstring, not here. If this file and that document
+disagree, the document wins. Then correct this file.
 
-The same split applies inside a module: a comment carries constraints and traps, git
-carries what changed and why. The existing comment density is historical, not a target —
-see **Comments** below.
+## North star
 
-**Before changing a feature, read its authority file.** If this file and an authority file
-disagree, the authority file wins and this one is stale — fix it.
+The goal is deep and reliable analysis of the names that the user supplies.
 
-## What this is
+1. **A BUY is rare, and beats SPY more often than the other names that the user supplies.** The main
+   horizon is 6 months. Report how often a BUY made money as a second number. This is the target, not a
+   result: no buy signal here is proven yet, so never state or imply a success rate.
+2. **Reliable comes before deep.** Tie each claim to a filing or a computed number. Show missing data as
+   missing.
+3. **Each call says what would prove it wrong,** and what the user could lose.
+4. **Evidence decides, not a good story.** Measure calls on forward returns. Do not tune on early results.
+5. **Each feature must improve a decision on a supplied name.** If it does not, remove it.
 
-A quantitative stock screen for names the user supplies: pull fundamentals, score quality /
-moat / growth / value / momentum / insider / risk, and rank them.
-`/deep` adds a buy/hold/avoid screening call per name. Config-driven
-via `config.yaml` (thresholds, weights, gates) — tuning should never need a code change.
+## Design premise
 
-## Design premise — read before adding a signal
+For each name, shortlist answers two questions. **Is the business sound? Is the stock a buy at
+this price?** The second answer is a forecast.
 
-The user supplies candidate names. For each name, shortlist answers two questions. **Is the
-business sound? Is the stock a buy at this price?** The second answer is a forecast. The goal
-is that it predicts forward returns, and we measure whether it does.
+- **Two verdicts, two standards.** Business quality (`/deep` prose and display lines) must be
+  accurate and grounded, but it needs no measured edge. The buy verdict is the composite, each
+  sub-score that feeds it, and the `/deep` screening call. Only forward returns under
+  pre-registered rules can prove it.
+- **Priority.** Work that measures the buy verdict ranks first (`shortlist-backtest` for the
+  composite, `shortlist-calls` for the screening call). Next is work that makes a supplied name
+  easier to judge.
+- **A change to the buy verdict needs a pre-registered cross-universe test.** A new scoring leg
+  or gate needs reproducible cross-universe rank IC (information coefficient). Rank IC measures
+  relative order, not an absolute buy.
+- **Do not tune the prompt, the guards or the weights on interim `shortlist-calls` output or on
+  EXPLORATORY results.** A higher in-sample number is not an improvement.
+- **Expect noise.** The two test universes are small and hold only currently listed names. A
+  single-universe `t≈2` is usually noise.
+- **Test the screening call forward only.** The model's training data includes later prices. Do
+  not use a historical replay of a `/deep` call as evidence.
+- **Measure first, kill on evidence, commit the evidence.** Each enabled signal that moves live
+  scores needs a reproducible verdict in `docs/audits/`. `docs/superpowers/` is gitignored, so do
+  not put evidence there. To disable a leg that fails is a win.
+- **A committed guard outranks your reading of the numbers.** A pre-registered floor, a test or a
+  documented rule wins until you can state precisely why it is wrong.
+- **Free data first.** Add data when it makes a test possible. Use paid data only as
+  `docs/ROADMAP.md` → Paid sources to consider later permits.
+- **Keep the "screening triage" disclaimers** in the `/deep` prompt, the brief and the glossary.
+  An edit to the prompt text regenerates every brief.
+- **Discovery is the user's own research** (`/prospect`, then `/screen` and `/deep`). The package
+  has no universe scan. Do not rebuild an automated originator (13D, 13F, insider, buyback, 8-K)
+  without new evidence: `docs/audits/2026-08-11-scout-retirement.md`.
 
-- **Two verdicts, two standards.** Business quality, in `/deep` prose and display lines, is a
-  judgement on the filings. It must be accurate and grounded, but it needs no measured edge.
-  The buy verdict is a forecast: the composite and every sub-score that feeds it, plus the
-  `/deep` screening call. It earns trust only from forward returns under pre-registered rules.
-  `shortlist-backtest` measures the composite and `shortlist-calls` measures the screening call.
-- **Priority.** Work that measures the buy verdict ranks first. Next is work that makes a
-  supplied name easier to judge. A change to the buy verdict needs a pre-registered
-  cross-universe test. **Do not tune the prompt, the guards or the weights on interim
-  `shortlist-calls` output or on EXPLORATORY results.** A higher in-sample number is not an
-  improvement.
-- **Validation is hard at this scale.** We validate on ~80–238 free-tier,
-  survivorship-biased, currently-listed names, not CRSP/Compustat. Most factor legs are
-  indistinguishable from noise here. A single-universe `t≈2` is usually noise: buyback,
-  leverage tilt and accruals all failed to replicate. **New scoring legs and gates need
-  reproducible cross-universe rank IC.** Rank IC measures relative order, not an absolute buy.
-- **Data: free first.** New data is in scope when it makes a test possible. Paid data only per
-  `docs/ROADMAP.md` → Paid sources to consider later.
-- **The screening call can only be tested forward.** The LLM's training data includes later
-  prices, so a historical replay of a `/deep` call is contaminated. Do not use one as evidence.
-- **"Screening triage" disclaimers stay.** They appear in the `/deep` prompt, the brief and the
-  glossary. The prompt text is in the cache key, so an edit regenerates every brief.
-- **Discovery is the user's own research** (`/prospect`, then `/screen` and `/deep`). The
-  automated event-driven originators (13D/13F/insider/buyback/8-K) are retired: every one
-  that was measured failed (`docs/audits/2026-08-11-scout-retirement.md`). Do not rebuild
-  one without new evidence.
-- **Measure first, kill on evidence, commit the evidence.** Every enabled signal that moves
-  live scores needs a reproducible verdict under the tracked `docs/audits/` tree — **not**
-  the gitignored `docs/superpowers/specs/` (two enablement artifacts already evaporated
-  from there). Disabling a leg that can't earn its slot is a win, not a regression.
-- **A committed guard outranks your reading of the numbers.** When a pre-registered floor, a
-  test or a documented rule disagrees with a story built from the data, the guard wins until
-  you can state precisely why it's wrong (2026-07-26 postmortem: four conclusions were
-  retracted because a floor everyone assumed was wrong turned out to be correct).
-
-## Dev workflow (uv)
+## Commands
 
 ```bash
-uv sync                      # core + dev deps; uv.lock pins everything
-uv sync --extra edgar        # add the SEC EDGAR source (also: --extra bot)
-uv run ruff check src tests  # lint gate — exactly what CI runs
-uv run pytest                # full suite
+uv sync --extra edgar --extra bot    # what CI installs; plain `uv sync` is core + dev
+uv run ruff check src tests          # the CI lint gate
+uv run pytest                        # full suite, offline
 uv run pytest tests/test_scoring.py::test_norm_endpoints_midpoint_and_clamp
-uv run shortlist --demo      # offline, no keys
+uv run shortlist --demo              # offline, no keys
 SEC_IDENTITY=you@example.com uv run pytest -m live   # real API calls, skipped by default
 ```
 
-`pip install -e .` still works as a fallback.
-
-## Architecture in one pass
-
-```
-data/sources/*  →  merge_snapshots  →  TickerSnapshot  →  bridge  →  StockMetrics
-                                                                        ↓
-                                     ScoreCard  ←  scoring.score()  ←───┘
-```
-
-The async `httpx` **harness** (`shortlist.data.*`) is the sole production data layer.
-`Source`s live in the **`data/sources/` package**; the `_REGISTRY` in its `__init__.py` is
-the authoritative list and is what `--provider` / `config.yaml: harness_sources` resolve
-against — **not** `providers/__init__.py:build_providers`. `merge_snapshots`
-(`data/models.py`) combines them into an audited `TickerSnapshot`;
-`bridge.py:snapshot_to_metrics` flattens it to `StockMetrics` (unavailable fields stay
-`None`); `scoring.py:score` produces the `ScoreCard`. `coverage.py` annotates every card
-with per-source fetch status, so a low sub-score is always distinguishable from a missing
-one.
-
-**`--provider` overrides `harness_sources` entirely** — omit it on the default path or
-keyless sources get silently dropped.
-
-Everything else orchestrates that pipeline; none of it adds scoring logic:
-
-| Surface | Entry point | Authority |
-|---|---|---|
-| Screener CLI | `shortlist` | `README.md` |
-| Raw snapshots | `shortlist-harness` | `HARNESS.md` |
-| Backtest (rank IC, quantile spreads, `--fit`) | `shortlist-backtest` | `docs/BACKTEST.md` |
-| `/deep` call scorecard (forward excess return by stance) | `shortlist-calls` | `docs/BACKTEST.md` → Scoring `/deep` calls |
-| Hidden EPS forecast panel (nightly) | `shortlist-forecast` | `docs/audits/2026-12-15-hidden-forecast-prereg.md`, `docs/RESEARCH.md` → The hidden forecast panel |
-| Point-in-time capture (scheduling ships OFF) | `shortlist-accumulate` | `docs/BACKTEST.md` → Feeding the snapshot path |
-| Telegram bot — `/screen`, `/deep`, portfolio | `shortlist-bot` | `docs/TELEGRAM.md` (held-name alerting does not exist) |
-
-Run **one** bot instance — two concurrent `getUpdates` pollers 409.
+**Do not pass `--provider` on a normal run.** It replaces `harness_sources`, so the keyless
+sources drop out without a warning.
 
 ## Where the authority lives
 
+```
+data/sources/* → merge_snapshots → TickerSnapshot → bridge → StockMetrics → scoring.score → ScoreCard
+```
+
+All other code orchestrates this pipeline and adds no scoring logic. Python paths in
+this file are relative to `src/shortlist/`.
+
 | Before you touch… | Read |
 |---|---|
+| **Any work item**: is it settled or killed already? | `docs/audits/README.md`, the verdict register |
 | Scoring, gates, flags, sector abstention, optional legs | `docs/SCORING.md` |
-| A `config.yaml` knob | the comment above it — every non-obvious default carries its rationale inline |
-| Source merge semantics, year-joined backfill | `data/models.py`, then `docs/design/STATEMENTS_MERGE.md` (design) |
-| The bridge / derived metrics (ROIC, value legs) | `data/bridge.py` docstrings + inline comments |
+| A `config.yaml` knob | the comment above it |
+| Data layer, sources, merge (`shortlist-harness`) | `HARNESS.md`, `data/models.py`; the reasons are in `docs/design/STATEMENTS_MERGE.md` |
+| The source list | `_REGISTRY` in `data/sources/__init__.py`, **not** `providers/__init__.py:build_providers` |
+| Derived metrics (ROIC, value legs) | `data/bridge.py` |
 | EDGAR statement extraction | `providers/_edgar_facts.py` docstring |
-| The `shortlist/edgar/` client library | `edgar/__init__.py`, `docs/EDGAR_CLIENTS.md` |
-| The `/deep` research layer | `docs/RESEARCH.md`, then the `research/*.py` docstrings |
-| Deploying | `deploy/README.md` |
-| Open ideas, signal literature | `docs/ROADMAP.md` |
-| Committed open work | `TODO.md` |
-| Whether a question is already settled, or an idea was killed | `docs/audits/README.md` — the verdict register (one line each; long form in `register-detail.md`); **read before opening any work item** |
-| Why a past decision went the way it did | `docs/audits/YYYY-MM-DD-*.md` |
+| The `edgar/` client library | `docs/EDGAR_CLIENTS.md` |
+| `/deep` | `docs/RESEARCH.md`, then the `research/*.py` docstrings |
+| Backtest, `/deep` call scorecard, snapshot capture (`shortlist-backtest`, `-calls`, `-accumulate`) | `docs/BACKTEST.md` |
+| Hidden EPS forecast panel (`shortlist-forecast`) | `docs/audits/2026-12-15-hidden-forecast-prereg.md` |
+| Telegram bot (`shortlist-bot`) | `docs/TELEGRAM.md` |
+| Deploy | `deploy/README.md` |
+| Open work; ideas and literature | `TODO.md`; `docs/ROADMAP.md` |
 
-**Three doc classes, and only one describes today.** `docs/SCORING.md`, `docs/RESEARCH.md`,
-`docs/TELEGRAM.md`, `docs/EDGAR_CLIENTS.md`, `HARNESS.md`, `docs/BACKTEST.md` and `README.md` track current
-behaviour. `docs/audits/` is **dated evidence**, indexed by `docs/audits/README.md`, which also
-carries the register of closed verdicts — cite it for *why*, never as a description of
-how the code behaves. The docs in `docs/design/`, plus `docs/ROADMAP.md`, are **design-time**: they
-record intent at the time of writing and their file/line references are not maintained. Read the code for
-behaviour; read these for the reasoning behind it.
+**Not every document describes today.** `docs/audits/` is dated evidence: cite it for *why*, never
+for how the code behaves. `docs/design/` and `docs/ROADMAP.md` record intent, and their code
+references are not maintained. The other documents track current behaviour.
 
-**`README.md` is the public front page.** Keep it short and free of dated facts, measurements
-and internal history; link the doc that owns the detail instead.
-
-## Comments
-
-Applies to code comments, docstrings and `config.yaml` comments alike. Default to none.
-Write one only when deleting it would let a future reader make a mistake the code cannot
-warn them about: a non-obvious constraint, an invariant, a trap, a unit or sign convention,
-or *why* a surprising choice was made. A reader can already see what the code does.
-
-Keep a comment short (one to three lines) and make it true of the code as it stands. It
-must not rot:
-
-- **No history or narrative.** Not "previously…", "now uses…", "added for…", "fixed in…",
-  review or PR stories, or dates. That belongs in the commit message or `docs/audits/`.
-- **No measurements or point-in-time facts.** No "measured 2026-08-14 over 35 large caps",
-  universe sizes, test counts, hit rates or IC values. Link the audit under `docs/audits/`
-  instead of restating its numbers.
-- **No references that can break.** No line numbers and no `docs/superpowers/` paths
-  (gitignored, never durable). Cite a doc or symbol by name only when it is the authority
-  for the constraint, and prefer a `docs/` section over a restated paragraph.
-- **No restating.** Don't repeat the signature, the config key, or the same caveat from a
-  neighbouring comment (e.g. a per-field "UNFITTED prior"); say it once at the block or
-  in the doc that owns it.
-- **Docstrings** state the contract (inputs, outputs, `None` semantics, side effects) in
-  a sentence or two. Design rationale goes in the `docs/` page, not the docstring.
-- **Edit, don't append.** When changing code, update or delete the comments it touches
-  instead of layering a new paragraph on top. A stale comment is worse than none.
-
-Drive-by comment trimming is welcome only in code you are already changing; don't open a
-file solely to reformat its comments. Behaviour-preserving, comment-only PRs are fine on
-their own.
+**`README.md` is the public front page.** Keep it short, with no dated facts, measurements or
+internal history. Link the document that owns the detail.
 
 ## Rules that span files
 
-These are the constraints no single module can enforce — the reason to keep them here.
-
-- **Shared extraction leaves are edited once.** `providers/_gaap_tags.py` (GAAP tag sets)
-  is imported by both statement extractors and the harness. `providers/_form4.py` (Form 4
-  aggregation) is imported only by `EdgarSource`; the backtest's insider axis replays
-  captured snapshots instead. But
-  `providers/_edgar_facts.py` and `providers/_xbrl_facts.py` are **separate** extractors —
-  the harness uses the former, the backtest the latter. Changing one does not change the
-  other; decide deliberately which needs the fix. One production path reads the backtest's
-  on purpose: the `/deep` ROIC-persistence section (`durability.py`,
-  `durability_profile.py`), which must be computed on the basis its study measured.
-- **One process-wide sec.gov throttle** (`edgar/sec_throttle.py`). Never give a client its
-  own — that broke the funnel outright on 2026-08-04.
-- **Redact before printing.** Any error string that may embed a request URL MUST pass
-  through `env.py:redact_secrets()` before it is printed, logged or stored.
-- **Gates vs flags.** Gates are hard filters and set `passed`; flags are advisory and must
-  never touch `passed` / `composite` / `scored`. New gate and flag names must be declared in
-  `scoring.py` (`KNOWN_GATES` / `KNOWN_FLAGS`) and documented in `bot/glossary.py` — CI
-  AST-scans the emitters and fails otherwise.
-- **A missing sub-score is excluded and its weight redistributed**, never zeroed. Zeroing
+- **Two statement extractors.** The harness uses `providers/_edgar_facts.py`. The backtest uses
+  `providers/_xbrl_facts.py`. A fix in one does not fix the other, so decide which one needs it.
+  Exception: the production `/deep` ROIC-persistence section (`durability.py`) uses the backtest
+  extractor on purpose, because its study did.
+- **Shared GAAP tags** are in `providers/_gaap_tags.py`. An edit there changes both extractors.
+- **One process-wide sec.gov throttle** (`edgar/sec_throttle.py`). Never give a client its own.
+- **Redact before you print.** Pass each error string that can contain a request URL through
+  `env.py:redact_secrets()` before you print, log or store it.
+- **Gates and flags.** A gate is a hard filter and sets `passed`. A flag is advisory and must never
+  touch `passed`, `composite` or `scored`. Declare a new name in `scoring.py` (`KNOWN_GATES` or
+  `KNOWN_FLAGS`) and document it in `bot/glossary.py`, or CI fails.
+- **Exclude a missing sub-score and redistribute its weight.** Never set it to zero, because that
   penalizes a name for a data gap.
-- **`/deep` grounding is per-segment.** Anything added to the prompt that is *not* filing
-  text must stay out of the quote-verification haystack, or a computed value can pass itself
-  off as a filing fact. `docs/RESEARCH.md` → Quote verification.
-- **`config.yaml` has one top-level key per name.** Two `value:` blocks are valid YAML that
-  silently keeps only the last. Enabling two `value` knobs means one key with two children.
-- **The deploy smoke test stays read-only.** It runs `shortlist --demo` against offline
-  fixtures; anything writing to `state/` pollutes live data on every deploy.
+- **`/deep` grounding is per-segment.** Keep prompt text that is *not* filing text out of the
+  quote-verification haystack. If not, a computed value can pass as a filing fact.
+- **`config.yaml` has one key per name at each level.** To set two `value` knobs, use one `value:`
+  block with two children. `config.py:load_config` rejects a duplicate key.
+- **Run one bot instance.** Two `getUpdates` pollers get HTTP 409.
+- **The deploy smoke test stays read-only.** `shortlist --demo` must not write to `state/`, or each
+  deploy pollutes live data.
 
-## Deploying to the VPS
+## Comments
 
-The live bot runs from **`/opt/shortlist`**, a git checkout of `origin/main`. Editing this
-repo changes nothing in production until deployed.
+This section applies to code comments, docstrings and `config.yaml` comments. The default is no
+comment. Write one only if, without it, a reader can make a mistake that the code does not show: a
+constraint, an invariant, a trap, a unit or sign convention, or the reason for a surprising choice.
 
-```bash
-cd /opt/shortlist && sudo git pull && sudo bash deploy/install_opt_shortlist.sh
-```
+- **Length:** one to three lines, true of the code as it is now.
+- **No history, dates or review stories.** Put them in the commit message or `docs/audits/`.
+- **No measurements** (universe sizes, test counts, hit rates, IC values). Link the audit.
+- **No references that can break:** no line numbers and no `docs/superpowers/` paths. Cite a
+  document or symbol by name, and only when it is the authority for the constraint.
+- **No repetition** of the signature, the config key or a caveat from a nearby comment.
+- **Docstrings** give the contract (inputs, outputs, `None` semantics, side effects) in one or two
+  sentences. Put the design rationale in `docs/`.
+- **Edit, do not append.** When you change code, update or delete the comments that it affects.
+- **Trim old comments only in code that you already change.** The old comment density is not a
+  target. A separate pull request that changes only comments is acceptable.
 
-Idempotent; handles sync, `uv sync`, units, `daemon-reload` and the bot restart. The
-accumulate timer is opt-in once (`SHORTLIST_ACCUMULATE=1`); after that, every deploy
-refreshes its unit. Always verify afterwards — `git -C /opt/shortlist log --oneline -1`
-plus a grep for a symbol you just added.
+## Deploying
 
-Failure modes, in-place-run semantics, inline unit generation and rollback:
-**`deploy/README.md`**. `tests/test_deploy_units.py` pins the installer's behaviour.
+Production runs from `/opt/shortlist`, a separate checkout of `origin/main`. An edit in this repo
+changes nothing there until it is merged and deployed. Follow `deploy/README.md` → Updating after a
+code change, and always verify the result.
 
 ## Secrets
 
-Keys load from the environment or the root `.env` (gitignored; see `.env.example`,
-`env.py:load_env()`). Run from inside the repo so `.env` is found.
-
-## Scale
-
-Free tiers fit a watchlist, not a universe: ~13 FMP calls/ticker against 250/day.
-`shortlist-accumulate` defaults to 15 tickers/day (the installed timer runs the 42-name
-watchlist and lets FMP gate the overflow); the bot caps `/screen` at 10. A daily S&P 500
-run needs FMP Starter or a warm cache (`cache.py`). FMP free-plan quirks — `/stable/` only,
-per-symbol gating, paid insider endpoint — are documented in `data/sources/fmp.py`.
-
-## Skills
-
-Tracked in git, Claude Code workflows, **not** part of the Python package.
-
-- **`/run`** — end-to-end screener: gather tickers → `uv run shortlist --json` → interpret
-  scores, gates and coverage. `.claude/skills/run/SKILL.md`.
-- **`/prospect`** — web-only weekly discovery; returns a 5–8 name brief plus a copy-paste
-  `/deep` block. `.claude/skills/prospect/SKILL.md`. **This is the only discovery surface**
-  — the package has no universe scan (`--tickers` or `--demo` only).
+Keys load from the environment or the root `.env` (gitignored; see `.env.example` and
+`env.py:load_env()`). Run from inside the repo, or `.env` is not found.
 
 ## Writing style
 
-Write all responses in ASD-STE100 Simplified Technical English (STE). This applies to chat responses, code comments, commit messages, and documentation.
+Write responses, comments, commit messages and documents in ASD-STE100 Simplified Technical
+English (STE).
 
-- Keep instructions to 20 words or fewer. Keep descriptive sentences to 25 words or fewer.
-- Use the active voice, simple verb tenses, and one meaning for each word.
-- Use the same term for the same concept.
-- Do not change code, commands, file paths, error messages, or quoted text to follow these rules.
+- Use at most 20 words in an instruction and at most 25 words in a description.
+- Use the active voice, simple tenses, and one term for one concept.
+- Do not change code, commands, file paths, error messages or quoted text to follow these rules.

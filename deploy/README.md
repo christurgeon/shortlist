@@ -56,6 +56,15 @@ The deploy is an editable install (`/opt/shortlist/.venv` points back at
 `/opt/shortlist/src`), so an update is just "sync the tree, re-sync deps." Re-running the
 installer does both and is idempotent.
 
+On the VPS, `/opt/shortlist` is itself a git checkout of `origin/main`, so deploy in place:
+
+```bash
+cd /opt/shortlist && sudo git pull && sudo bash deploy/install_opt_shortlist.sh
+```
+
+After every deploy, run `git -C /opt/shortlist log --oneline -1` and grep `/opt/shortlist/src`
+for a symbol that you just added. `tests/test_deploy_units.py` pins the installer's behaviour.
+
 | Change | Needs |
 |--------|-------|
 | Python source | rsync only — editable install is live immediately |

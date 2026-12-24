@@ -78,7 +78,8 @@ price on the day you decide; these change.
 
 - **Survivorship-free daily prices** (EODHD, Norgate). Adds delisted names, so the backtest
   universes stop being an upper bound and `shortlist-calls` loses fewer tickers.
-- **FMP Starter.** Clears the quota limit in `TODO.md` §4 and restores `gross_profit`.
+- **FMP Starter.** Clears the quota limit in `TODO.md` §4 and restores `gross_profit`. A daily
+  S&P 500 run needs it, or a warm HTTP cache.
 - **Transcript APIs** (FMP's top tier, ROIC.ai, Quartr). Only if the free Alpha Vantage route
   stops working.
 - **Consensus estimate history** (Zacks, FactSet, LSEG I/B/E/S). Needed to backtest a revision
