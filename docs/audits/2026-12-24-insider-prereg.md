@@ -1,7 +1,8 @@
-# 2026-12-24 — pre-registration: do the `insider` leg and its gate earn their place?
+# 2026-12-24 — do the `insider` leg and its gate earn their place?
 
-Status: **pre-registered, not yet measured.** The author wrote these rules before any forward
-return was joined to an insider value. The tool does not exist yet. The sections "What was seen
+Status: **measured once, closed.** The gate is now a flag. The weight stays at 0.135, unproven. The
+result is at the end. The author wrote these rules before any forward
+return was joined to an insider value. The sections "What was seen
 before the rules" and "Rules" are fixed when this note merges. The fidelity check has an amendment
 below.
 
@@ -141,3 +142,46 @@ No rule, universe, horizon, threshold or grid date changes.
   into the sentiment leg. The flow leg uses the filing date and has no such leak.
 - **Power.** About 65 non-overlapping dates at h = 3 and 32 at h = 6. A small true effect can read
   as unproven.
+
+## Result
+
+One run on 2026-12-24, after commit `a763259` fixed the amendment and the script. Raw output:
+`raw-2026-12-24-insider/result.json`. Large cap n = 80, small/mid n = 148. Mean (t):
+
+| | h1 | h3 | h6 | h12 (not used) |
+|---|---|---|---|---|
+| largecap `insider` rank IC | −0.026 (−2.29) | −0.020 (−0.91) | −0.029 (−0.92) | −0.066 (−1.39) |
+| smallmid `insider` rank IC | −0.004 (−0.46) | −0.004 (−0.30) | +0.013 (0.66) | +0.041 (1.28) |
+| largecap `with_insider − no_risk` | −0.012 (−2.87) | −0.014 (−1.91) | −0.019 (−1.78) | −0.034 (−1.91) |
+| smallmid `with_insider − no_risk` | −0.002 (−0.48) | −0.005 (−0.70) | −0.014 (−1.38) | −0.002 (−0.15) |
+| largecap gate spread | +0.2% (0.78) | +0.6% (0.90) | +1.3% (1.17) | +5.5% (2.47) |
+| smallmid gate spread | +0.1% (0.29) | +0.5% (0.69) | +3.1% (1.90) | +5.7% (1.18) |
+
+**Validity: met.** `insider` has 197, 65 and 32 dates at h = 1, 3 and 6, with at least 76 names a date.
+The gate has at least 30 dates at h = 3 and h = 6 in both universes. It removes 10% to 13% of
+names at these horizons.
+
+**Gate: it becomes a flag.** Both conditions fail. The names that the gate removes did not do worse in
+either universe at any horizon. Their mean return was higher, but below t = 2 at each tested horizon,
+so this is not evidence of a positive signal.
+
+**Weight: it stays at 0.135, recorded as unproven.**
+
+1. **Fails:** the small/mid rank IC at h = 6 is positive (+0.013).
+2. **Holds:** large cap at h = 1 has t = −2.29.
+3. **Holds:** adding `insider` lowers the composite in both universes at h = 1, 3 and 6.
+
+The rule needs all three, and one cell decides it. The evidence leans against the leg. The rule was
+fixed before the data, so the weight does not change on this run.
+
+**Legs, reported only.** The flow leg has a negative rank IC in both universes at every horizon, with
+t = −2.42 at large-cap h = 1. Large-cap insiders sell after a price rise, so the leg can act as a bet
+against momentum and growth (rank correlation with `growth` −0.32, with `momentum` −0.18).
+
+## What changed with this verdict
+
+- The `heavy_insider_selling` gate is now the advisory flag `insider_net_disposal`, with the same input
+  and threshold.
+- The live sentiment uses the current month and the six before it. The test used six complete months.
+- `edgar/dera.py` knows the new SEC address.
+- Stored snapshots keep the old calendar-year value, so a replay of them does not show this fix.

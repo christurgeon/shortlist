@@ -2,7 +2,7 @@ from shortlist.models import StockMetrics
 from shortlist.scoring import check_flags, check_gates
 
 GATES_ON = {
-    "min_market_cap": 2.0e9, "max_debt_to_equity": 5.0, "min_insider_sentiment": -0.60,
+    "min_market_cap": 2.0e9, "max_debt_to_equity": 5.0,
     "fcf": {"enabled": True, "excuse_min_revenue_cagr": 0.15, "excuse_min_persistence": 0.70},
 }
 

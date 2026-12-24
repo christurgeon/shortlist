@@ -50,6 +50,7 @@ START = date(2010, 7, 15)
 HORIZONS = (1, 3, 6, 12)
 WINDOW_DAYS = 183
 MAX_FILINGS = 200
+GATE_BELOW = -0.60
 MIN_TRIPPED, MIN_OTHERS = 3, 30
 STORE = "/opt/shortlist/state/snapshots"
 FIDELITY_DAY = "2026-09-30"
@@ -267,7 +268,6 @@ def _build_context(root: Path) -> None:
 def _signals(t: str) -> dict[tuple[str, date], dict]:
     """(ticker, grid date) -> signals on the monthly grid. Every horizon's grid is a subset."""
     ins, cfg, xsrc, hist = _CTX["ins"], _CTX["cfg"], _CTX["xsrc"], _CTX["hists"][t]
-    floor = cfg["gates"]["min_insider_sentiment"]
     with_insider = {**VARIANTS["no_risk"], "insider": cfg["weights"]["insider"]}
     out = {}
     for d in observation_grid(START, _CTX["today"], 1):
@@ -291,7 +291,7 @@ def _signals(t: str) -> dict[tuple[str, date], dict]:
             sig["leg_flow"] = flow / xsrc.cap
         if "comp_no_risk" in sig:
             sig["comp_with_insider"] = _blend(sig, with_insider)
-        sig["tripped"] = float(sentiment is not None and sentiment < floor)
+        sig["tripped"] = float(sentiment is not None and sentiment < GATE_BELOW)
         out[t, d] = sig
     return out
 

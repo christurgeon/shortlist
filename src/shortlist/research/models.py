@@ -47,9 +47,8 @@ def call_disclaimer(config: dict | None = None) -> str:
 # so they must be hardcoded here, not assembled from config.
 _AXIS_SIGNALS = ("quality", "moat", "growth", "momentum", "value", "insider",
                  "risk", "short_interest", "narrative_tone", "governance", "peers")
-_GATE_SIGNALS = ("negative_fcf", "below_min_mktcap", "over_leveraged",
-                 "heavy_insider_selling")
-_FLAG_SIGNALS = ("crowded_short", "insider_cluster_buy", "planned_sale",
+_GATE_SIGNALS = ("negative_fcf", "below_min_mktcap", "over_leveraged")
+_FLAG_SIGNALS = ("crowded_short", "insider_cluster_buy", "planned_sale", "insider_net_disposal",
                  "value_trap", "falling_knife", "beneish_manipulation", "activist_13d",
                  "recent_8k", "passive_13g")
 

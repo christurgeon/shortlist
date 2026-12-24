@@ -67,6 +67,17 @@ class FinnhubSource(_KeyedHttpSource):
         return res
 
 
+def _insider_sentiment(rows: list, ref: Optional[date] = None) -> Optional[float]:
+    """Mean monthly MSPR of the current month and the six before it, scaled to [-1, 1].
+    None without a row. Filter here: Finnhub returns whole calendar years, whatever
+    `from` and `to` say."""
+    today = ref or utc_today()
+    this_month = today.year * 12 + today.month
+    msprs = [r["mspr"] for r in rows if r.get("mspr") is not None
+             and 0 <= this_month - (r["year"] * 12 + r["month"]) <= 6]
+    return max(-1.0, min(1.0, sum(msprs) / len(msprs) / 100.0)) if msprs else None
+
+
 def _news_flow(articles: list, ref: Optional[date] = None) -> NewsFlow:
     """Bucket Finnhub company-news articles into recent/prior/window counts by
     article `datetime` (unix seconds) vs a reference date. Pure."""
@@ -220,10 +231,9 @@ def _normalize_finnhub(ticker: str, raw: dict[str, Any]) -> TickerSnapshot:
             debt_to_equity=m.get("totalDebt/totalEquityQuarterly"),
             current_ratio=m.get("currentRatioQuarterly"),
         )
-    rows = (raw.get("insider_sentiment") or {}).get("data") or []
-    msprs = [r.get("mspr") for r in rows if r.get("mspr") is not None]
-    if msprs:
-        snap.insider = Insider(sentiment_mspr=max(-1.0, min(1.0, (sum(msprs) / len(msprs)) / 100.0)))
+    sentiment = _insider_sentiment((raw.get("insider_sentiment") or {}).get("data") or [])
+    if sentiment is not None:
+        snap.insider = Insider(sentiment_mspr=sentiment)
     analyst = _rating_trend(raw.get("recommendation"))
     if analyst is not None:
         snap.analyst = analyst

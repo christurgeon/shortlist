@@ -73,23 +73,6 @@ owner to approve it.
 Ordering note: this section measures the buy verdict, so it ranks first under the rule at
 the top.
 
-## Shipped weight still unvalidated: `insider` (2026-09-25)
-
-- **`insider` (weight 0.135) and the `heavy_insider_selling` gate.** Neither has ever been
-  measured. Insider history is not in companyfacts, but SEC publishes it as quarterly Form
-  3/4/5 data sets, which `edgar/dera.py` already ingests. The gate
-  and half of the leg read Finnhub MSPR, which counts all share movements (grants, tax
-  withholding, gifts), not only sales. The literature finds sales uninformative and purchases
-  predictive (Lakonishok-Lee 2001; Cohen-Malloy-Pomorski 2012).
-  On the 2026-09-24 store the gate removed **6 of 42** large caps, including NVDA, the top
-  composite at 77.4, plus COST, CSCO and QCOM; `insider_sentiment` sat at the 0 clamp for 17
-  of 42. The candidate change is weight down and gate → flag, but that is an argument, and the
-  register's rule needs evidence first.
-
-**Status:** pre-registered in `docs/audits/2026-12-24-insider-prereg.md`. Next: build the data path
-(Finnhub MSPR history, SEC Form 4 flow, the new SEC file address in `edgar/dera.py`), pass the
-fidelity check, then run the test once.
-
 ## Waiting on calendar time
 
 - **SUE** no longer waits on snapshots: `shortlist-backtest --source sue` rebuilds it from

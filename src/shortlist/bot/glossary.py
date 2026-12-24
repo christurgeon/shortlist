@@ -98,8 +98,8 @@ GLOSSARY: list[Entry] = [
           "A pre-scheduled insider trading plan adopted while the insider "
           "has no inside information — trades execute automatically later. "
           "Planned sells carry far less information than discretionary "
-          "ones. Here: 10b5-1 sales are forgiven in the insider SCORE, but "
-          "never excuse the heavy_insider_selling GATE."),
+          "ones. Here: 10b5-1 sales are forgiven in the insider SCORE when "
+          "insider.conviction is on."),
     Entry("20-F", "SEC filings", ("20f",),
           "The annual report for foreign private issuers (ADRs) — the "
           "10-K's overseas cousin, on a different template. Fundamentals "
@@ -204,12 +204,6 @@ GLOSSARY: list[Entry] = [
           "compounders with thin book equity aren't punished while "
           "genuinely distressed levered names are caught. Leverage turns "
           "downturns into death spirals."),
-    Entry("heavy_insider_selling", "Gates & flags", ("insider selling",),
-          "GATE: insider sentiment is strongly negative — the people with "
-          "the best information are net heavy sellers. One sale means "
-          "little; a broad selling skew is the bearish configuration. "
-          "10b5-1 planned sales soften the insider SCORE but never excuse "
-          "this gate."),
     Entry("crowded_short", "Gates & flags", (),
           "FLAG: high short interest plus high days-to-cover, rising, on "
           "fresh data. Two-sided: squeeze fuel if good news lands, but "
@@ -342,6 +336,12 @@ GLOSSARY: list[Entry] = [
           "any inside knowledge). Noted so a coming sale doesn't surprise "
           "you; carries far less signal than a discretionary sale. "
           "Advisory only."),
+    Entry("insider_net_disposal", "Gates & flags", ("insider selling",),
+          "FLAG: over about six months, insiders gave up far more shares than "
+          "they received (Finnhub MSPR below the configured level). MSPR "
+          "counts every share movement, including tax withholding, gifts and "
+          "grants, so this is not proof of selling: check the Form 4 trades. "
+          "Names with this flag did not do worse in our test. Advisory only."),
     Entry("filing_text_change", "Gates & flags", ("lazy prices",),
           "FLAG: big year-over-year rewrites of 10-K/10-Q risk factors and MD&A "
           "predict NEGATIVE returns ('Lazy Prices'). DORMANT — it never fires "

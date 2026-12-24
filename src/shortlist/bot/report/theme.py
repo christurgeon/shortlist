@@ -14,7 +14,6 @@ GATE_DESCRIPTIONS = {
     "negative_fcf":          "Negative free cash flow (stage-aware: excused for fast, durable growers).",
     "over_leveraged":        "Net-debt/EBITDA (or a debt/equity fallback) above the safe threshold.",
     "below_min_mktcap":      "Market cap below the screen's minimum size.",
-    "heavy_insider_selling": "Strongly negative insider sentiment (net selling) over the trailing window.",
 }
 
 FLAG_DESCRIPTIONS = {
@@ -31,6 +30,7 @@ FLAG_DESCRIPTIONS = {
     "risk_off_regime":         "Leveraged or cyclical name during a risk-off macro regime.",
     "insider_cluster_buy":     "Multiple distinct insiders buying together.",
     "planned_sale":            "Insider sale appears pre-planned (10b5-1).",
+    "insider_net_disposal":    "Insiders gave up far more shares than they received, tax withholding and gifts included.",
     "recent_8k":               "Recent 8-K with a material-event item (deal, debt, restructuring, ...).",
     "activist_13d":            "Activist investor (Schedule 13D) ownership stake filed.",
     "passive_13g":             "Passive large-holder (Schedule 13G) ownership stake filed.",

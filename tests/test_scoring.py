@@ -50,7 +50,6 @@ CONFIG = {
     "gates": {
         "min_market_cap": 2.0e9,
         "max_debt_to_equity": 5.0,
-        "min_insider_sentiment": -0.60,
     },
 }
 
@@ -525,7 +524,6 @@ def test_the_reverse_dcf_config_does_not_affect_scoring():
     ("fcf_positive", False, "negative_fcf"),
     ("market_cap", 1.0e9, "below_min_mktcap"),
     ("debt_to_equity", 6.0, "over_leveraged"),
-    ("insider_sentiment", -0.7, "heavy_insider_selling"),
 ])
 def test_each_gate_trips_independently(field, value, expected_gate):
     card = score(_m(**{field: value}), CONFIG)
@@ -539,16 +537,17 @@ def test_clean_metrics_trip_no_gates():
     assert card.passed
 
 
-def test_gate_untouched_by_10b5_1_when_conviction_off():
-    # With conviction OFF, a detected planned sale must change neither the gate nor the
+def test_flag_untouched_by_10b5_1_when_conviction_off():
+    # With conviction OFF, a detected planned sale must change neither the flag nor the
     # composite.
     m_flag = StockMetrics(ticker="X", insider_sentiment=-0.9, market_cap=5e9,
                           insider_planned_sell_value=9e6)
     m_plain = StockMetrics(ticker="X", insider_sentiment=-0.9, market_cap=5e9)
     a, b = score(m_flag, SHIPPED), score(m_plain, SHIPPED)
-    assert "heavy_insider_selling" in a.gates
+    assert "insider_net_disposal" in a.flags and a.gates == []
     assert a.composite == b.composite
-    assert a.passed == b.passed and a.gates == b.gates
+    assert a.passed and b.passed
+    assert set(a.flags) - {"planned_sale"} == set(b.flags)
 
 
 # --- PEG --------------------------------------------------------------------
@@ -633,6 +632,8 @@ def test_flag_blocks_honor_enabled_false():
          {"min_distinct": 3}),
         ("planned_sale", StockMetrics(ticker="X", insider_planned_sell_value=100.0),
          {"min_value": 1}),
+        ("insider_net_disposal", StockMetrics(ticker="X", insider_sentiment=-0.7),
+         {"max_sentiment": -0.6}),
         ("dilution", StockMetrics(ticker="X", share_count_cagr=0.05),
          {"min_share_cagr": 0.03}),
         ("cash_burn", StockMetrics(ticker="X", fcf_positive=False),
@@ -1190,8 +1191,8 @@ def test_value_plus_evebit_folds_leg_into_average():
 FLAG_ORDER = [
     "crowded_short", "activist_13d", "recent_8k", "passive_13g", "late_filing",
     "shelf_offering", "sec_comment_letter", "restatement_8k", "auditor_change",
-    "listing_deficiency", "insider_cluster_buy", "planned_sale", "dilution", "cash_burn",
-    "social_hype", "news_spike", "filing_text_change", "value_trap", "falling_knife",
+    "listing_deficiency", "insider_cluster_buy", "planned_sale", "insider_net_disposal",
+    "dilution", "cash_burn", "social_hype", "news_spike", "filing_text_change", "value_trap", "falling_knife",
     "altman_distress", "beneish_manipulation", "risk_off_regime",
 ]
 
@@ -1199,7 +1200,7 @@ FLAG_ORDER = [
 FIRE = dict(
     short_pct_outstanding=.15, days_to_cover=6.0, short_interest_rising=True,
     short_data_age_days=10, insider_distinct_buyers=3, insider_planned_sell_value=100.0,
-    share_count_cagr=.05, fcf_positive=False, social_mentions=100, social_mentions_rising=True,
+    insider_sentiment=-.9, share_count_cagr=.05, fcf_positive=False, social_mentions=100, social_mentions_rising=True,
     social_mention_delta_pct=.6, social_data_age_days=1, news_count_7d=20,
     news_truncated=False, news_flow_rising=True, news_data_age_days=1,
     filing_text_similarity=.5, roe=0.0, net_margin=0.0, revenue_cagr=-.1, fcf_yield=.10,
