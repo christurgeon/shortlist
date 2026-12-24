@@ -25,6 +25,11 @@ def test_dera_url_shape():
         "/insider-transactions-data-sets/2025q1_form345.zip")
 
 
+def test_dera_url_uses_the_new_folder_from_2026q2():
+    assert "/structureddata/" in dera_zip_url("2026q1")
+    assert "/datastandardsinnovation/" in dera_zip_url("2026q2")
+
+
 def test_parses_dera_ddmonyyyy_dates_and_flags():
     buys = [t for t in _dera() if t.code == "P"]
     assert len(buys) == 1

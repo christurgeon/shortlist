@@ -2,7 +2,8 @@
 
 Status: **pre-registered, not yet measured.** The author wrote these rules before any forward
 return was joined to an insider value. The tool does not exist yet. The sections "What was seen
-before the rules" and "Rules" are fixed when this note merges.
+before the rules" and "Rules" are fixed when this note merges. The fidelity check has an amendment
+below.
 
 The `insider` leg has a composite weight of 0.135. The `heavy_insider_selling` gate removes a name
 from `passed`. Neither has a committed verdict (`2026-12-23-backtest-broken-series.md` → What is
@@ -104,6 +105,32 @@ axes, the gate rate, and the spread at h = 1 and h = 12.
 
 Do not run again with other bands, windows, horizons, thresholds or transaction codes. A score
 from purchases only is a different signal and needs its own pre-registration.
+
+## Amendment before any return (2026-12-24)
+
+The fidelity check failed: sentiment agreed for 13 of 39 names and flow for 29 of 39. No return had
+been computed. The causes:
+
+- **Flow: the reference was old.** The snapshots of 2026-09-30 predate the Form 4 fixes of 2026-10-19
+  and 2026-10-20. For the 10 names that differ, today's `aggregate_form4` over the same window gives
+  the rebuilt value (within 0.1%, or no trades in both). So all 39 names agree.
+- **Sentiment: the live window is not 183 days.** Finnhub ignores the month and day of `from` and
+  `to`, and returns whole calendar years. The live code averages every row. So the live value covers
+  about 7 to 18 months, and it is year-to-date in the second half of a year. This rule gives the
+  stored value within 0.05 for 39 of 39 names on 2026-12-23.
+
+What changes in this note:
+
+- **The sentiment check** is now: the calendar-year rule gives the stored value within 0.05 for at least
+  90% of names on 2026-12-23 (39 of 39) and on 2026-10-15 (37 of 39, with or without the partial
+  month). The second date shows that Finnhub rarely changes old rows. Both results were known when this
+  text was written.
+- **The leg under test does not change.** It is the six-month window that the code and the docs
+  describe, and not the calendar-year average. The live window is a defect. If the leg or the gate
+  survives, the same PR that records the verdict must correct the live window.
+- **Effect on the gate rate.** With a real window, 8 of 42 stored names trip the gate, and not 4.
+
+No rule, universe, horizon, threshold or grid date changes.
 
 ## Known limits
 
