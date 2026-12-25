@@ -128,8 +128,8 @@ check, move the date forward. Do not delete this section.
   when their data source changes.
 # 9. The `/deep` 10-year growth line and trade plan (2026-12-24)
 
-Built on `feat/deep-price-bar`, not released. Rule 4 did not pass in the first check. The corrections are made, and the new
-arm must run again. Evidence and rules: `docs/audits/2026-12-24-deep-price-bar-prereg.md`.
+Built on `feat/deep-price-bar`. The second check passed the rules. The release waits for the owner. Evidence and rules:
+`docs/audits/2026-12-24-deep-price-bar-prereg.md`. After the release, record the date and the prompt fingerprint there.
 
 - Gartner (IT) has no FCF, because its capital spending row is not read.
 - A BUY can show a price above its own bull value (NFLX in the check). A rule that acts on this needs a pre-registration.

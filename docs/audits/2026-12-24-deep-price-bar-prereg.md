@@ -125,14 +125,41 @@ The owner approved these changes after the first result. They were written befor
   without a new decision from the owner.
 - The base FCF change was chosen after a look at LULU, so its result for LULU is not independent evidence.
 
-## Second run, not complete (2026-12-25)
+## Result of the second run (2026-12-25)
 
-The Claude usage limit stopped the run after 10 of 16 names. NVDA, ELV, ABT, PFE, LULU and TXT have no result, so no release
-decision is possible. A failed call because of the usage limit is not a parse failure: run those 6 names once.
+The Claude usage limit stopped the run after 10 names. The other 6 ran once after the reset, on the same inputs and prompt.
 
-- 10 of 10 parsed. Verified quotes: 257 of 258. 8 plans and 2 stated reasons (IT: no data; GOOG: assumptions not numbers).
-- Nine of the 10 state the base rate. IT has no growth line. A first reading found no strict rule 4 fault.
-- Different from both old runs: NFLX and TW (BUY to HOLD), IT (HOLD to BUY).
+| Name | Old 1 | Old 2 | New | Price | Bear / base / bull value |
+|---|---|---|---|---|---|
+| NFLX | BUY | BUY | HOLD | 65.59 | 33.79 / 52.77 / 76.38 |
+| INTU | BUY | BUY | BUY | 284.41 | 227.68 / 509.23 / 795.30 |
+| UBER | BUY | BUY | BUY | 61.67 | 59.35 / 115.79 / 180.20 |
+| IT | HOLD | HOLD | BUY | 175.25 | none: no free cash flow in the data |
+| G | HOLD | BUY | BUY | 43.35 | 37.89 / 63.40 / 91.93 |
+| TW | BUY | BUY | HOLD | 126.23 | 68.34 / 114.96 / 179.07 |
+| LMAT | HOLD | HOLD | HOLD | 76.41 | 48.55 / 75.70 / 109.76 |
+| DECK | BUY | BUY | BUY | 76.37 | 64.65 / 124.27 / 180.11 |
+| GOOG | HOLD | HOLD | HOLD | 288.80 | 56.25 / 125.80 / 264.03 |
+| META | HOLD | HOLD | HOLD | 740.27 | 151.19 / 389.49 / 817.47 |
+| NVDA | BUY | BUY | BUY | 141.83 | 62.30 / 151.69 / 390.52 |
+| ELV | HOLD | HOLD | HOLD | | none: insurer |
+| ABT | HOLD | HOLD | HOLD | 108.03 | 44.17 / 63.74 / 92.38 |
+| PFE | HOLD | HOLD | HOLD | 26.71 | 12.48 / 22.13 / 32.01 |
+| LULU | AVOID | HOLD | HOLD | 96.18 | 57.46 / 101.06 / 169.11 |
+| TXT | HOLD | HOLD | HOLD | 82.41 | 49.40 / 82.16 / 119.02 |
+
+- **Rule 1: pass.** 16 of 16 parsed.
+- **Rule 2: pass.** Verified quotes: 427 of 429 (99.5%), against 100% in the old arms.
+- **Rule 3: pass.** 13 plans and 3 stated reasons. A separate formula gave the same values. GOOG had good assumptions, but the
+  model put the plan beside the call. The code now reads both places; the GOOG values in the table come from the saved answer.
+- **Rule 4: pass, with one weak point.** All 14 briefs with a growth line state the base rate. No brief uses a perpetual rate. In
+  NVDA, one thesis sentence says that the price "needs far less than recent growth". The same brief gives the base rate, the company's
+  guidance and the doubt about 10 years, so the brief does not rest on past growth only.
+- **Stop rule: not reached.** 3 of the 8 BUY names are not BUY (NFLX, TW, LMAT). LMAT is also HOLD in both old runs.
+- **Stance changes:** old 1 to old 2: 2. Old 1 to new: 5. Old 2 to new: 3. NFLX, TW and IT differ from both old runs. IT has no
+  growth line, so the new line cannot be the cause there.
+
+The check does not show that the new calls are better. Only the forward scorecard can.
 
 ## After release
 
