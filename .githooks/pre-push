@@ -15,9 +15,9 @@ fi
 
 run() { env -u VIRTUAL_ENV uv run --quiet --extra edgar --extra bot "$@"; }
 failed=""
-run ruff check --quiet src tests >&2 || failed="ruff"
+run ruff check --quiet src tests >&2 || failed=" ruff"
 out=$(run basedpyright 2>&1) || { echo "$out" >&2; failed="$failed basedpyright"; }
 if [ -n "$failed" ]; then
-  echo "pre-push: stopped. Failed: $failed. Fix the errors, commit, and push again." >&2
+  echo "pre-push: stopped. Failed:$failed. Fix the errors, commit, and push again." >&2
   exit 1
 fi

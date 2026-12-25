@@ -144,7 +144,7 @@ def test_pre_push_runs_both_checks(repo):
 @pytest.mark.parametrize("tool", ["ruff", "basedpyright"])
 def test_pre_push_stops_on_a_failed_check(repo, tool):
     r = _push(repo, "a" * 40, UV_FAIL=tool)
-    assert r.returncode == 1 and f"Failed: {tool}" in r.stderr.replace("  ", " ")
+    assert r.returncode == 1 and f"Failed: {tool}" in r.stderr
 
 
 def test_pre_push_ignores_a_branch_deletion(repo):
