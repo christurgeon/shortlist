@@ -187,6 +187,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   caps. `confidence` breaks exact ties only.
 - **Reverse-DCF as a scored leg** — free parameters, no clean backtest; it ships as a `/deep` line.
 - **Estimate dispersion** (Diether, Malloy & Scherbina 2002) — no free per-analyst forecast data.
+- **A PyPI release** — the owner does not want one (2026-12-25). Install from a clone. Reopen: an owner
+  request.
 - **A going-concern language flag** — could not be validated: 0 of 228 names carried the language.
 
 ## Argued by an external review, recorded but not endorsed

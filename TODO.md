@@ -38,15 +38,9 @@ backtest panel, so it needs a new measurement of the affected legs.
 
 # 5. Discoverability (2026-10-19)
 
-- **Publish to PyPI** so `uvx shortlist --demo` works without a clone. The name `shortlist`
-  returned 404 on PyPI on 2026-10-19; check again before you claim it. `pyproject.toml` already
-  has the metadata. Still needed: a trusted-publishing workflow and a README install line.
-  `config.yaml` is read from the repo root (`screen.py --config` default), so an installed
-  wheel needs a packaged default config first.
 - **Add a screenshot** of the Telegram PNG dashboard to the README, and set it as the GitHub
   social preview image (Settings → Social preview; there is no API for it).
 - **Submit to awesome-quant** (`wilsonfreitas/awesome-quant`, Python → fundamental analysis).
-  Do this after the PyPI release so the entry can show an install command.
 
 **Status:** not started. Each step publishes something outside the repo, so each needs the
 owner to approve it.
