@@ -98,3 +98,10 @@ def test_implied_growth_documented():
     assert e is not None
     assert lookup("reverse dcf") is e
     assert "discount rate" in e.text.lower() and "assum" in e.text.lower()
+    assert "10 years" in e.text and "perpetual" not in e.text
+
+
+def test_trade_plan_documented():
+    e = lookup("trade plan")
+    assert e is not None and lookup("buy below") is e
+    assert "not investment advice" in e.text.lower() and "assum" in e.text.lower()

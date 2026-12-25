@@ -10,7 +10,6 @@ chart's `events=splits`, so point-in-time market_cap/PE use the price a live obs
 """
 from __future__ import annotations
 
-import calendar
 import json
 import sys
 from bisect import bisect_right
@@ -18,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
+from .._util import add_months as _add_months
 from .._util import atomic_write_text, finite_number, is_finite_number
 from ..data import yahoo_chart
 
@@ -80,14 +80,6 @@ def parse_chart(raw: Any) -> tuple[list[date], list[float], list[Optional[float]
                         q *= k
             nominal.append(q)
     return dates, closes, nominal
-
-
-def _add_months(d: date, months: int) -> date:
-    m = d.month - 1 + months
-    y = d.year + m // 12
-    m = m % 12 + 1
-    day = min(d.day, calendar.monthrange(y, m)[1])
-    return date(y, m, day)
 
 
 @dataclass

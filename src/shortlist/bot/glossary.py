@@ -383,14 +383,15 @@ GLOSSARY: list[Entry] = [
           "Undefined for financials (masked)."),
     Entry("implied growth", "Finance concepts",
           ("reverse dcf", "price implied growth"),
-          "The perpetual free-cash-flow growth today's price already assumes: "
-          "a one-stage reverse DCF, solved as discount rate minus normalized "
-          "FCF ÷ market cap. Above the realized growth beside it, the price "
-          "needs acceleration; below it, the price expects a fade. The "
-          "discount rate is an assumption shown with the number; a rate too "
-          "low to mean much reads 'distressed', and 'latest FCF above base' "
-          "means the base may understate today's cash flow. Here: "
-          "research-only context, never scored."),
+          "The constant yearly free-cash-flow growth that today's price needs "
+          "for 10 years, with 3% a year after that: a two-stage reverse DCF, "
+          "solved so that the present value equals the market cap. The "
+          "discount rate is an assumption shown with the number. The cash "
+          "flow base is the median of the last positive years; 'latest FCF "
+          "above/below base' adds the rate on the latest year. Past growth over a "
+          "few years does not show that growth will last 10 years, and a high "
+          "rate alone does not show overvaluation. The range is -50% to 100%. "
+          "Research-only context, never scored."),
     Entry("PEG", "Finance concepts", ("peg ratio",),
           "P/E ratio ÷ expected earnings growth: what you pay per unit of "
           "growth. Below ~1 is the classic 'growth at a reasonable price' "
@@ -503,6 +504,14 @@ GLOSSARY: list[Entry] = [
           "tripped gate can only push it more bearish, and thin data caps "
           "conviction. Screening TRIAGE — where to spend your own research "
           "time — not investment advice, and not a backtested signal."),
+    Entry("trade plan", "Report mechanics", ("buy below", "loss case", "review by"),
+          "Shown under a /deep Buy or Strong Buy. The model assumes a bear, a "
+          "base and a bull rate of free-cash-flow growth for 10 years. Code "
+          "computes the value per share of each one at a 10% yearly return. "
+          "'Loss case' is the bear value against the price, 'buy below' is the "
+          "base value, and 'review by' is 6 months after the call or an "
+          "earlier event. Code checks the arithmetic, not the assumptions. "
+          "The plan never changes the call. Not investment advice."),
     Entry("gated", "Report mechanics", (),
           "At least one hard gate tripped (negative FCF, over-leverage, "
           "sub-scale market cap, heavy insider selling) — the name is "

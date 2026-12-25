@@ -208,22 +208,24 @@ def _signed_pct(x: float) -> str:
 
 
 def _implied_growth_text(mvm: MetricsVM) -> "str | None":
-    """Price-implied perpetual FCF growth beside realized revenue CAGR, or None when
-    reverse_dcf abstains — e.g. '+9%/yr perpetual FCF vs +6% rev CAGR · 10% disc'.
+    """The FCF growth that the price needs beside realized revenue CAGR, or None when
+    reverse_dcf abstains — e.g. '+14%/yr FCF for 10 yrs, then 3%, vs +6% past rev CAGR · 10% disc'.
     The discount rate is a config prior, so it always travels with the number."""
     ig = getattr(mvm, "implied_growth", None)
     if ig is None:
         return None
-    disc = f"{ig.disc * 100:.0f}% disc"
-    if ig.distressed:
-        return f"distressed (below {ig.floor * 100:.0f}%/yr) · {disc}"
-    txt = f"{_signed_pct(ig.rate)}/yr perpetual FCF"
+    from ...research.reverse_dcf import pct, rate_text
+    t = ig.terms
+    txt = (f"{rate_text(ig.rate, decimals=0, sign=True)}/yr FCF for {t.years} yrs, "
+           f"then {pct(t.terminal)}")
     cagr = getattr(mvm, "revenue_cagr", None)
     if cagr is not None:
-        txt += f" vs {_signed_pct(cagr)} rev CAGR"
-    txt += f" · {disc}"
-    if ig.run_rate_understated:
-        txt += " · latest FCF above base"
+        txt += f", vs {_signed_pct(cagr)} past rev CAGR"
+    txt += f" · {pct(t.disc)} disc"
+    if ig.latest_rate is not None:
+        latest = rate_text(ig.latest_rate, decimals=0, sign=True)
+        side = "above" if ig.base.above_base else "below"
+        txt += f" · latest FCF {side} base: {latest}/yr on it"
     return txt
 
 
@@ -373,6 +375,11 @@ def _call_html(h, a, composite: "float | None" = None) -> list[str]:
     if a.call_decided_without:
         out.append(h.raw("p", "<b>Decided without:</b> " + h.esc("; ".join(a.call_decided_without)),
                          _class="muted"))
+    if a.call_plan:
+        from ...research.trade_plan import HEADING
+        out.append(h.raw("div", h.tag("b", HEADING) +
+                         h.raw("ul", "".join(h.tag("li", x) for x in a.call_plan)),
+                         _class="block"))
     return out
 
 
@@ -671,6 +678,9 @@ class _Research:
                 line = a.takeaway or a.bull_case
                 out.append(f"📝 {ld.ticker}: {line[:160]}" if line else f"📝 {ld.ticker}")
             if detail is Detail.FULL:
+                if a.call_plan:
+                    from ...research.trade_plan import HEADING
+                    out += [f"   🧭 {HEADING}:", *(f"      {x}" for x in a.call_plan)]
                 if a.takeaway and a.takeaway != line:
                     out.append(f"   {a.takeaway}")
                 for c in a.reconciliation:

@@ -207,6 +207,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-24 | `2026-12-24-deep-price-bar-prereg.md` — the `/deep` growth line compared a perpetual rate with recent growth, so prices looked easy to justify. Replaces it with the growth needed for 10 years, adds a trade plan to a BUY, and fixes the check before release | pre-registration |
 | 2026-12-24 | `2026-12-24-insider-prereg.md` — does the `insider` leg (0.135) earn its weight, and the `heavy_insider_selling` gate its power to remove a name? Finnhub history plus SEC Form 4 data, both universes, one run. The weight stays, unproven; the gate becomes a flag. Also: the live MSPR window was whole calendar years | pre-registration + verdict |
 | 2026-12-23 | `2026-12-23-backtest-broken-series.md` — CHRD's bankruptcy relisting (258x in one day) inflated small/mid quantile spreads; forward windows across a ≥ 5x one-day gain now abstain. Also: the composite's free-backtest power limit, and the open measurement list (insider via DERA, survivorship-free universe, sector-neutral IC) | evidence |
 | 2026-12-23 | `2026-12-23-sue-source-agreement.md` — the three SUE checks for the enabling PR, made before the evaluation and without returns: the Finnhub sign is right (n=2), Finnhub and Alpha Vantage surprises disagree (same sign 84%), the live anchor is close but not the same | measurement |

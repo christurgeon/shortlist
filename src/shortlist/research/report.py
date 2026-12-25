@@ -147,6 +147,10 @@ def _call_md(a):
     if c.conviction_capped and not c.stance_clamped:
         was = f" (the model said {c.model_conviction.title()})" if c.model_conviction else ""
         block.append(f"- _Conviction capped by data coverage / corroboration{was}._")
+    from . import trade_plan
+    plan = trade_plan.lines(c.plan, c.stance)
+    if plan:
+        block += ["", f"### {trade_plan.HEADING}", *(f"- {x}" for x in plan)]
     return badge, block
 
 

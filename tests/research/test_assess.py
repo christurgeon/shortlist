@@ -1,3 +1,4 @@
+import pytest
 import json
 
 from shortlist.research.assess import assess
@@ -611,7 +612,7 @@ def _dcf_card():
 
 
 _RDCFG = {"enabled": True, "discount_rate": 0.10, "base_years": 3,
-          "run_rate_flag_ratio": 1.5, "display_floor": -0.50}
+          "run_rate_flag_ratio": 1.5}
 
 
 def test_quant_context_includes_reverse_dcf_line():
@@ -638,12 +639,50 @@ def test_reverse_dcf_line_excluded_from_haystack():
     from shortlist.research.prompt import _quant_context
     from shortlist.research.models import FilingBundle, FilingText
     line = _quant_context(_dcf_card(), "", _RDCFG)
-    assert "perpetual FCF growth" in line
+    assert "Price-implied FCF growth" in line
     tenk = FilingText("AAPL", "acc", "2025-10-31", business="b", mda="m",
                       risk_factors="r")
     bundle = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc",
                           filing_date="2025-10-31")
-    assert "perpetual FCF growth" not in bundle.haystack()
+    assert "Price-implied FCF growth" not in bundle.haystack()
+    assert "ase rate" not in bundle.haystack()
+
+
+@pytest.mark.parametrize("bucket", ["financials", "insurer", "reit"])
+def test_reverse_dcf_line_abstains_for_a_sector_where_fcf_has_no_meaning(bucket):
+    from shortlist.research.prompt import _quant_context
+    card = _dcf_card()
+    card.sic_bucket = bucket
+    assert "Price-implied FCF growth:" not in _quant_context(card, "", _RDCFG)
+
+
+def test_reverse_dcf_line_carries_the_base_rate_of_the_table():
+    from shortlist.research import expectations
+    from shortlist.research.prompt import _quant_context
+    card = _dcf_card()
+    for row, end, revenue in zip(card.metrics.financial_series, ("2026-06-30", "2025-06-30"),
+                                 (1.5e9, 1.2e9), strict=False):
+        row.update(period_end=end, revenue=revenue)
+    base_rate = expectations.card_base_rate(card)
+    assert "firm-years" in base_rate and base_rate in _quant_context(card, "", _RDCFG)
+
+
+def test_a_failed_base_rate_does_not_cost_the_line(monkeypatch, capsys):
+    from shortlist.research import expectations
+    from shortlist.research.prompt import _quant_context
+
+    def boom(*args):
+        raise KeyError("cells")
+    monkeypatch.setattr(expectations, "base_rate_line", boom)
+    assert "No base rate is available" in _quant_context(_dcf_card(), "", _RDCFG)
+    assert "base rate failed" in capsys.readouterr().err
+
+
+def test_system_prompt_price_bar_clause_is_neutral():
+    from shortlist.research.prompt_text import SYSTEM_PROMPT
+    assert "is not proof of a low bar" in SYSTEM_PROMPT
+    assert "A high rate is not proof of overvaluation" in SYSTEM_PROMPT
+    assert "perpetual" not in SYSTEM_PROMPT and "high bar as a red flag" not in SYSTEM_PROMPT
 
 
 # --- 2026-08-04 deep-brief assessment fixes (docs/audits/2026-08-04-deep-brief-assessment.md) ---

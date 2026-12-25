@@ -8,13 +8,13 @@ from . import analyst_revision as analyst_revision_ctx
 from . import beneish as beneish_ctx
 from . import controls as controls_mod
 from . import earnings as earnings_ctx
+from . import expectations, reverse_dcf
 from . import gov_contracts as gov_contracts_ctx
 from . import inventory as inventory_ctx
 from . import lobbying as lobbying_ctx
 from . import options as options_ctx
 from . import peers as peers_ctx
 from . import proxy as proxy_ctx
-from . import reverse_dcf
 from .coverage_caveat import coverage_caveats
 from .models import FilingBundle
 
@@ -277,9 +277,17 @@ def _fmt_mcap(v: float) -> str:
     return f"${v / 1e6:,.0f}M"
 
 
-def _fcf_col(series) -> list:
-    """Newest-first free_cash_flow column from a financial_series, None-safe."""
-    return [row.get("free_cash_flow") for row in (series or [])]
+def _price_implied_line(card, m, cfg: Optional[dict]) -> str:
+    """The price-implied growth line with its base rate, or "" to omit. FCF does not measure
+    what an owner can take out of a bank, an insurer or a REIT, so those get none."""
+    if getattr(card, "sic_bucket", None) in expectations.MASKED_BUCKETS:
+        return ""
+    ig = reverse_dcf.implied_growth(
+        reverse_dcf.fcf_column(getattr(m, "financial_series", None)),
+        getattr(m, "market_cap", None), cfg)
+    if ig is None:
+        return ""
+    return reverse_dcf.format_line(ig, expectations.card_base_rate(card))
 
 
 def _price_trend_line(m) -> str:
@@ -353,10 +361,9 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
         if series_block:
             lines.append(series_block)
         if rdcfg:
-            ig = reverse_dcf.implied_growth(
-                _fcf_col(series), getattr(m, "market_cap", None), rdcfg)
-            if ig is not None:
-                lines.append(reverse_dcf.format_line(ig))
+            implied_line = _price_implied_line(card, m, rdcfg)
+            if implied_line:
+                lines.append(implied_line)
         for (mod, _), cfg in zip(CONTEXT_LINES, (gcfg, lbcfg, ecfg, invcfg, arcfg, bmcfg),
                                  strict=True):
             line = mod.context_line(m, cfg)

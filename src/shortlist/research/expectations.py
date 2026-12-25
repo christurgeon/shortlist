@@ -1,5 +1,6 @@
 """Lines that CODE adds to the "Industry and expectations" section: the matching consensus,
-vendor multiples, base rates and industry data. The model never sees them.
+vendor multiples, base rates and industry data. The model sees only the base rate, in the
+price-implied growth line of the prompt (research/prompt.py).
 
 `add_context` never raises; a failed source only costs its own line.
 """
@@ -145,11 +146,20 @@ def _class_text(i: int, edges: list[float], show: Callable[[float], str]) -> str
     return f"over {show(edges[-1])}" if i == len(edges) else f"{show(edges[i - 1])} to {show(edges[i])}"
 
 
+def table_source() -> str:
+    """The text of the committed table, or "" when it cannot be read. The brief cache key
+    hashes it, so it must not raise."""
+    try:
+        return _TABLE_PATH.read_text()
+    except (OSError, ValueError):
+        return ""
+
+
 def load_base_rates() -> dict:
     """The committed table, or {} when it cannot be read."""
     try:
-        table = json.loads(_TABLE_PATH.read_text())
-    except (OSError, ValueError):
+        table = json.loads(table_source())
+    except ValueError:
         return {}
     return table if isinstance(table, dict) else {}
 
@@ -188,6 +198,17 @@ def _last_growth(card: Any) -> tuple[Optional[float], Optional[float]]:
     if len(rows) < 2 or rows[1][1] <= 0 or not 330 <= (rows[0][0] - rows[1][0]).days <= 400:
         return None, None
     return rows[0][1], rows[0][1] / rows[1][1] - 1
+
+
+def card_base_rate(card: Any) -> str:
+    """`base_rate_line` for one ScoreCard's latest fiscal year. Never raises: a bad table must
+    not cost the brief."""
+    try:
+        return base_rate_line(*_last_growth(card), getattr(card, "sic_bucket", None),
+                              load_base_rates())
+    except Exception as e:  # noqa: BLE001
+        log_abstain("base rate failed", str(getattr(card, "ticker", "?")), e)
+        return ""
 
 
 # ---------------------------------------------------------------- industry data
@@ -280,7 +301,7 @@ def add_context(section: IndustrySection, card: Any, estimates: Optional[list[di
         return [x for x in lines if bucket not in MASKED_BUCKETS or not x.startswith("ROIC")]
 
     def base_rate() -> list[str]:
-        line = base_rate_line(*_last_growth(card), bucket, load_base_rates())
+        line = card_base_rate(card)
         return [line] if line else []
 
     ticker = str(getattr(card, "ticker", "") or "").upper()

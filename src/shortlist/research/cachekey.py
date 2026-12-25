@@ -61,12 +61,13 @@ _PROMPT_MODULES = ("assess", "payload", "grounding", "prompt_text", "prompt", "g
                    "gov_contracts", "lobbying", "earnings", "inventory", "riskdiff",
                    "analyst_revision", "options", "earnings_moves", "controls",
                    "filings", "textsim", "eightk", "notes", "durability", "news",
-                   "peers", "beneish")
+                   "peers", "beneish", "expectations", "trade_plan")
 
 # Excluded from the config hash: output_root is a filesystem path, not prompt
 # content; cache's own values already move the key mechanically; consensus and transcript
 # are display-only sections computed after the model call; industry has its own record and
-# fingerprint (research/industry_fetch.py), so its modules are not in _PROMPT_MODULES.
+# fingerprint (research/industry_fetch.py). Of its modules only `expectations` is in
+# _PROMPT_MODULES, because the prompt prints its base rate.
 _CONFIG_SKIP = ("output_root", "cache", "consensus", "transcript", "industry")
 
 
@@ -84,8 +85,10 @@ def _module_sources() -> str:
     # the committed table. `table_source()` returns "" when the table cannot be read, so a
     # missing table cannot trip the whole-fingerprint fallback below.
     from .. import durability, durability_profile
+    from . import expectations
     out += [inspect.getsource(durability), inspect.getsource(durability_profile),
-            durability_profile.table_source()]
+            durability_profile.table_source(),
+            expectations.table_source()]     # the base rate in the price-implied growth line
     return "\n".join(out)
 
 

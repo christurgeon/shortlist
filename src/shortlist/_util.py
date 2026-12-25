@@ -1,5 +1,6 @@
 """Tiny dependency-free helpers shared across both stacks (screener + harness)."""
 
+import calendar
 import math
 import os
 import threading
@@ -65,6 +66,12 @@ def fiscal_year(end: Any) -> Optional[int]:
         return period_month(date.fromisoformat(str(end)[:10]))[0]
     except ValueError:
         return None
+
+
+def add_months(d: date, months: int) -> date:
+    """The same day `months` later, or the last day of a shorter month."""
+    y, m = divmod(d.year * 12 + d.month - 1 + months, 12)
+    return date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1]))
 
 
 def utc_today() -> date:

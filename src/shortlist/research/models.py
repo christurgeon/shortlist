@@ -310,6 +310,34 @@ class Thesis:
 
 
 @dataclass
+class PlanCase:
+    growth: Optional[float] = None        # yearly FCF growth as a fraction, from the model
+    reason: str = ""                      # from the model
+    value: Optional[float] = None         # computed value per share
+
+
+@dataclass
+class TradePlan:
+    """The model's growth assumptions and what code computed (research/trade_plan.py). Stored
+    for every stance; shown only for a final buy."""
+    bear: PlanCase = field(default_factory=PlanCase)
+    base: PlanCase = field(default_factory=PlanCase)
+    bull: PlanCase = field(default_factory=PlanCase)
+    review_event: str = ""                # from the model
+    review_event_date: str = ""           # from the model, YYYY-MM-DD or ""
+    # Python-owned, never from the model:
+    review_by: str = ""                   # YYYY-MM-DD
+    price: Optional[float] = None
+    market_cap: Optional[float] = None
+    fcf_base: Optional[float] = None
+    fcf_is_latest: bool = False           # else the median of the last positive years
+    discount_rate: Optional[float] = None
+    years: int = 0
+    terminal_growth: Optional[float] = None
+    not_shown: str = ""                   # why there are no values; "" when there are
+
+
+@dataclass
 class ScreeningCall:
     stance: str = "HOLD"                  # one of STANCES (post-clamp)
     conviction: str = "LOW"               # one of CONVICTIONS (post-cap)
@@ -333,6 +361,8 @@ class ScreeningCall:
     # or the brief is older; readers must treat both the same (omit the line).
     model_stance: Optional[str] = None       # pre-clamp stance, set iff stance_clamped
     model_conviction: Optional[str] = None   # pre-cap conviction, set iff conviction_capped
+    # None when `research.reverse_dcf` is off and on briefs from before it existed.
+    plan: Optional[TradePlan] = None
 
 
 def _screening_call(payload: dict) -> Optional[ScreeningCall]:
