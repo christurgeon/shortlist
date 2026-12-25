@@ -61,8 +61,9 @@ was kept: the rule applied is NOT "negative sign means disable" — risk's large
 5-6x moat's, and moat describes what the funnel screens for while risk was a tilt pending
 validation. That second reason is a judgement; the note says so. **Survivorship bias works
 against both legs** (dead names were high-vol and low-moat), so read the result as "not
-demonstrated on this data", not "low vol underperforms". Reopen only on a survivorship-free
-universe. Measured
+demonstrated on this data", not "low vol underperforms". A universe with dead names was tested
+once on 2026-12-25: the IC is positive in both size groups, but it passes only in small caps, so the
+verdict is inconclusive (`2026-12-25-pit-price-universe-verdict.md`). Measured
 in the same run and NOT acted on: momentum rebuilt from the residual leg alone beats the
 shipped momentum axis on small/mid (paired t 1.3–1.5 at h≤6) but not on large cap, so
 momentum is unchanged; and `pe_vs_history` changes sign between universes.

@@ -34,7 +34,10 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 ### Scoring legs and weights
 
 - **risk-tilt** — `risk` weighted 0.0 (2026-09-25): standalone XS rank IC negative on both
-  universes at every horizon. Reopen: a survivorship-free universe. → `2026-09-25-risk-tilt-disable.md`
+  universes at every horizon. Re-tested with dead names (2026-12-25, pre-registered): **inconclusive**, small caps
+  t 2.5, large caps t 0.8. Reopen: prices before 2016 or dates after 2026-10. → `2026-12-25-pit-price-universe-verdict.md`
+- **momentum-pit** — `momentum` keeps 0.08, **unproven** (2026-12-25, pre-registered): IC positive in both size groups
+  with dead names, but t ≤ 1.1 at h = 1. Reopen: as `risk-tilt`. → `2026-12-25-pit-price-universe-verdict.md`
 - **moat-weight** — `moat` keeps 0.18 (2026-10-15, pre-registered): IC negative but never past
   t −0.70; dropping it moves the composite ≤ 0.007. → `2026-10-15-moat-weight.md`
 - **accruals** — stays disabled: re-measured on both universes 2026-07-18, bit-for-bit the same.
@@ -216,6 +219,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-25 | `2026-12-25-pit-price-universe-verdict.md` — `risk` and `momentum` on ~6,600 names that include 2,144 later-dead ones, 2017-09 to 2026-10. Both inconclusive; survivors alone understate `risk` | verdict |
 | 2026-12-25 | `2026-12-25-value-pe-prereg.md` — should `pe_vs_history` use the EPS of the last 12 months and not of the last fiscal year? Paired rank IC on both universes, one run. No rule passed; the score does not change | pre-registration + verdict |
 | 2026-12-25 | `2026-12-25-deep-decision-prereg.md` — does a second `/deep` call that also sees the consensus, the earnings call, the guidance, the industry and the news do better than the screening call? Forward only, paired on the same brief | pre-registration |
 | 2026-12-24 | `2026-12-24-deep-price-bar-prereg.md` — the `/deep` growth line compared a perpetual rate with recent growth, so prices looked easy to justify. Replaces it with the growth needed for 10 years, adds a trade plan to a BUY, and fixes the check before release | pre-registration |

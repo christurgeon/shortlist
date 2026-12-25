@@ -61,6 +61,14 @@ neither of the others can reach — SUE above all — so it stays **guarded** un
 `shortlist-accumulate` clears both trust floors. Yahoo full daily history is fetched via
 `period1=0` epoch params — **never `range=max`**, which silently degrades to quarterly bars.
 
+## Point-in-time price universe (`backtest/pit_run.py`)
+
+This universe includes names that later stopped trading. Archived SEC ticker files give the names at each past
+date, and Alpaca gives the bars. `backtest/pit_universe.py` holds the membership and exit rules. The
+stages are `fetch`, `universe`, `check` and `run`. It measured `risk` and `momentum` once, and the rules
+permit no second run (`docs/audits/2026-12-25-pit-price-universe-verdict.md`). The cache is `.cache/alpaca/`. Never
+commit it: the Alpaca terms do not allow redistribution.
+
 ## XBRL source: fundamental-axis IC without waiting (`--source xbrl`)
 
 `XbrlSignalSource` (`backtest/signals.py`) reconstructs the quality / moat / growth / value

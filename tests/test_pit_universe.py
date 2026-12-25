@@ -244,6 +244,8 @@ def _fill(db):
 
 def test_every_stage_on_synthetic_bars(tmp_path, monkeypatch):
     monkeypatch.setattr(pit, "LARGE_N", 5)
+    # The guard reads the peak of the whole test process, not of this stage.
+    monkeypatch.setattr(pit_run, "MAX_RSS_MB", float("inf"))
     from shortlist.config import load_config
     config = load_config(Path(__file__).parents[1] / "config.yaml")
     db = pit_run.open_store(tmp_path)
@@ -266,3 +268,9 @@ def test_every_stage_on_synthetic_bars(tmp_path, monkeypatch):
     assert dict(db.execute("select symbol, max(ended) from member group by symbol")) == {
         **dict.fromkeys(LIVE, 0), "DEAD": 1, "SOLD": 1}
     assert set(out["verdict"]) == {"risk", "momentum"}
+
+
+def test_memory_guard_stops(monkeypatch):
+    monkeypatch.setattr(pit_run, "MAX_RSS_MB", 1)
+    with pytest.raises(SystemExit, match="peak memory"):
+        pit_run._guard_memory()

@@ -23,18 +23,6 @@ Ideas that are not yet work items live in `docs/ROADMAP.md`.
 
 ---
 
-# 8. Point-in-time price universe (2026-12-24)
-
-Pass rules: `docs/audits/2026-12-24-pit-price-universe-prereg.md`. Design and data traps:
-`docs/audits/2026-12-24-alpaca-free-plan.md`.
-
-- After approval: build the Alpaca client, the universe and the exit rule, then run the test once.
-
-**Status:** the rules are fixed. The build waits for the owner's approval. No build starts before that. Delete
-this entry when the verdict is recorded.
-
----
-
 # 10. Capital spending rows that are still not read (2026-12-25)
 
 - **Split capital spending.** `_edgar_facts.py:_row_capex` reads one row. Churchill Downs (CHDN) and
