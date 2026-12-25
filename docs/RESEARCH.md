@@ -500,6 +500,31 @@ The guard *input* (confidence) is snapshotted next to the guard *output*
 (`conviction_capped`), so a later retrospective can attribute a conviction to a rule instead
 of inferring it. Tune under `config.yaml: research.screening_call`.
 
+### The decision section
+
+Set by `research.decision.enabled` (`research/decision.py`). The section **"Decision — from all the
+evidence, not yet verified"** is a second call. The screening call sees the filings, the screen data and
+the peer table. The decision also sees the consensus, the earnings-call points, the guidance table, the
+industry points and the news.
+
+- **How it runs.** Last, after the industry section, with one model call and no vendor request. Code numbers each fact
+  (`E1`, `E2`, …) and the model cites those numbers. The prompt does not give it the screening call, its
+  rationale, its plan or the takeaway, so that it does not copy them.
+- **What code checks.** An item without a valid number is dropped and counted. A change must cite a newer
+  source. A view against the consensus must cite the consensus or a guidance row, else it reads "cannot tell".
+  An answer without a valid stance or without one "wrong if" item is refused. Code does **not** check that a
+  source supports the point.
+- **What bounds it.** `guards.py:apply_guards`, then the trade plan on the decision's own growth
+  assumptions. One more rule: a buy above the plan's own base value becomes HOLD.
+- **What it is not.** Not a score, gate or flag. The prompt, the screening call and the brief's cache key are identical
+  with the section on or off.
+- **Storage.** A `<key>.decision.json` file beside the brief, with all the evidence, and a marked block above the
+  screening call in the `.md`. The call is under `call`, not `screening_call`, so that `shortlist-calls`
+  does not mix the two. New evidence or a new version runs it again; a failed run never replaces a shown decision.
+- **Abstention.** With none of the five newer sources, or with too little time, it says so. Missing sources are named.
+- **Trust.** It has no track record. Pass rules: `docs/audits/2026-12-25-deep-decision-prereg.md`.
+  Score it with `shortlist-calls --decisions`.
+
 ### The trade plan
 
 The model's `call` object also carries a `plan` for every stance: a bear, a base and a bull

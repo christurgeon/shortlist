@@ -1,0 +1,59 @@
+# 2026-12-25 — pre-registration: is the `/deep` decision better than the screening call?
+
+Status: **pre-registered, not yet measured.** The author wrote these rules before any decision had a
+forward return. Tool: `shortlist-calls --decisions` (`backtest/calls.py`).
+
+## The question
+
+The screening call sees the filings, the screen data and the peer table. It does not see the consensus, the
+earnings call, the guidance, the industry read or the news, although the brief shows them. The decision section
+(`research/decision.py`) makes a second call from all of it. The reason for the change is this gap in the
+evidence, not a result of `shortlist-calls`.
+
+The screening call, its prompt and its guards do not change. Its own pre-registration
+(`2026-12-13-deep-call-scorecard-prereg.md`) stays in force.
+
+## Method, fixed before any result
+
+- **Population.** Each shown decision under `research.output_root`, for all versions. Forward only: the model's
+  training data can include past prices.
+- **Entry, exit, return, independence, delisting and t-statistic.** As in the 2026-12-13 note. The entry follows the
+  decision's own `as_of` date.
+- **Bullish** is STRONG_BUY or BUY, after the guards.
+- **The value rule is part of the decision.** A buy above the plan's own base value becomes HOLD. No other threshold
+  comes from this plan.
+
+## Evaluation and pass rules (h = 6)
+
+Evaluate each test **once**, on the first run that has enough matured calls. Earlier runs are diagnostics.
+
+1. **Validity.** `lost_share` ≤ 10%. Above that, the result is invalid.
+2. **Primary: is the decision a buy signal?** At least 30 bullish and 30 non-bullish calls. Pass: `bullish minus rest`
+   > 0 with clustered t ≥ 2.
+3. **Paired: is it better than the screening call?** At least 30 calls where exactly one of the two is bullish. The excess
+   return counts with its sign when the decision is the bullish one, and with the opposite sign when it is not. Pass:
+   mean > 0 with clustered t ≥ 2.
+4. **Report, do not test:** the share of bullish decisions, how often a bullish decision made money, the conviction rows,
+   and the calls that the value rule changed.
+
+## What a result means
+
+| Result | Action |
+|---|---|
+| Rule 3 passes | The decision replaces the screening call as the main call |
+| Rule 3 has t ≤ 0 | The decision stops leading the report. Remove it, unless rule 2 passes |
+| Rule 2 passes | Remove the words "not yet verified" |
+| Rule 2 has t ≤ 0 | The decision is not a buy signal. It stays a reading aid, or it is removed |
+| t between 0 and 2 | Inconclusive. Continue to collect calls |
+
+Until rule 2 passes, the section says "not yet verified". Do not change the prompt, the value rule or the guards
+because of an interim result. A change for another reason needs a dated amendment here.
+
+## Known limits
+
+- **It can take years.** The two calls share most of their evidence, so they will often agree. Rule 3 can need much more
+  time than rule 2.
+- The decision reads the brief, which the same type of model wrote. The two calls are not independent.
+- The user chooses the names. Rules 2 and 3 compare calls inside that choice.
+- News headlines are unattributed claims, and a headline can try to influence the model. The model has no tools, the
+  answer has a fixed shape, and one headline must not outweigh the other evidence. This lowers the risk but does not remove it.

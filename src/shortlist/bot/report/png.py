@@ -75,8 +75,8 @@ def render_glance(vm: ReportVM) -> bytes:
         d.text((left + bw + 6 * s, ry + 6 * s), f"{ld.composite:.0f}", font=f_cell, fill=FG)
         a = ld.assessment
         if a is not None and a.call_stance:
-            pcol = stance_to_rgb(a.call_stance)
-            label = a.call_label or a.call_stance
+            pcol = stance_to_rgb(a.lead_stance)
+            label = a.lead_label or a.lead_stance
             bb = d.textbbox((0, 0), label, font=f_cell)
             tw = bb[2] - bb[0]
             px2 = _W * s - pad

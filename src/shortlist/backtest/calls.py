@@ -4,7 +4,8 @@ Reads the JSON records under `research.output_root`. A call enters at the first 
 strictly after its `as_of` date and exits at the last close on or before entry + h
 months. Returns use adjusted closes (dividends included) for the stock and for SPY over
 the same dates. One call per ticker per non-overlapping h-month window counts.
-Pass rules: `docs/audits/2026-12-13-deep-call-scorecard-prereg.md`.
+Pass rules: `docs/audits/2026-12-13-deep-call-scorecard-prereg.md`. With `--decisions` it scores
+the decision section instead: `docs/audits/2026-12-25-deep-decision-prereg.md`.
 """
 from __future__ import annotations
 
@@ -48,6 +49,7 @@ class Call:
     model_stance: Optional[str] = None   # pre-clamp stance; set only when a gate clamped it
     composite: Optional[float] = None
     prompt: str = ""                     # prompt fingerprint from the record's cache key
+    brief_stance: str = ""               # decisions only: the screening call of the same brief
 
 
 @dataclass(frozen=True)
@@ -105,6 +107,28 @@ def load_calls(root: str | Path) -> list[Call]:
             composite=float(comp) if is_finite_number(comp) else None,
             prompt=m.group(1) if m else "",
         ))
+    return calls
+
+
+def load_decisions(root: str | Path) -> list[Call]:
+    """Every shown decision under `root/<TICKER>/*.decision.json`; `prompt` is its version."""
+    calls: list[Call] = []
+    for path in sorted(Path(root).glob("*/*.decision.json")):
+        try:
+            rec = json.loads(path.read_text(encoding="utf-8"))
+            call = rec["call"]
+            if rec["status"] != "shown" or call["stance"] not in STANCES:
+                continue
+            as_of = date.fromisoformat(str(rec["as_of"])[:10])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        comp = call.get("composite")
+        calls.append(Call(
+            ticker=str(rec.get("ticker") or path.parent.name).upper(), as_of=as_of,
+            stance=call["stance"], conviction=str(call.get("conviction") or ""),
+            model_stance=call.get("model_stance") if call.get("stance_clamped") else None,
+            composite=float(comp) if is_finite_number(comp) else None,
+            prompt=str(rec.get("version") or ""), brief_stance=str(rec.get("brief_stance") or "")))
     return calls
 
 
@@ -219,6 +243,23 @@ def monthly_diff(outs: list[Outcome], is_a: Callable[[Call], bool]) -> Optional[
     return {"mean": mean(diffs), "months": len(diffs), "t": st.t_stat if st else None}
 
 
+def disagreement(outs: list[Outcome]) -> Optional[dict]:
+    """The paired test: calls where exactly one of the decision and the screening call was
+    bullish. The excess counts as is when the decision was the bullish one, and with the
+    opposite sign when it was not. t runs over the entry-month means."""
+    by: dict[str, list[float]] = defaultdict(list)
+    for o in outs:
+        bull = o.call.stance in BULLISH
+        if o.call.brief_stance and bull != (o.call.brief_stance in BULLISH):
+            by[o.entry.strftime("%Y-%m")].append(o.excess if bull else -o.excess)
+    if not by:
+        return None
+    means = [mean(v) for v in by.values()]
+    st = aggregate_ic(means) if len(means) > 1 else None
+    return {"mean": mean(means), "n": sum(map(len, by.values())), "months": len(by),
+            "t": st.t_stat if st else None}
+
+
 def rank_ic(outs: list[Outcome], key: Callable[[Call], Optional[float]]) -> Optional[dict]:
     pairs = [(key(o.call), o.excess) for o in outs if key(o.call) is not None]
     if len(pairs) < 3:
@@ -253,6 +294,8 @@ def score(calls: list[Call], hists: dict[str, PriceHistory], spy: PriceHistory,
             "composite_ic": rank_ic(outs, lambda c: c.composite),
             "buckets": [asdict(b) for b in summarize(outs)],
         }
+        if any(c.brief_stance for c in kept):
+            out["horizons"][str(h)]["vs_brief"] = disagreement(outs)
     open_outs = [o for c in latest(calls)
                  if (o := outcome(c, hists.get(c.ticker), spy, None)[1]) is not None]
     out["to_date"] = {"note": "latest call per ticker, marked to the latest close; "
@@ -280,13 +323,19 @@ def render(report: dict) -> str:
     for h, v in report["horizons"].items():
         bvr = v["bull_vs_rest"] or {}
         sic, cic = v["stance_ic"] or {}, v["composite_ic"] or {}
+        paired = ""
+        if "vs_brief" in v:
+            d = v["vs_brief"] or {}
+            paired = (f"\n  decision against screening call, where they differ: "
+                      f"{_pct(d.get('mean'))} over {d.get('n', 0)} calls, "
+                      f"{d.get('months', 0)} months, t {_num(d.get('t'))}")
         sections.append((
             f"{h}m: counted {v['counted']}, matured {v[MATURED]}, delisted {v[DELISTED]}, "
             f"pending {v[PENDING]}, no history {v[NO_HISTORY]} "
             f"(lost {_pct(v['lost_share'])})\n"
             f"  bullish minus rest {_pct(bvr.get('mean'))} over {bvr.get('months', 0)} "
             f"months, t {_num(bvr.get('t'))}; rank IC stance {_num(sic.get('ic'), '{:+.3f}')}"
-            f", composite {_num(cic.get('ic'), '{:+.3f}')} (n {cic.get('n', 0)})",
+            f", composite {_num(cic.get('ic'), '{:+.3f}')} (n {cic.get('n', 0)}){paired}",
             v["buckets"]))
     sections.append(("To date (" + report["to_date"]["note"] + ")",
                      report["to_date"]["buckets"]))
@@ -316,6 +365,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--horizons", default="1,3,6,12", help="months, comma separated")
     ap.add_argument("--since", help="only calls on or after YYYY-MM-DD")
     ap.add_argument("--prompt", help="only calls with this prompt fingerprint")
+    ap.add_argument("--decisions", action="store_true",
+                    help="score the decision section, not the screening call")
     ap.add_argument("--cache-dir", dest="cache_dir", default=CACHE_DIR)
     ap.add_argument("--json", action="store_true")
     return ap
@@ -345,7 +396,7 @@ def main(argv=None) -> int:
         print("--horizons takes positive integer months, e.g. 1,3,6", file=sys.stderr)
         return 2
     root = args.root or _root_from_config(args.config)
-    calls = [c for c in load_calls(root)
+    calls = [c for c in (load_decisions if args.decisions else load_calls)(root)
              if (since is None or c.as_of >= since)
              and (args.prompt is None or c.prompt == args.prompt)]
     if not calls:

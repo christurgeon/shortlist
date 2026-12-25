@@ -65,10 +65,11 @@ _PROMPT_MODULES = ("assess", "payload", "grounding", "prompt_text", "prompt", "g
 
 # Excluded from the config hash: output_root is a filesystem path, not prompt
 # content; cache's own values already move the key mechanically; consensus and transcript
-# are display-only sections computed after the model call; industry has its own record and
-# fingerprint (research/industry_fetch.py). Of its modules only `expectations` is in
+# are display-only sections computed after the model call; industry and decision have their own
+# record and fingerprint (research/industry_fetch.py, research/decision.py). Of their modules only `expectations` is in
 # _PROMPT_MODULES, because the prompt prints its base rate.
-_CONFIG_SKIP = ("output_root", "cache", "consensus", "transcript", "industry")
+_CONFIG_SKIP = ("output_root", "cache", "consensus", "transcript", "industry",
+                "decision")
 
 
 def _sha8(text: str) -> str:
