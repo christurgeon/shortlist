@@ -67,6 +67,47 @@ This check compares text and stances. It cannot show that the new calls are bett
 - **Stop and ask the owner** if more than 6 of the 8 BUY names lose a bullish stance. The new text would then nearly remove the BUY.
 - One correction of the prompt text is permitted if rule 1, 3 or 4 fails. Do not correct it because of the stance changes.
 
+## Result of the check (2026-12-24)
+
+48 runs on `claude-sonnet-5-5`, 16 names, one set of saved inputs for each name. All runs gave a brief at the first attempt. The
+Financial Modeling Prep daily quota was used up, so no input had an analyst price target. No return was read.
+
+| Name | Stored | Old 1 | Old 2 | New | Price | Bear / base / bull value |
+|---|---|---|---|---|---|---|
+| NFLX | BUY | BUY | BUY | BUY | 65.59 | 31.37 / 45.48 / 61.21 |
+| INTU | BUY | BUY | BUY | BUY | 284.41 | 282.53 / 509.23 / 795.30 |
+| UBER | BUY | BUY | BUY | BUY | 61.67 | 41.13 / 74.14 / 124.69 |
+| IT | BUY | HOLD | HOLD | HOLD | 175.25 | none: no free cash flow in the data |
+| G | BUY | HOLD | BUY | HOLD | 43.35 | 30.53 / 50.78 / 79.23 |
+| TW | BUY | BUY | BUY | HOLD | 126.23 | 63.47 / 99.08 / 143.57 |
+| LMAT | BUY | HOLD | HOLD | HOLD | 76.41 | 52.26 / 75.70 / 109.76 |
+| DECK | BUY | BUY | BUY | BUY | 76.37 | 48.97 / 115.43 / 167.20 |
+| GOOG | HOLD | HOLD | HOLD | HOLD | 288.80 | 56.25 / 125.80 / 264.03 |
+| META | HOLD | HOLD | HOLD | HOLD | 740.27 | 250.03 / 419.54 / 705.38 |
+| NVDA | HOLD | BUY | BUY | BUY | 141.83 | 57.89 / 140.85 / 293.20 |
+| ELV | HOLD | HOLD | HOLD | HOLD | | none: insurer |
+| ABT | HOLD | HOLD | HOLD | HOLD | 108.03 | 51.11 / 68.64 / 92.38 |
+| PFE | HOLD | HOLD | HOLD | HOLD | 26.71 | 13.38 / 22.13 / 32.01 |
+| LULU | HOLD | AVOID | HOLD | AVOID | 96.18 | 75.67 / 173.62 / 337.08 |
+| TXT | HOLD | HOLD | HOLD | HOLD | 82.41 | 49.40 / 82.16 / 110.49 |
+
+- **Rule 1: pass.** 16 of 16 parsed.
+- **Rule 2: pass.** Verified quotes: 435 of 435, 413 of 413, and 411 of 411 in the new arm.
+- **Rule 3: pass.** 14 plans and 2 stated reasons. A separate formula gave the same values for all 14 plans.
+- **Rule 4: not passed on a strict reading.** No brief used a perpetual rate. But UBER says "The bar is still low" from past
+  revenue and FCF growth, with no use of the base rate. INTU makes a similar comparison without the word "low". Only NFLX
+  names the base rate, although the prompt asks for it.
+- **Stop rule: not reached.** 4 of the 8 BUY names are not BUY in the new arm. Two of them (IT, LMAT) are also HOLD in both old
+  runs, and G is HOLD in one.
+- **Stance changes:** old 1 to old 2: 2 (G, LULU). Old 1 to new: 1 (TW). Old 2 to new: 3 (G, TW, LULU). Only TW differs from both
+  old runs.
+
+Seen in the check, outside the rules:
+
+- NFLX is a BUY at a price above its own bull value. The plan makes this visible and does not change the stance.
+- When the latest FCF is well below the median (LULU: $922M against $1,583M), the plan uses the median and is too generous.
+- For IT the reason text says that there is no positive FCF. The FCF is missing from the data, not negative.
+
 ## After release
 
 - The change regenerates every brief. The pre-registration of the scorecard says that a prompt change does not reset its

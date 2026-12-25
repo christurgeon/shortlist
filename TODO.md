@@ -126,3 +126,14 @@ check, move the date forward. Do not delete this section.
 - **No calendar.** Revisit `value_trap` and `falling_knife` score bars when the scoring weights
   or normalization change. Revisit `dilution`, `insider_cluster_buy` and staleness guards only
   when their data source changes.
+# 9. The `/deep` 10-year growth line and trade plan (2026-12-24)
+
+Built on `feat/deep-price-bar`, not released. The check before release is done; rule 4 did not pass. Evidence and
+rules: `docs/audits/2026-12-24-deep-price-bar-prereg.md`.
+
+- **Owner decision:** use the one permitted prompt correction, then run the new arm again.
+- The reason text for a missing FCF says "no positive free cash flow". Name the missing data.
+- Gartner (IT) has no FCF, because its capital spending row is not read.
+- The plan uses the median FCF when the latest is much lower, so its values are too high for such a name.
+
+**Status:** open. Delete this entry when the change is released or declined.
