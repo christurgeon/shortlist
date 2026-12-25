@@ -224,7 +224,8 @@ def _implied_growth_text(mvm: MetricsVM) -> "str | None":
     txt += f" · {pct(t.disc)} disc"
     if ig.latest_rate is not None:
         latest = rate_text(ig.latest_rate, decimals=0, sign=True)
-        txt += f" · latest FCF above base: {latest}/yr on it"
+        side = "above" if ig.base.above_base else "below"
+        txt += f" · latest FCF {side} base: {latest}/yr on it"
     return txt
 
 

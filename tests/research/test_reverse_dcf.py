@@ -87,6 +87,27 @@ def test_the_ratio_is_a_strict_limit():
     assert implied_growth([150.1, 100.0, 100.0], 2000.0, CFG).base.above_base
 
 
+def test_a_latest_fcf_far_below_the_median_adds_its_own_rates():
+    ig = implied_growth([50.0, 100.0, 100.0], 2000.0, CFG)
+    assert ig.base.below_base and not ig.base.above_base and ig.base.run_rate == 50.0
+    assert ig.latest_rate == implied_growth([50.0], 2000.0, CFG).rate > ig.rate
+    assert "is well below that base. On the latest FCF, the price needs" in format_line(ig)
+    at_limit = implied_growth([100.0, 150.0, 150.0], 2000.0, CFG)
+    assert not at_limit.base.below_base and at_limit.latest_rate is None
+    assert at_limit.base.run_rate == 150.0
+
+
+def test_an_amount_under_a_million_does_not_print_as_zero():
+    assert (rd.money_m(-1e4), rd.money_m(4e5), rd.money_m(922e6)) == ("$-0.01M", "$0.40M", "$922M")
+
+
+@pytest.mark.parametrize("latest", [0.0, -50e6])
+def test_a_latest_fcf_that_is_not_positive_has_no_rate_and_no_run_rate(latest):
+    ig = implied_growth([latest, 100e6, 100e6], 2000e6, CFG)
+    assert ig.latest_rate is None and ig.latest_second_rate is None and ig.base.run_rate is None
+    assert "is not positive, so FCF must first recover to that base." in format_line(ig)
+
+
 def test_abstains_on_degenerate_inputs():
     nan, inf = float("nan"), float("inf")
     for series in ([-1.0, -2.0, 0.0], [], None, [inf, nan]):

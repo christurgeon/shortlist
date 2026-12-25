@@ -33,11 +33,20 @@ class FcfBase:
     n_years: int                   # how many positive years are in the median
     latest: float                  # newest finite FCF; can be negative
     above_base: bool               # latest > run_rate_flag_ratio x median_fcf
+    below_base: bool               # median_fcf > run_rate_flag_ratio x latest
 
     @property
-    def run_rate(self) -> float:
-        """The latest FCF when it is far above the median, else the median."""
-        return self.latest if self.above_base else self.median_fcf
+    def use_latest(self) -> bool:
+        """The latest FCF is far from the median, and a growth rate can start from it."""
+        return self.latest > 0 and (self.above_base or self.below_base)
+
+    @property
+    def run_rate(self) -> Optional[float]:
+        """The latest FCF when it is far from the median, else the median. None when the
+        latest FCF is not positive: the median would then hide the fall."""
+        if self.latest <= 0:
+            return None
+        return self.latest if self.use_latest else self.median_fcf
 
 
 @dataclass(frozen=True)
@@ -46,7 +55,7 @@ class ImpliedGrowth:
     range. Print them with `rate_text` only."""
     rate: float                          # on the median base, at terms.disc
     second_rate: Optional[float]         # same, at terms.second_disc
-    latest_rate: Optional[float]         # on the latest FCF; None unless base.above_base
+    latest_rate: Optional[float]         # on the latest FCF; None unless base.use_latest
     latest_second_rate: Optional[float]
     base: FcfBase
     terms: Terms
@@ -114,8 +123,9 @@ def fcf_base(fcf_series: Optional[Sequence], cfg: Optional[dict]) -> Optional[Fc
     mid = median(window)
     if not is_finite_number(mid):
         return None
-    return FcfBase(median_fcf=mid, n_years=len(window), latest=finite[0],
-                   above_base=finite[0] > float(cfg.get("run_rate_flag_ratio", 1.5)) * mid)
+    ratio, latest = float(cfg.get("run_rate_flag_ratio", 1.5)), finite[0]
+    return FcfBase(median_fcf=mid, n_years=len(window), latest=latest,
+                   above_base=latest > ratio * mid, below_base=mid > ratio * latest)
 
 
 def implied_growth(fcf_series: Optional[Sequence], market_cap,
@@ -135,8 +145,8 @@ def implied_growth(fcf_series: Optional[Sequence], market_cap,
     return ImpliedGrowth(
         rate=solve_growth(base.median_fcf, market_cap, t.disc, t.years, t.terminal),
         second_rate=solve(base.median_fcf, t.second_disc),
-        latest_rate=solve(base.latest, t.disc) if base.above_base else None,
-        latest_second_rate=solve(base.latest, t.second_disc) if base.above_base else None,
+        latest_rate=solve(base.latest, t.disc) if base.use_latest else None,
+        latest_second_rate=solve(base.latest, t.second_disc) if base.use_latest else None,
         base=base, terms=t)
 
 
@@ -156,7 +166,7 @@ def rate_text(rate: float, *, decimals: int = 1, sign: bool = False) -> str:
 
 
 def money_m(x: float) -> str:
-    return f"${x / 1e6:,.0f}M"
+    return f"${x / 1e6:,.{0 if abs(x) >= 1e6 else 2}f}M"
 
 
 def format_line(ig: ImpliedGrowth, base_rate: str = "") -> str:
@@ -173,9 +183,13 @@ def format_line(ig: ImpliedGrowth, base_rate: str = "") -> str:
             f"{pct(t.disc)}.{second(ig.second_rate)} FCF base: median of {b.n_years} positive "
             f"{'year' if b.n_years == 1 else 'years'}, {money_m(b.median_fcf)}.")
     if ig.latest_rate is not None:
-        line += (f" The latest FCF, {money_m(b.latest)}, is well above that base. On the latest FCF, "
+        side = "above" if b.above_base else "below"
+        line += (f" The latest FCF, {money_m(b.latest)}, is well {side} that base. On the latest FCF, "
                  f"the price needs {rate_text(ig.latest_rate)} a year for a yearly return of "
                  f"{pct(t.disc)}.{second(ig.latest_second_rate)}")
+    elif b.latest <= 0:
+        line += (f" The latest FCF, {money_m(b.latest)}, is not positive, so FCF must first recover "
+                 "to that base.")
     if base_rate:
         return (f"{line} {base_rate} It is revenue growth for one year, not FCF growth, and it covers "
                 f"survivors only, so it is optimistic as a guide to {t.years} years.")

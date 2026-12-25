@@ -112,13 +112,14 @@ quote-verification haystack, so a computed value can never pass itself off as a 
 - **Price-implied FCF growth** (`research/reverse_dcf.py`): the constant yearly FCF growth for
   `years`, then `terminal_growth`, that makes the present value equal to the market cap, at
   `discount_rate` and at `second_discount_rate`. The FCF base is the median of the last
-  `base_years` positive years. When the latest FCF is more than `run_rate_flag_ratio` times that
-  base, the line also gives the rates on the latest FCF. A result outside -50% to +100% prints as
+  `base_years` positive years. When the latest FCF is positive and differs from that base by more
+  than a factor of `run_rate_flag_ratio`, up or down, the line also gives the rates on the latest
+  FCF. When the latest FCF is not positive, the line says so. A result outside -50% to +100% prints as
   "below -50%" or "over 100%". The line ends with the base rate of
   `research/expectations.py` (next-year revenue growth at companies of similar size and growth),
   and says that it covers one year and survivors only. The prompt tells the model to compare the
   rate with the realized growth and the base rate, and to say if the filing supports that growth
-  for that long. Banks, insurers and REITs get no line. The reader sees the rate as the report's
+  for that long. It must not call the needed growth low only because past growth was faster. Banks, insurers and REITs get no line. The reader sees the rate as the report's
   **Implied growth** cell, from the same FCF series and config; the cell is also hidden for
   current FCF burn, and the prompt keeps the line. Reason for the method:
   `docs/audits/2026-12-24-deep-price-bar-prereg.md`.
@@ -505,8 +506,8 @@ The model's `call` object also carries a `plan` for every stance: a bear, a base
 assumption for 10-year FCF growth, a reason for each, and one review event.
 `research/trade_plan.py` computes the value per share of each: the price times present value ÷
 market cap, at `research.reverse_dcf.discount_rate`, with the same formula as the price-implied
-growth line. The FCF base is the latest FCF when it is more than `run_rate_flag_ratio` times the
-median, else the median.
+growth line. The FCF base is the latest FCF when it differs from the median by more than a factor
+of `run_rate_flag_ratio`, up or down, else the median.
 
 - **Shown** for a final BUY or STRONG_BUY only, in the markdown brief and the Telegram report: the
   loss case (the bear value against the price), "buy below" (the base value), the bull value, and
@@ -515,7 +516,7 @@ median, else the median.
   the price is above "buy below", the brief says so. A rule that uses it to change a stance needs
   its own pre-registration.
 - **Abstention.** No values for banks, insurers and REITs, without a price, a market cap or a
-  positive FCF year, or when the assumptions are missing, not numbers, not in percent, out of order
+  positive FCF year, when the latest FCF is not positive, or when the assumptions are missing, not numbers, not in percent, out of order
   or outside -50% to +60%. The brief gives the reason. A bad plan never costs the brief.
 - **Not filing text.** The assumptions and the values never enter the haystack. Code checks the
   arithmetic, not the assumptions.

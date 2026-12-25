@@ -24,7 +24,9 @@ _REVIEW_MONTHS = 6
 SECTOR = ("FCF does not measure what an owner can take out of a bank, an insurer or a real "
           "estate investment trust")
 NO_PRICE = "the price or the market cap is missing"
+NO_FCF_DATA = "the data has no free cash flow for this company"
 NO_FCF = "there is no positive free cash flow to use as a base"
+LATEST_NOT_POSITIVE = "the latest free cash flow in the data is not positive"
 NO_NUMBERS = "the model did not give three growth assumptions as numbers"
 NOT_PERCENT = "the model's growth assumptions are not in percent"
 OUT_OF_RANGE = "a growth assumption is outside -50% to +60% a year"
@@ -82,10 +84,15 @@ def _compute(plan: TradePlan, card, cfg: dict, terms: reverse_dcf.Terms) -> str:
     if not all(is_finite_number(v) and v > 0 for v in (price, market_cap)):
         return NO_PRICE
     plan.price, plan.market_cap = float(price), float(market_cap)
-    base = reverse_dcf.fcf_base(reverse_dcf.fcf_column(getattr(m, "financial_series", None)), cfg)
+    series = reverse_dcf.fcf_column(getattr(m, "financial_series", None))
+    if not any(is_finite_number(f) for f in series):
+        return NO_FCF_DATA
+    base = reverse_dcf.fcf_base(series, cfg)
     if base is None:
         return NO_FCF
-    plan.fcf_base, plan.fcf_is_latest = base.run_rate, base.above_base
+    if base.run_rate is None:
+        return LATEST_NOT_POSITIVE
+    plan.fcf_base, plan.fcf_is_latest = base.run_rate, base.use_latest
     fault = _assumption_fault(plan)
     if fault:
         return fault
@@ -172,7 +179,7 @@ def lines(plan: Optional[TradePlan], stance: str) -> list[str]:
     change = bear.value / price - 1
     side = "above" if change > 0 else "below"
     verdict = ('is above "buy below"' if price > base.value else 'is not above "buy below"')
-    source = "the latest year" if plan.fcf_is_latest else "the median of the last positive years"
+    source = "the latest year with data" if plan.fcf_is_latest else "the median of the last positive years"
     return [
         f"Loss case: {_usd(bear.value)} a share, {abs(change):.0%} {side} the price of "
         f"{_usd(price)}. {_case_text(bear, plan.years)}",

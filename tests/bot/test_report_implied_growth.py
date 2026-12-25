@@ -52,6 +52,11 @@ def test_cell_names_the_limit_when_the_rate_is_out_of_range():
     assert _text(_metrics([1e6])) == "over 100%/yr FCF for 10 yrs, then 3% · 10% disc"
 
 
+def test_cell_says_on_which_side_of_the_base_the_latest_fcf_is():
+    assert " · latest FCF above base: " in _text(_metrics([20e9, 9e9, 8e9]))
+    assert " · latest FCF below base: " in _text(_metrics([4e9, 9e9, 8e9]))
+
+
 def test_cell_abstains_when_disabled_or_unconfigured():
     m = _metrics([10e9, 9e9, 8e9], revenue_cagr=0.06)
     assert _text(m, cfg={**_CFG, "enabled": False}) is None

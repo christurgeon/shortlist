@@ -69,7 +69,7 @@ glossary folds under the flag chips, and empty fundamentals cells are listed on 
 line instead of shown as blank cells. The fundamentals card adds an **Implied growth** cell when
 `research.reverse_dcf` is on, the latest FCF is positive and the sector does not mask FCF: the
 FCF growth that the price needs for 10 years beside the revenue CAGR, with its discount-rate prior
-and the rate on the latest FCF when that runs well above the base (`research/reverse_dcf.py`). For a
+and the rate on the latest FCF when that is well above or below the base (`research/reverse_dcf.py`). For a
 final Buy or Strong Buy, the **trade plan** shows under the call, and in the chat text at
 `Detail.FULL` only (`docs/RESEARCH.md` → The trade plan).
 

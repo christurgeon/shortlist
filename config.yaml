@@ -398,8 +398,9 @@ research:
                                # (prompt_text.py:PLAN_SYSTEM_ADDENDUM); keep the two equal
     terminal_growth: 0.03      # yearly growth after `years`
     base_years: 3              # FCF normalization window (median of positive years)
-    run_rate_flag_ratio: 1.5   # latest FCF > this x base: the line adds the rate on the latest
-                               # FCF, and the trade plan uses the latest FCF
+    run_rate_flag_ratio: 1.5   # latest FCF and base differ by more than this factor, up or
+                               # down: the line adds the rate on the latest FCF, and the trade
+                               # plan uses the latest FCF
 
   inventory:                   # inventory balance + days-inventory-outstanding trend. Does NOT
                                # compute "FCF excluding the inventory build": that adjustment

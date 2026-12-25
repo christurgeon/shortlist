@@ -60,10 +60,13 @@ def test_values_scale_the_price_by_present_value_over_market_cap():
     assert (p.price, p.market_cap, p.fcf_base, p.fcf_is_latest) == (100.0, 1e9, 30e6, False)
 
 
-def test_the_base_is_the_latest_fcf_only_above_the_ratio():
+def test_the_base_is_the_latest_fcf_only_outside_the_ratio():
     assert _attach(PLAN, _card((60e6, 30e6, 30e6))).fcf_base == 60e6
     assert _attach(PLAN, _card((60e6, 30e6, 30e6))).fcf_is_latest is True
     assert _attach(PLAN, _card((45e6, 30e6, 30e6))).fcf_base == 30e6
+    fallen = _attach(PLAN, _card((15e6, 30e6, 30e6)))
+    assert (fallen.fcf_base, fallen.fcf_is_latest) == (15e6, True)
+    assert _attach(PLAN, _card((20e6, 30e6, 30e6))).fcf_is_latest is False
 
 
 @pytest.mark.parametrize("plan, reason", [
@@ -91,7 +94,9 @@ def test_the_range_limits_and_equal_assumptions_are_accepted():
     (_card(bucket="financials"), tp.SECTOR), (_card(bucket="insurer"), tp.SECTOR),
     (_card(bucket="reit"), tp.SECTOR), (_card(price=None), tp.NO_PRICE),
     (_card(mcap=None), tp.NO_PRICE), (_card(mcap=0.0), tp.NO_PRICE),
-    (_card(fcf=(-1e6, None)), tp.NO_FCF), (None, None)])
+    (_card(fcf=(-1e6, None)), tp.NO_FCF), (_card(fcf=(None, None)), tp.NO_FCF_DATA),
+    (_card(fcf=()), tp.NO_FCF_DATA), (_card(fcf=(-1e6, 30e6)), tp.LATEST_NOT_POSITIVE),
+    (_card(fcf=(0.0, 30e6)), tp.LATEST_NOT_POSITIVE), (None, None)])
 def test_abstains_on_the_card(card, reason):
     if card is None:
         call = ScreeningCall(stance="BUY")
@@ -246,3 +251,9 @@ def test_the_plan_and_the_base_rate_are_not_filing_text():
     tenk = FilingText("X", "acc", "d", business="b")
     bundle = FilingBundle(tenk=tenk, primary_accession="acc", cache_key="acc", filing_date="d")
     assert bundle.haystack() == "b"
+
+
+def test_the_prompt_names_the_base_that_the_code_uses():
+    from shortlist.research.prompt_text import PLAN_SYSTEM_ADDENDUM
+    assert "starts from the latest FCF when" in PLAN_SYSTEM_ADDENDUM
+    assert "from the median FCF base in that line otherwise" in PLAN_SYSTEM_ADDENDUM

@@ -388,11 +388,10 @@ GLOSSARY: list[Entry] = [
           "solved so that the present value equals the market cap. The "
           "discount rate is an assumption shown with the number. The cash "
           "flow base is the median of the last positive years; 'latest FCF "
-          "above base' adds the rate on the latest year. Past growth over a "
+          "above/below base' adds the rate on the latest year. Past growth over a "
           "few years does not show that growth will last 10 years, and a high "
-          "rate alone does not show overvaluation. A result outside the range "
-          "reads 'over 100%' or 'below -50%'. Here: research-only context, "
-          "never scored."),
+          "rate alone does not show overvaluation. The range is -50% to 100%. "
+          "Research-only context, never scored."),
     Entry("PEG", "Finance concepts", ("peg ratio",),
           "P/E ratio ÷ expected earnings growth: what you pay per unit of "
           "growth. Below ~1 is the classic 'growth at a reasonable price' "

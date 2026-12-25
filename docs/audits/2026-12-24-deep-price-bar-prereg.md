@@ -114,6 +114,8 @@ The owner approved these changes after the first result. They were written befor
 
 - **Prompt (the one permitted correction, for rule 4).** The model must state the base rate beside the needed rate, or say that
   there is none. It can call the bar low only with that rate and a reason other than past growth why the growth can last.
+- **Prompt, second part.** A review found that the text did not say which FCF the plan starts from, so the model could assume
+  growth from another base than the code. The text now names the base, and asks for a recovery or fall to be in the rate.
 - **Base FCF (a code change).** The 1.5 rule now works in both directions. If the median is more than 1.5 times a positive latest
   FCF, the line also gives the rates on the latest FCF, and the plan uses the latest FCF. If the latest FCF is zero or
   negative, the line says so and there is no plan. Without this rule, a falling FCF gives values that are too high.
