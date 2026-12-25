@@ -41,6 +41,8 @@ CONSENSUS, CALL, GUIDANCE, INDUSTRY, NEWS = (
     "consensus", "earnings call", "guidance", "industry", "news")
 NEW_SOURCES = (CONSENSUS, CALL, GUIDANCE, INDUSTRY, NEWS)
 BRIEF, PEERS, SCREEN = "brief", "peers", "screen data"
+# The earnings call can also give guidance, so name the document that had none.
+_MISSING_NAMES = {GUIDANCE: "guidance in the company's recent filings"}
 
 VIEWS = {"above": "above consensus", "in_line": "in line with consensus",
          "below": "below consensus", "cannot_tell": "cannot tell"}
@@ -467,7 +469,7 @@ def details(s: DecisionSection) -> list[tuple[str, list[str]]]:
         plan = [f"Bear ${p.bear.value or 0:,.2f}, base ${p.base.value:,.2f}, bull "
                 f"${p.bull.value or 0:,.2f} a share, against a price of ${p.price or 0:,.2f}. "
                 "Computed from the model's growth assumptions."]
-    gaps = [f"No evidence from: {', '.join(s.missing)}."] if s.missing else []
+    gaps = ["No evidence from: " + ", ".join(_MISSING_NAMES.get(x, x) for x in s.missing) + "."] if s.missing else []
     if c.decided_without:
         gaps.append(f"Decided without: {'; '.join(c.decided_without)}.")
     if s.dropped:

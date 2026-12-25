@@ -49,6 +49,13 @@ Evaluate each test **once**, on the first run that has enough matured calls. Ear
 Until rule 2 passes, the section says "not yet verified". Do not change the prompt, the value rule or the guards
 because of an interim result. A change for another reason needs a dated amendment here.
 
+## Amendments
+
+- **2026-12-25, before any decision had a forward return.** Two inputs held wrong numbers: a P/E on the last
+  fiscal year with the name `pe_ttm`, and a net number of analysts that counted one changed rating twice. The
+  consensus rows also withhold revision counts that the vendor's own average contradicts. The prompt, the
+  guards and the pass rules do not change. The version changes, so a brief gets a new decision.
+
 ## Known limits
 
 - **It can take years.** The two calls share most of their evidence, so they will often agree. Rule 3 can need much more

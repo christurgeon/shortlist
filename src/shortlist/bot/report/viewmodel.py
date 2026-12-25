@@ -23,7 +23,8 @@ if TYPE_CHECKING:
 class MetricsVM:
     price: float | None = None
     market_cap: float | None = None
-    pe_ttm: float | None = None
+    pe_ttm: float | None = None            # StockMetrics.trailing_pe()
+    pe_last_year: float | None = None      # set only when the value score uses this one
     pe_median_5y: float | None = None
     fcf_yield: float | None = None
     peg: float | None = None
@@ -425,7 +426,8 @@ def _metrics_vm(m, reverse_dcf_cfg: dict | None = None) -> MetricsVM:
     if m is None:
         return MetricsVM()
     return MetricsVM(
-        price=m.price, market_cap=m.market_cap, pe_ttm=m.pe_ttm,
+        price=m.price, market_cap=m.market_cap, pe_ttm=m.trailing_pe(),
+        pe_last_year=m.pe_ttm if m.pe_is_last_year else None,
         pe_median_5y=m.pe_median_5y, fcf_yield=m.fcf_yield, peg=m.peg, roe=m.roe,
         roic=m.roic, gross_margin=m.gross_margin, net_margin=m.net_margin,
         debt_to_equity=m.debt_to_equity, revenue_cagr=m.revenue_cagr, eps_cagr=m.eps_cagr,

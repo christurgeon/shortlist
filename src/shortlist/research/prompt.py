@@ -338,8 +338,11 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
             lines.append(f"Fundamentals: {present}.")
         # Valuation multiples, so the model can state what the company costs rather
         # than reconcile an opaque 0-100 `value` sub-score.
+        last_year_pe = getattr(m, "pe_is_last_year", False)
         val = [("price", getattr(m, "price", None)),
-               ("pe_ttm", getattr(m, "pe_ttm", None)),
+               ("pe_ttm", getattr(m, "pe_12m" if last_year_pe else "pe_ttm", None)),
+               ("pe_last_fiscal_year (the value sub-score uses this one)",
+                m.pe_ttm if last_year_pe else None),
                ("pe_median_5y", getattr(m, "pe_median_5y", None)),
                ("fcf_yield", getattr(m, "fcf_yield", None)),
                ("peg", getattr(m, "peg", None))]

@@ -30,6 +30,8 @@ UNAVAILABLE_TEXT = ("The estimates feed was unavailable for this brief ({why}). 
                     "section is not \"no estimates\".")
 # A change against a base this close to zero is not a meaningful percentage.
 _MIN_BASE = 0.05
+_MIN_REVISIONS = 3
+_MIN_MOVE = 0.001       # a fraction of the average 30 days ago
 
 
 @dataclass
@@ -85,6 +87,22 @@ def _money(v: Optional[float]) -> str:
     return f"${v:,.0f}"
 
 
+def _revisions(r: dict, eps: Optional[float]) -> str:
+    """The 30-day revision counts, or a note when the vendor's own 30-day average contradicts
+    them: mostly one direction, but the average did not move that way. The vendor can keep the
+    counts of an older month."""
+    up = num(r.get("eps_estimate_revision_up_trailing_30_days"))
+    down = num(r.get("eps_estimate_revision_down_trailing_30_days"))
+    then = num(r.get("eps_estimate_average_30_days_ago"))
+    if eps is not None and then is not None:
+        total, net = (up or 0) + (down or 0), (up or 0) - (down or 0)
+        moved = (eps - then) * (1 if net > 0 else -1)
+        if total >= _MIN_REVISIONS and abs(net) >= total / 2 and moved < _MIN_MOVE * abs(then):
+            return ("30-day revision counts not shown: they do not agree with the vendor's own "
+                    "30-day average")
+    return f"30-day revisions {_count(up)} up, {_count(down)} down"
+
+
 def _row_text(r: dict) -> str:
     eps = num(r.get("eps_estimate_average"))
     n = _count(r.get("eps_estimate_analyst_count"))
@@ -94,8 +112,7 @@ def _row_text(r: dict) -> str:
         parts.append(f"range {lo:.2f} to {hi:.2f}")
     parts.append(f"vs 30 days ago {_pct(eps, num(r.get('eps_estimate_average_30_days_ago')))}")
     parts.append(f"vs 90 days ago {_pct(eps, num(r.get('eps_estimate_average_90_days_ago')))}")
-    parts.append(f"30-day revisions {_count(r.get('eps_estimate_revision_up_trailing_30_days'))}"
-                 f" up, {_count(r.get('eps_estimate_revision_down_trailing_30_days'))} down")
+    parts.append(_revisions(r, eps))
     rev = _money(num(r.get("revenue_estimate_average")))
     if rev:
         parts.append(f"revenue {rev}")

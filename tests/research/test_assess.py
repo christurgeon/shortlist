@@ -735,6 +735,13 @@ def test_quant_context_includes_valuation_inputs():
     assert "peg=2.2" in out
     assert "price=214" in out or "price=215" in out    # 3sig-fig formatting
 
+    _M.pe_is_last_year, _M.pe_12m = True, 12.5
+    out = _quant_context(_C())
+    assert "pe_ttm=12.5" in out
+    assert "pe_last_fiscal_year (the value sub-score uses this one)=28.4" in out
+    _M.pe_12m = None
+    assert "pe_ttm" not in _quant_context(_C())
+
 
 def test_apply_guards_persists_card_confidence():
     """D4: confidence is the input to two of three conviction guards but was never

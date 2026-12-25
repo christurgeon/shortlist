@@ -49,7 +49,9 @@ def test_consensus_shows_next_quarter_and_two_fiscal_years():
                                          "Fiscal year ending 2027-06-30",
                                          "Fiscal year ending 2028-06-30"]
     q = s.rows[0].text
-    assert "EPS 4.85 (mean of 24)" in q and "16 up, 5 down" in q and "vs 90 days ago +0.5%" in q
+    assert "EPS 4.85 (mean of 24)" in q and "vs 90 days ago +0.5%" in q
+    # 16 up and 5 down, but the average fell.
+    assert "vs 30 days ago -0.1%" in q and "counts not shown" in q
 
 
 def test_consensus_reasons_never_read_as_no_estimates():
@@ -150,7 +152,7 @@ def test_sections_run_after_assess_and_reach_the_record_and_report(tmp_path, mon
                              assess_fn=fake_assess)
     assert order == ["assess", "consensus", "transcript"]
     md = Path(res.brief_path).read_text()
-    assert consensus.HEADING in md and transcript.HEADING in md and "16 up, 5 down" in md
+    assert consensus.HEADING in md and transcript.HEADING in md and "EPS 4.85 (mean of 24)" in md
     rec = json.loads(Path(res.brief_path).with_suffix(".json").read_text())
     vm = _assessment_vm(rec)
     assert vm.consensus.rows[0].label == "Quarter ending 2026-12-31"

@@ -47,6 +47,10 @@ class Fundamentals:
     interest_coverage: Optional[float] = None
     current_ratio: Optional[float] = None
     fcf_yield: Optional[float] = None
+    # One vendor's EPS for the last 12 months and for its last fiscal year, in USD. The second
+    # only checks the share basis of the first (bridge.py:_fill_pe_12m).
+    eps_ttm: Optional[float] = None
+    eps_last_year: Optional[float] = None
 
 
 @dataclass
@@ -318,7 +322,8 @@ KEY_OBJECTS = ("profile", "fundamentals", "statements", "analyst", "insider", "p
 # Plumbing and illustrative fields, excluded from coverage()/missing(). Do not
 # add or remove a field on a KEY_OBJECT without re-baselining coverage: it moves
 # every snapshot's ratio and the accumulate.py CAPTURED/THIN split.
-_NON_SIGNAL_FIELDS = ("recent", "diluted_eps", "diluted_shares", "fiscal_period_end", "monthly_closes",
+_NON_SIGNAL_FIELDS = ("recent", "eps_ttm", "eps_last_year",
+                      "diluted_eps", "diluted_shares", "fiscal_period_end", "monthly_closes",
                       "distinct_buyers", "role_weighted_buy_value", "planned_sell_value",
                       # Leverage derivation inputs.
                       "operating_income", "dep_amort", "interest_expense", "ebitda",

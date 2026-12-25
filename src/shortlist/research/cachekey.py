@@ -242,7 +242,7 @@ def context_digest(card, macro=None, config: Optional[dict] = None) -> str:
     # The full Fundamentals + Valuation lines of the quant context.
     for name in ("revenue_cagr", "fcf_cagr", "eps_cagr", "revenue_growth_persistence",
                  "gross_margin", "net_margin", "roic", "debt_to_equity",
-                 "interest_coverage", "pe_ttm", "pe_median_5y", "fcf_yield", "peg"):
+                 "interest_coverage", "pe_ttm", "pe_12m", "pe_median_5y", "fcf_yield", "peg"):
         parts.append(_sig3(getattr(m, name, None)))
 
     # `accession` keeps a same-day 8-K/A from colliding with its original.

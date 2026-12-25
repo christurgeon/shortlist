@@ -220,6 +220,7 @@ def _normalize_finnhub(ticker: str, raw: dict[str, Any]) -> TickerSnapshot:
         )
     m = (raw.get("metric") or {}).get("metric", {})
     if m:
+        usd = (p.get("currency") or "").strip().upper() == "USD"
         # Finnhub publishes no ROIC, so `roic` stays None. Its `roiTTM` is Return on
         # Investment, not ROIC: it overstates and has no multi-year average. `bridge.py`
         # computes ROIC from statements instead.
@@ -230,6 +231,8 @@ def _normalize_finnhub(ticker: str, raw: dict[str, Any]) -> TickerSnapshot:
             net_margin=_pct(m.get("netProfitMarginTTM")),
             debt_to_equity=m.get("totalDebt/totalEquityQuarterly"),
             current_ratio=m.get("currentRatioQuarterly"),
+            eps_ttm=m.get("epsTTM") if usd else None,
+            eps_last_year=m.get("epsAnnual") if usd else None,
         )
     sentiment = _insider_sentiment((raw.get("insider_sentiment") or {}).get("data") or [])
     if sentiment is not None:

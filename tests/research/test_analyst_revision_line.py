@@ -36,11 +36,12 @@ def test_abstains_without_a_window():
 
 # --- rendering ---------------------------------------------------------------------
 
-def test_renders_the_deltas_and_the_net_change():
+def test_renders_the_deltas_without_a_net_number_of_analysts():
     line = analyst_revision.context_line(_M(3, -2, 1, 1), CFG)
     assert "3 months" in line
-    assert "buy -2" in line and "hold +1" in line and "sell +1" in line
-    assert "net -3" in line          # net = buy_delta - sell_delta
+    assert "buy ratings -2" in line and "hold +1" in line and "sell +1" in line
+    # An analyst who moves from buy to sell changes both counts, so a sum counts them twice.
+    assert "net" not in line and "analysts" not in line
 
 
 def test_never_renders_a_rating_level():
@@ -65,7 +66,7 @@ def test_singular_month():
 
 def test_missing_individual_deltas_are_treated_as_zero():
     line = analyst_revision.context_line(_M(3, -2, None, None), CFG)
-    assert "buy -2" in line and "net -2" in line
+    assert "buy ratings -2" in line and "hold +0" in line and "sell +0" in line
 
 
 def test_line_says_it_is_context_not_filing_text():

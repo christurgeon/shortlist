@@ -165,3 +165,19 @@ def test_the_same_call_is_named_as_the_same(tmp_path):
     _write(tmp_path, "2026-12-16", "BUY", "LOW")
     html = _html(_record_json(_write(tmp_path, "2026-12-25", "BUY")))
     assert "Same call as the report of 2026-12-16, but the confidence was low then." in html
+
+
+def test_the_last_year_pe_has_its_own_name_and_is_not_missing_data():
+    html = _html(_record(), pe_ttm=12.5, pe_last_year=18.16)
+    assert "Price for $1 of yearly profit" in html and "$18" in html
+    assert "Price for $1 of last year" in html
+    assert "Price for $1 of last year" not in _html(_record(), pe_ttm=12.5)
+
+
+def test_the_value_answer_says_when_the_last_12_months_disagree():
+    assert plain.pe_answer(36.6, 13.0, 17.3).endswith("the price is higher than usual.")   # UBER
+    assert plain.pe_answer(15.0, 29.0, 20.0).endswith("the price is lower than usual.")
+    assert "loss" in plain.pe_answer(-8.0, 13.0, 17.3)
+    for agree in ((12.5, 18.2, 30.3), (None, 13.0, 17.3), (36.6, None, 17.3), (36.6, 13.0, None)):
+        assert plain.pe_answer(*agree) == ""
+    assert "higher than usual" in _html(_record(), pe_ttm=36.6, pe_last_year=13.0, pe_median_5y=17.3)
