@@ -55,6 +55,10 @@ because of an interim result. A change for another reason needs a dated amendmen
   fiscal year with the name `pe_ttm`, and a net number of analysts that counted one changed rating twice. The
   consensus rows also withhold revision counts that the vendor's own average contradicts. The prompt, the
   guards and the pass rules do not change. The version changes, so a brief gets a new decision.
+- **2026-12-25, before the runs: a batch for the forward record.** The owner approved 10 to 15 extra `/deep` runs. The rule
+  uses dates only: the 12 researched names with the oldest newest brief and no decision, oldest first. They are CVX, WDC,
+  PLTR, EWSB, MELI, SNDK, TACT, ORCL, ASTS, INTC, BMY and MPC. The owner chose each name before this batch. A daily vendor
+  limit can move some runs to a later day. The population rule and the pass rules do not change.
 
 ## Known limits
 
