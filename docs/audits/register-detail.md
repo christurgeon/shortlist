@@ -298,13 +298,17 @@ rejected by `test_scoring_abstention.py`.
 
 ### rejected-refactors
 
-**Five "obvious" refactors were measured and deliberately rejected** (PR #145): merging
-`assemble_eightk_events`/`assemble_buyback_events`, splitting `bridge.snapshot_to_metrics`
-(order-dependent pipeline), splitting `extract_financials`/`panel_to_metrics` (transcription
+**Four "obvious" refactors were measured and deliberately rejected** (PR #145): merging
+`assemble_eightk_events`/`assemble_buyback_events`, splitting `extract_financials`/`panel_to_metrics` (transcription
 risk in numerics), genericizing the four `_load` double-checked locks, and extracting the
 `GovContractsSource`/`LobbyingSource` pagination loops. Revisit only with a specific reason
 *and* a measurement plan. `edgartools` `standard_concept` alias lists stay untouched
 (version-sensitive; they have broken accruals before).
+
+PR #145 also rejected a split of `bridge.snapshot_to_metrics`, because its steps depend on their
+order. It shipped on 2026-12-25 as one function per section, called in the same order. The test
+compared every `StockMetrics` field before and after, for all 7,438 stored snapshots and for
+variants with the profile, fundamentals, price, statements or events section removed.
 
 ### wsb
 

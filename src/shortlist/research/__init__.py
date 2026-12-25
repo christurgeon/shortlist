@@ -111,7 +111,7 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
             assessment.peer_table = peer_table or peers.fetch_section(card, config)
         estimate_rows = _alphavantage_sections(assessment, card, config, deadline)
         from . import capital_allocation
-        bp = report.write(assessment, root, config,
+        bp = report.write(assessment, root,
                           capital_allocation=capital_allocation.section(card))
     except Exception as e:  # assess/render/write errors
         return ResearchResult(card.ticker, skipped=f"research error: {redact_secrets(e)}")

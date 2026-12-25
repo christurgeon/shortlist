@@ -1,6 +1,6 @@
 from shortlist.research.models import (
     STANCES, CONVICTIONS, ScreeningCall, _screening_call,
-    stance_label, call_disclaimer,
+    stance_label,
     QualitativeAssessment,
 )
 
@@ -28,11 +28,9 @@ def test_parse_bad_values_coerced():
     assert c.stance == "HOLD" and c.conviction == "LOW"
 
 
-def test_label_helpers():
+def test_stance_label():
     assert stance_label("STRONG_BUY") == "Strong Buy"
-    assert stance_label("BUY", {"research": {"screening_call": {
-        "labels": {"BUY": "Accumulate"}}}}) == "Accumulate"
-    assert call_disclaimer() == "screen only — not advice"
+    assert stance_label("UNKNOWN") == "UNKNOWN"
 
 
 def test_assessment_field_defaults_none():

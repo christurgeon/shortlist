@@ -312,5 +312,5 @@ def test_the_record_and_the_brief_are_both_written_atomically(tmp_path, monkeypa
     real = report.atomic_write_text
     monkeypatch.setattr(report, "atomic_write_text",
                         lambda path, text: (written.append(Path(path).suffix), real(path, text)))
-    report.write(_assessment(), str(tmp_path), {})
+    report.write(_assessment(), str(tmp_path))
     assert written == [".json", ".md"]
