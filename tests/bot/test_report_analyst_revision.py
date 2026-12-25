@@ -57,10 +57,10 @@ def test_revision_text_treats_a_missing_delta_as_zero():
 
 def test_html_and_text_render_only_when_the_consensus_moved():
     body = render_html_body(_vm([_leader("AAPL", MetricsVM(**DRIFT))]))
-    assert "Revision" in body and "-2B / +1H / +1S · 3mo" in body
+    assert "Change in analyst ratings" in body and "-2B / +1H / +1S · 3mo" in body
 
     flat = render_html_body(_vm([_leader("X", MetricsVM(rating_months=3))]))
-    assert "Revision" not in flat
+    assert "Change in analyst ratings" not in flat
 
     text = render_text(_vm([_leader("AAPL", MetricsVM(**DRIFT))]), Detail.FULL)
     assert "Revision: -2B / +1H / +1S · 3mo" in text

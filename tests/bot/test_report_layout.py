@@ -3,7 +3,7 @@ import re
 from datetime import date
 
 from factories import leader_vm, report_vm
-from shortlist.bot.report.sections import Detail, render_html_body, render_text
+from shortlist.bot.report.sections import render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, MetricsVM
 
 
@@ -27,52 +27,53 @@ def _folds(html):
     return re.findall(r'<details class="block fold"><summary>([^<]*)</summary>', html)
 
 
-def test_the_calls_strip_comes_first_with_each_call_its_comp_and_why():
-    body = render_html_body(_vm(_leader("NVDA", 77.4, _call()), _leader("DECK", 78.9,
-                                _call(call_stance="BUY", call_label="Buy", call_model_stance="",
-                                      call_rationale="Cheap for its growth."))))
-    strip = body[:body.index("Shortlist")]
-    assert body.index('class="calls"') < body.index('class="board-wrap"')
-    assert "NVDA" in strip and "comp 77" in strip and "gate override" in strip
-    assert "DECK" in strip and "comp 79" in strip and "Cheap for its growth." in strip
-    assert "Screen only — not advice." in strip
+def test_the_calls_come_first_and_an_override_shows_its_reason():
+    body = render_html_body(_vm(_leader("NVDA", 77.4, _call(takeaway="Model view.")),
+                                _leader("DECK", 78.9, _call(call_stance="BUY", call_label="Buy",
+                                                            call_model_stance="", takeaway="Cheap."))))
+    strip = body[:body.index("Scores side by side")]
+    assert "gate override" in strip and "overrode the model&#x27;s Buy" in strip
+    assert "Model view." not in strip and "Cheap." in strip
+    assert "Screen only — not advice." in strip and "do not have a proven record yet" in strip
 
 
-def test_no_calls_strip_without_a_call_and_none_in_the_chat_text():
-    assert 'class="calls"' not in render_html_body(_vm(_leader("AAPL", 80)))
-    assert "Comp ranks names" not in render_text(_vm(_leader("NVDA", 77, _call())), Detail.FULL)
+def test_no_calls_strip_for_one_stock_or_without_a_call():
+    assert 'class="calls"' not in render_html_body(_vm(_leader("AAPL", 80), _leader("MSFT", 70)))
+    one = render_html_body(_vm(_leader("NVDA", 77, _call())))
+    assert 'class="calls"' not in one and 'class="board"' not in one and "gate override" in one
 
 
-def test_the_decision_stays_open_and_supporting_detail_is_folded_not_removed():
-    risks = [FindingVM(claim=f"risk {i}") for i in range(6)]
-    a = _call(takeaway="Take.", bull_case="Bull.", bear_case="Bear.", risks=risks,
-              red_flags=[FindingVM(claim="going concern")], change_my_mind=["HOKA slows"],
-              moat="Brand.", moat_sources=[FindingVM(claim="scale")], business_model="Shoes.",
-              capital_allocation="Buybacks.", management_findings=[FindingVM(claim="no debt")],
-              reconciliation=[])
-    html = render_html_body(_vm(_leader("DECK", 79, a)))
-    card = html[html.index("DECK</span> analysis"):]
-    risks_fold = card.index('<details class="block fold"><summary>2 more')
-    first_card_fold = card.index('<details class="block fold"><summary>Moat')
-    for open_text in ("Take.", "Bull.", "Bear.", "going concern", "risk 3"):
-        assert card.index(open_text) < risks_fold
-    assert risks_fold < card.index("HOKA slows") < first_card_fold
-    assert _folds(card) == ["2 more", "Moat", "Business model", "Capital allocation"]
-    for folded in ("risk 4", "risk 5", "Brand.", "scale", "Shoes.", "Buybacks.", "no debt"):
-        assert folded in card
+def test_each_stock_stays_together_and_opens_with_the_answer():
+    a = _call(call_stance="BUY", call_label="Buy", call_model_stance="", takeaway="Take.",
+              call_rationale="Cheap on FCF yield.",
+              business_model="Shoes. " + "Long detail about channels. " * 20, bull_case="Bull.",
+              bear_case="Bear.", red_flags=[FindingVM(claim="going concern")],
+              risks=[FindingVM(claim=f"risk {i}") for i in range(6)], change_my_mind=["HOKA slows"],
+              moat="Brand.", capital_allocation="Buybacks.",
+              management_findings=[FindingVM(claim="no debt")])
+    html = render_html_body(_vm(_leader("DECK", 79, a, flags=["late_filing"]), _leader("KO", 60)))
+    deck = html[html.index('id="stock-DECK"'):html.index('id="stock-KO"')]
+    order = ["worth buying at this price", "Cheap on FCF yield.", "Shoes.", "Bull.", "Bear.", "HOKA slows", "read these first",
+             "did not file a report on time", "going concern", "Is it a good business?",
+             "The full research", "Take.", "risk 0", "risk 2", "3 more", "risk 3"]
+    assert [deck.index(x) for x in order] == sorted(deck.index(x) for x in order)
+    # Everything against the stock is above the closed research card.
+    assert deck.index("going concern") < deck.index('<details class="card depth">')
+    assert _folds(deck) == ["What would change the call", "Words used here: FCF, FCF yield", "3 more",
+                            "Protection from rivals (moat)", "Business model",
+                            "How management uses the money"]
+    for folded in ("Brand.", "Buybacks.", "no debt", "risk 5"):
+        assert folded in deck
 
 
-def test_empty_fundamentals_cells_become_one_no_data_line():
+def test_missing_numbers_become_one_no_data_line():
     html = render_html_body(_vm(_leader("FIN", 50, metrics=MetricsVM(pe_ttm=12.0))))
-    assert ">12.0<" in html and "No data: Price, Mkt cap, PE 5y med" in html
-    assert 'class="v na"' not in html
+    assert ">$12<" in html and "No data: Sales growth per year" in html
 
 
-def test_the_glossary_folds_under_the_flag_chips():
-    html = render_html_body(_vm(_leader("GME", 60, flags=["value_trap"])))
-    assert html.index("flags-strip") < html.index("Flags &amp; gates in this report")
-    assert "Flags &amp; gates in this report" in _folds(html)
-    assert html.count('class="sec-label">Flags') == 0
+def test_a_group_without_a_score_says_so():
+    html = render_html_body(_vm(_leader("FIN", 50)))
+    assert "Strong quality." in html and html.count("There is not enough data for a score.") == 3
 
 
 def test_the_stylesheet_carries_no_control_characters():
@@ -98,5 +99,18 @@ def test_a_fold_summary_counts_the_evidence_marks_it_hides():
               management_findings=[FindingVM(claim="no debt", status="inference")],
               capital_allocation="Buybacks.")
     folds = _folds(render_html_body(_vm(_leader("DECK", 79, a))))
-    assert "Reconciliation vs. score · 1 unverified" in folds
-    assert "Capital allocation · 1 no filing quote" in folds
+    assert "Where the reports and the scores disagree · 1 unverified" in folds
+    assert "How management uses the money · 1 no filing quote" in folds
+
+
+def test_the_closed_research_card_counts_the_marks_inside_it():
+    a = _call(risks=[FindingVM(claim="r", status="unverified")],
+              moat_sources=[FindingVM(claim="m", status="inference")])
+    html = render_html_body(_vm(_leader("DECK", 79, a)))
+    assert "Risks, news, comparisons and sources · 1 unverified · 1 no filing quote" in html
+
+
+def test_the_rank_column_has_no_percentage_width():
+    # A percentage width in a max-content table makes the whole table thousands of pixels wide.
+    from shortlist.bot.report.html import _CSS
+    assert not re.search(r"\.board \.rk\{[^}]*%", _CSS)

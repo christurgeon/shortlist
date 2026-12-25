@@ -11,6 +11,7 @@ import concurrent.futures
 import contextlib
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -20,6 +21,8 @@ from ..models import rank_key
 # File kill-switch for the research phase behind /deep.
 _STOP_FILES = ("research/STOP_RESEARCH",)
 _STOP_ENVS = ("SHORTLIST_NO_RESEARCH",)
+# The prompt fingerprint inside a cache key (research/cachekey.py:brief_key).
+_PROMPT_MARK = re.compile(r"-p([0-9a-f]{8})-")
 _TIME_LIMIT = "the research time limit was reached"
 
 
@@ -139,7 +142,54 @@ def _record_json(brief_path) -> dict | None:
         rec["industry"] = json.loads(industry_fetch.sidecar_path(brief_path).read_text())
     with contextlib.suppress(OSError, ValueError):
         rec["decision"] = json.loads(decision.sidecar_path(brief_path).read_text())
+    rec["previous_call"] = _previous_call(Path(brief_path), rec)
+    rec["previous_decision"] = _previous_decision(Path(brief_path), rec.get("decision"))
     return rec
+
+
+def _previous_call(brief_path: Path, rec: dict) -> dict | None:
+    """The call of the newest brief in the same folder from an earlier day than `rec`, or None.
+    `same_method` is None when a record has no prompt fingerprint."""
+    from .models import STANCES
+    day, best = str(rec.get("as_of") or "")[:10], None
+    for path in brief_path.parent.glob("*.json"):
+        try:
+            old = json.loads(path.read_text())
+            call, as_of = old["screening_call"], old["as_of"]
+            if call["stance"] in STANCES and as_of[:10] < day and (best is None or as_of > best[0]):
+                best = (as_of, call, str(old.get("cache_key") or ""))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue        # an old record without a call, or an industry file
+    if best is None:
+        return None
+    now, then = (_PROMPT_MARK.search(k) for k in (str(rec.get("cache_key") or ""), best[2]))
+    return {"as_of": best[0][:10], "stance": best[1]["stance"],
+            "conviction": best[1].get("conviction") or "",
+            "same_method": now.group(1) == then.group(1) if now and then else None}
+
+
+def _previous_decision(brief_path: Path, now: dict | None) -> dict | None:
+    """The newest shown decision in the same folder from an earlier day than `now`, or None."""
+    from .decision import SHOWN
+    from .models import STANCES
+    if not isinstance(now, dict) or now.get("status") != SHOWN:
+        return None
+    day, best = str(now.get("as_of") or "")[:10], None
+    for path in brief_path.parent.glob("*.decision.json"):
+        try:
+            old = json.loads(path.read_text())
+            as_of = old["as_of"]
+            if (old["status"] == SHOWN and old["call"]["stance"] in STANCES and as_of[:10] < day
+                    and (best is None or as_of > best["as_of"])):
+                best = old
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    if best is None:
+        return None
+    versions = (now.get("version"), best.get("version"))
+    return {"as_of": best["as_of"][:10], "stance": best["call"]["stance"],
+            "conviction": best["call"].get("conviction") or "",
+            "same_method": versions[0] == versions[1] if all(versions) else None}
 
 
 def _one_line(rec: dict | None) -> str:

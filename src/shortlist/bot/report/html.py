@@ -72,27 +72,14 @@ body{
 a{color:var(--accent); text-decoration:none}
 
 /* ---- masthead ---- */
-.masthead{
-  position:sticky; top:0; z-index:10; margin:0 -14px 8px; padding:16px 18px 14px;
-  background:linear-gradient(180deg, rgba(9,13,24,.92), rgba(9,13,24,.74) 70%, transparent);
-  -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
-  border-bottom:1px solid var(--line-soft);
-}
+.masthead{display:flex; align-items:center; justify-content:space-between;
+  padding:16px 2px 12px; border-bottom:1px solid var(--line-soft)}
 .brand{display:flex; align-items:center; gap:8px; color:var(--accent);
   font:700 12px/1 var(--mono); letter-spacing:.22em; text-transform:uppercase}
 .brand .mark{filter:drop-shadow(0 0 8px rgba(92,231,205,.5))}
-.masthead h1{
-  font-family:var(--disp); font-weight:800; font-size:clamp(23px,7vw,34px);
-  line-height:1.04; letter-spacing:-.02em; margin:9px 0 0;
-  background:linear-gradient(180deg,#fff,#bcc8e6); -webkit-background-clip:text;
-  background-clip:text; color:transparent;
-}
-.datechip{display:inline-block; margin-top:9px; padding:4px 11px; border-radius:999px;
+.datechip{padding:4px 11px; border-radius:999px;
   font:600 12px/1 var(--mono); letter-spacing:.04em; color:var(--accent);
   background:rgba(92,231,205,.10); border:1px solid rgba(92,231,205,.28)}
-
-img.glance{max-width:100%; display:block; border-radius:var(--radius); margin:6px 0 4px;
-  border:1px solid var(--line); box-shadow:0 18px 40px -22px rgba(0,0,0,.8)}
 
 /* ---- sections ---- */
 .sec{margin:26px 0 0; animation:rise .55s cubic-bezier(.2,.75,.25,1) both}
@@ -110,9 +97,6 @@ img.glance{max-width:100%; display:block; border-radius:var(--radius); margin:6p
   padding:16px 17px; margin:13px 0; box-shadow:0 20px 44px -30px rgba(0,0,0,.85)}
 .card h2{font-family:var(--disp); font-weight:700; font-size:17px; letter-spacing:-.01em;
   margin:0 0 12px; display:flex; align-items:baseline; gap:9px; flex-wrap:wrap}
-.card h2 .tk{color:var(--accent)}
-.card h2 .nm{color:var(--text-2); font-weight:600; font-size:14px; font-family:var(--body)}
-.card h2 .sc{margin-left:auto; font:700 14px/1 var(--mono); color:var(--text)}
 
 /* ---- leaderboard heatmap ---- */
 .board-wrap{position:relative}
@@ -128,7 +112,7 @@ table.board{border-collapse:separate; border-spacing:0; width:100%; min-width:ma
   color:var(--text-3); border-bottom:1px solid var(--line)}
 .board tbody tr{border-top:1px solid var(--line-soft)}
 .board tbody tr:nth-child(even) td{background:rgba(255,255,255,.012)}
-.board .rk{color:var(--text-3); font:600 12px/1 var(--mono); width:1%}
+.board .rk{color:var(--text-3); font:600 12px/1 var(--mono)}
 .board .tik{position:sticky; left:0; z-index:3; text-align:left; padding-left:14px;
   background:var(--surface); box-shadow:6px 0 10px -8px rgba(0,0,0,.75)}
 .board thead .tik{background:var(--surface)}
@@ -140,17 +124,10 @@ table.board{border-collapse:separate; border-spacing:0; width:100%; min-width:ma
   font:600 12.5px/1 var(--mono); text-align:center; letter-spacing:.01em}
 .chip.comp{min-width:40px; padding:8px 9px; font-size:14px; font-weight:700; border-radius:9px;
   box-shadow:0 4px 14px -6px rgba(0,0,0,.6)}
-.tags{text-align:left; padding-left:10px}
 .tag{display:inline-block; font:600 10px/1.1 var(--mono); padding:4px 7px; border-radius:6px;
   margin:2px 4px 2px 0; letter-spacing:.02em; white-space:nowrap}
 .tag-gate{background:rgba(245,134,127,.14); color:#ffb4af; border:1px solid rgba(245,134,127,.32)}
 .tag-flag{background:rgba(244,192,116,.13); color:#f6d294; border:1px solid rgba(244,192,116,.30)}
-
-/* ---- per-ticker flags strip (below the heatmap, outside its scroll) ---- */
-.flags-strip{margin-top:10px; display:flex; flex-direction:column; gap:6px}
-.flags-row{display:flex; flex-wrap:wrap; align-items:center; gap:2px}
-.flags-row .fs-tik{font:700 11px/1.2 var(--mono); color:var(--text-2);
-  min-width:52px; margin-right:6px}
 
 /* ---- flag/gate glossary ---- */
 .glossary{display:flex; flex-direction:column; gap:14px}
@@ -161,30 +138,97 @@ table.board{border-collapse:separate; border-spacing:0; width:100%; min-width:ma
 .gloss-item .tag{flex:none}
 .gloss-desc{color:var(--text-2); font-size:12.5px}
 
-/* ---- fundamentals metric grid ---- */
-.metrics{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1px;
-  background:var(--line-soft); border:1px solid var(--line-soft);
-  border-radius:var(--r-sm); overflow:hidden}
-.metric{display:flex; justify-content:space-between; align-items:baseline; gap:10px;
-  background:var(--bg-2); padding:9px 12px}
-.metric .k{color:var(--text-2); font-size:12.5px}
-.metric .v{font:600 12.5px/1 var(--mono); color:var(--text)}
-.metric .v.pos{color:var(--bull)} .metric .v.neg{color:var(--bear)}
-.metric .v.na{color:var(--text-3)}
-.metric.wide{grid-column:1/-1} .metric.wide .v{line-height:1.35; text-align:right}
+/* ---- one stock ---- */
+.stock{margin:0 0 46px}
+.stock>h1{font:800 clamp(26px,8vw,36px)/1.1 var(--disp); letter-spacing:-.02em; margin:0 2px;
+  display:flex; align-items:baseline; gap:10px; flex-wrap:wrap}
+.stock>h1 .nm{font:600 15px/1.3 var(--body); color:var(--text-2); letter-spacing:0}
+.stock .facts{margin:5px 2px 14px; color:var(--text-2); font-size:14px}
+.call.big .pill{font-size:19px; padding:9px 18px}
+.conv{font-weight:600; font-size:14px; color:var(--text-2)}
+.meaning{font:600 17px/1.45 var(--disp)}
+.card p.change{display:inline-block; margin:0 0 6px; padding:5px 11px; border-radius:var(--r-sm);
+  background:var(--surface-2); color:var(--text-2); font-size:13px}
+.block>p{margin:0}
+
+/* a warning: the plain label is the tap target, the detail is below it */
+details.code{margin:8px 0; border-radius:var(--r-sm); background:var(--surface-2);
+  border-left:3px solid var(--line)}
+details.code>summary,details.num>summary{cursor:pointer; list-style:none}
+details.code>summary::-webkit-details-marker,details.num>summary::-webkit-details-marker{display:none}
+details.code>summary{padding:10px 13px; font-weight:600; font-size:14px}
+details.code>p{margin:0; padding:0 13px 11px; color:var(--text-2); font-size:13px;
+  overflow-wrap:anywhere}
+details.code.gate{border-color:var(--bear)} details.code.gate>summary::before{content:"⛔ "}
+details.code.warn{border-color:var(--flag)} details.code.warn>summary::before{content:"⚠️ "}
+
+/* the price line of the trade plan */
+.bar{position:relative; height:62px; margin:4px 6px 2px}
+.bar .track{position:absolute; left:0; right:0; top:42px; height:4px; border-radius:2px;
+  background:var(--line)}
+.bar .now{position:absolute; top:0; white-space:nowrap; font:700 13px/1 var(--mono);
+  transform:translateX(-50%)}
+.bar .now.left{transform:translateX(-6px)} .bar .now.right{transform:translateX(calc(-100% + 6px))}
+.bar .pin{position:absolute; top:18px; width:2px; height:32px; margin-left:-1px; background:#fff}
+.dot,.key{display:inline-block; width:14px; height:14px; border:2px solid var(--surface)}
+.dot{position:absolute; top:37px; margin-left:-7px}
+.lo{background:var(--bear); border-radius:3px} .mid{background:var(--accent-2); border-radius:50%}
+.hi{background:var(--bull); border-radius:50% 50% 3px 3px}
+.key{width:12px; height:12px; margin-right:5px; vertical-align:-1px; flex:none}
+.cases{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0 12px}
+.case{display:flex; flex-direction:column; gap:4px; font-size:12px; line-height:1.35;
+  color:var(--text-2)}
+.case .k{min-height:2.7em} .case b{font:800 clamp(16px,5.2vw,22px)/1.1 var(--disp);
+  color:var(--text)} .case .diff{font-size:11px; color:var(--text-3)}
+.card p.floor{padding:10px 13px; border-radius:var(--r-sm); background:var(--surface-2);
+  font-size:14px}
+.card p.flagline{color:var(--flag); font-weight:600}
+
+/* the full research: one closed card */
+details.depth>summary{cursor:pointer; list-style:none; position:relative; padding-right:26px}
+details.depth>summary::-webkit-details-marker{display:none}
+details.depth>summary::after{content:"▸"; position:absolute; right:2px; top:0; font-size:18px;
+  color:var(--accent)}
+details.depth[open]>summary::after{content:"▾"}
+details.depth>summary h2{margin:0 0 3px} details.depth>summary p{margin:0}
+
+/* the numbers: a question and its answer open, the numbers one tap away */
+.group{padding:13px 0; border-top:1px solid var(--line-soft)}
+.card h2+.group,.card h2+.muted+.group{border-top:0; padding-top:0}
+.card h2+.muted{margin-top:-4px}
+.card .kicker{margin:0 0 10px; font-size:13px}
+.newer li b.for{color:var(--bull)} .newer li b.against{color:var(--flag)}
+.why+.muted{margin-top:4px}
+details.group>summary{cursor:pointer; list-style:none; position:relative; padding-right:22px}
+details.group>summary::-webkit-details-marker{display:none}
+details.group>summary::after{content:"▸"; position:absolute; right:2px; top:0; color:var(--accent)}
+details.group[open]>summary::after{content:"▾"}
+.group .q,.group .ans{display:block}
+.group .q{font:700 15px/1.35 var(--disp)}
+.group .ans{margin:2px 0 8px; font-size:14px; color:var(--text-2)}
+.scores{display:flex; flex-wrap:wrap; gap:6px 14px}
+.score{display:inline-flex; align-items:center; gap:7px; font-size:12.5px; color:var(--text-2)}
+details.group[open]>summary{margin-bottom:9px}
+details.num{border-top:1px solid var(--line-soft)}
+details.num>summary{display:flex; justify-content:space-between; align-items:baseline; gap:12px;
+  padding:10px 0; font-size:13.5px}
+details.num .k{color:var(--text-2); text-decoration:underline dotted var(--text-3);
+  text-underline-offset:4px}
+details.num .v{font:600 13.5px/1.3 var(--mono); text-align:right; flex:none; max-width:55%}
+.v.pos{color:var(--bull)} .v.neg{color:var(--bear)}
+.card details.num>p{margin:0 0 11px; color:var(--text-2); font-size:13px}
 
 /* ---- research prose ---- */
 .call{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:2px 0 12px}
 .pill{display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px;
   font:700 12.5px/1 var(--body); letter-spacing:.01em; box-shadow:0 6px 16px -8px rgba(0,0,0,.7)}
-.takeaway{font-family:var(--disp); font-weight:500; font-size:16px; line-height:1.5;
-  color:var(--text); margin:4px 0 14px; padding-left:13px; border-left:3px solid var(--accent)}
 .card p{margin:9px 0; color:var(--text)} .card p b{color:#fff; font-weight:700}
 .callout{margin:11px 0; padding:11px 14px; border-radius:0 var(--r-sm) var(--r-sm) 0;
   background:var(--surface-2)}
 .callout.bull{border-left:3px solid var(--bull)} .callout.bear{border-left:3px solid var(--bear)}
+.callout b{display:block; margin-bottom:3px} .callout p{margin:0}
 .callout.bull b{color:var(--bull)} .callout.bear b{color:var(--bear)}
-.block{margin:12px 0} .block>b{display:block; font:700 11px/1 var(--mono); letter-spacing:.14em;
+.block{margin:16px 0} .block>b{display:block; font:700 11px/1 var(--mono); letter-spacing:.14em;
   text-transform:uppercase; color:var(--text-3); margin-bottom:7px}
 .block ul{margin:0; padding:0; list-style:none}
 .block li{position:relative; padding:4px 0 4px 18px; color:var(--text-2); font-size:14px}
@@ -208,10 +252,10 @@ details.fold[open]>summary{margin-bottom:6px}
 .call-row{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
   padding:11px 13px}
 .call-row .call{margin:0 0 6px}
-.call-row .tk{font:700 15px/1 var(--disp); color:var(--accent); min-width:48px}
+.call-row .tk{font:700 15px/1 var(--disp); min-width:48px; text-decoration:underline;
+  text-underline-offset:4px}
 .call-row .why{color:var(--text-2); font-size:13.5px; line-height:1.45}
-.bull{color:var(--bull)} .bear{color:var(--bear)} .flag{color:var(--flag)}
-.muted{color:var(--text-3); font-size:12.5px}
+.muted,.card p.muted{color:var(--text-3); font-size:12.5px}
 table.peers{border-collapse:collapse; width:100%; min-width:max-content; font-size:13px}
 table.peers th,table.peers td{padding:6px 9px; white-space:nowrap; text-align:right;
   border-bottom:1px solid var(--line-soft)}
@@ -260,21 +304,17 @@ details.ev .src{display:block; margin-top:3px; font:500 10.5px var(--mono);
 """
 
 
-def document(title: str, png_b64: str | None, body: str) -> str:
+def document(title: str, body: str) -> str:
     b = HtmlBuilder()
     m = _ISO_DATE.search(title)
-    headline = title[: m.start()].rstrip(" —-·") if m else title
     datechip = f'<div class="datechip">{b.esc(m.group(1))}</div>' if m else ""
-    glance = (f'<img class="glance" src="data:image/png;base64,{png_b64}" '
-              f'alt="dashboard glance">' if png_b64 else "")
     header = (f'<header class="masthead"><div class="brand">{_LOGO}'
-              f'<span>Shortlist</span></div>'
-              f'<h1>{b.esc(headline)}</h1>{datechip}</header>')
+              f'<span>Shortlist</span></div>{datechip}</header>')
     return (
         "<!DOCTYPE html>\n<html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
         "<meta name='color-scheme' content='dark'>"
         "<meta name='theme-color' content='#090d18'>"
         f"<title>{b.esc(title)}</title><style>{_CSS}</style></head>"
-        f"<body><div class='wrap'>{header}{glance}{body}</div></body></html>"
+        f"<body><div class='wrap'>{header}{body}</div></body></html>"
     )

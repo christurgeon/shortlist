@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from shortlist.research.consensus import ConsensusSection
     from shortlist.research.decision import DecisionSection
     from shortlist.research.industry import IndustrySection
-    from shortlist.research.models import PeerTable
+    from shortlist.research.models import PeerTable, TradePlan
     from shortlist.research.news import NewsSection
     from shortlist.research.reverse_dcf import ImpliedGrowth
     from shortlist.research.transcript import TranscriptSection
@@ -90,6 +90,25 @@ class ReconciliationVM:
 
 
 @dataclass
+class LeadVM:
+    """The call that leads the report: the decision when one is shown, else the screening call.
+    Its reason, its plan and its events always come from the same call."""
+    stance: str = ""
+    label: str = ""
+    conviction: str = ""
+    decided: bool = False                 # from research/decision.py
+    reason: str = ""                      # the model's own reason
+    rule: str = ""                        # why a rule replaced the model's stance; "" if none did
+    change: str = ""                      # against the previous report's call of the same kind
+    changes: list[tuple[str, str]] = field(default_factory=list)   # (supports | weakens, text)
+    events: list[str] = field(default_factory=list)
+    exits: list[str] = field(default_factory=list)
+    plan_lines: list[str] = field(default_factory=list)
+    plan: "TradePlan | None" = None       # only when it has values to show
+    more: list[tuple[str, list[str]]] = field(default_factory=list)   # rows no open card shows
+
+
+@dataclass
 class AssessmentVM:
     business_model: str = ""
     takeaway: str = ""                    # one-line TL;DR (synthesis / thesis.takeaway)
@@ -143,6 +162,12 @@ class AssessmentVM:
     call_model_stance: str = ""
     # research/trade_plan.py lines; [] unless the call is a buy with a plan in its record.
     call_plan: list[str] = field(default_factory=list)
+    # The same plan as numbers, only when `call_plan` shows its values.
+    call_plan_values: "TradePlan | None" = None
+    # One sentence that compares the call with the previous brief; "" without one.
+    call_change: str = ""
+    # The same sentence for the decision, against the previous decision.
+    decision_change: str = ""
 
     @property
     def lead_stance(self) -> str:
@@ -155,6 +180,37 @@ class AssessmentVM:
         from ...research.models import stance_label
         call = self.decision.call if self.decision else None
         return stance_label(call.stance) if call else self.call_label
+
+    @property
+    def filings_only(self) -> LeadVM:
+        clamped = bool(self.call_model_stance)
+        return LeadVM(
+            self.call_stance, self.call_label, self.call_conviction,
+            reason="" if clamped else self.call_rationale, rule=self.call_rationale if clamped else "",
+            change=self.call_change, exits=self.change_my_mind, plan_lines=self.call_plan,
+            plan=self.call_plan_values)
+
+    @property
+    def lead(self) -> LeadVM:
+        s = self.decision
+        if s is None or s.call is None:
+            return self.filings_only
+        from ...research import decision, trade_plan
+        call, rows = s.call, dict(decision.details(s))
+        # The values bound every stance of a decision, so they show for a Hold or an Avoid too.
+        full = trade_plan.lines(call.plan, "BUY")
+        valued = len(full) > 1
+        lines = trade_plan.lines(call.plan, call.stance) or (rows.get("Values", []) if valued else [])
+        shown = {"What the newer evidence changes", "Next events", "Wrong if", "Values"}
+        if not call.stance_clamped:
+            shown.add("Why")
+        return LeadVM(
+            call.stance, self.lead_label, call.conviction, decided=True, reason=call.rationale,
+            rule=rows["Why"][0] if call.stance_clamped else "", change=self.decision_change,
+            changes=[(p.direction, f"{p.text} (Source: {', '.join(p.sources)})") for p in s.changes],
+            events=[f"{p.date}: {p.text}" if p.date else p.text for p in s.catalysts],
+            exits=s.exit_if, plan_lines=lines, plan=call.plan if valued else None,
+            more=[(label, x) for label, x in rows.items() if label not in shown])
 
 
 @dataclass
@@ -233,6 +289,26 @@ def _reconciliation(raw) -> list[ReconciliationVM]:
     return out
 
 
+def _call_change(prev, label: str, conviction: str) -> str:
+    """The sentence for `previous_call` or `previous_decision`, which research/phase.py adds to
+    the record."""
+    from ...research.models import stance_label
+    if not isinstance(prev, dict) or not label:
+        return ""
+    was, was_conviction = stance_label(str(prev.get("stance"))), str(prev.get("conviction") or "")
+    day = prev.get("as_of")
+    if was != label:
+        text = f"Changed: the report of {day} said {was}."
+    elif was_conviction and was_conviction != conviction:
+        text = (f"Same call as the report of {day}, but the confidence was "
+                f"{was_conviction.lower()} then.")
+    else:
+        return f"Same call as the report of {day}."
+    if prev.get("same_method") is False:
+        text += " The method also changed after that report, so the reason may not be the company."
+    return text
+
+
 def _assessment_vm(rec: dict) -> AssessmentVM:
     from ...research.consensus import from_record as consensus_from_record
     from ...research.decision import from_record as decision_from_record
@@ -257,8 +333,14 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
             call_rationale += "."
     else:
         call_rationale = (sc.get("rationale") or "") if sc else ""
+    plan = plan_from_record(sc.get("plan")) if sc else None
+    shown_plan = plan_lines(plan, stance)
+    label = stance_label(stance) if stance else ""
+    conviction = (sc.get("conviction") or "") if sc else ""
     mo = rec.get("moat")
     moat = (mo if isinstance(mo, dict) else {}).get("summary", "") or ""
+    decided = decision_from_record(rec.get("decision"))
+    decided_call = decided.call if decided else None
     return AssessmentVM(
         business_model=rec.get("business_model_summary", "") or "",
         takeaway=(rec.get("synthesis") or th.get("takeaway", "") or ""),
@@ -286,16 +368,21 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
         consensus=consensus_from_record(rec.get("consensus")),
         transcript=transcript_from_record(rec.get("transcript")),
         industry=industry_from_record(rec.get("industry")),
-        decision=decision_from_record(rec.get("decision")),
+        decision=decided,
+        decision_change=_call_change(rec.get("previous_decision"), stance_label(decided_call.stance),
+                                     decided_call.conviction) if decided_call else "",
         capital_allocation=rec.get("management_capital_allocation", "") or "",
         call_stance=stance,
-        call_label=stance_label(stance) if stance else "",
-        call_conviction=((sc.get("conviction") or "") if sc else ""),
+        call_label=label,
+        call_conviction=conviction,
         call_rationale=call_rationale,
         call_watch=watch,
         call_decided_without=[str(x) for x in ((sc.get("decided_without") if sc else None) or [])],
         call_model_stance=model_stance,
-        call_plan=plan_lines(plan_from_record(sc.get("plan")), stance) if sc else [],
+        call_plan=shown_plan,
+        # A plan without values gives one line: the reason.
+        call_plan_values=plan if len(shown_plan) > 1 else None,
+        call_change=_call_change(rec.get("previous_call"), label, conviction),
     )
 
 

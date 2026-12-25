@@ -6,8 +6,7 @@ import pytest
 
 from factories import leader_vm, report_vm
 from shortlist.bot.glossary import lookup
-from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import Detail, _Research
+from shortlist.bot.report.sections import _Research, Detail, render_html_body
 from shortlist.bot.report.viewmodel import ReportVM, _assessment_vm
 from shortlist.research import industry
 from shortlist.research.industry import GuidanceRow, IndustryPoint, IndustrySection
@@ -29,7 +28,7 @@ def _vm(section=None) -> ReportVM:
 
 
 def _html(section=None):
-    return _Research().render_html(_vm(section), HtmlBuilder())
+    return render_html_body(_vm(section))
 
 
 def _text(section=None, detail=Detail.FULL):

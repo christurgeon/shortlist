@@ -120,7 +120,7 @@ quote-verification haystack, so a computed value can never pass itself off as a 
   and says that it covers one year and survivors only. The prompt tells the model to compare the
   rate with the realized growth and the base rate, and to say if the filing supports that growth
   for that long. It must not call the needed growth low only because past growth was faster. Banks, insurers and REITs get no line. The reader sees the rate as the report's
-  **Implied growth** cell, from the same FCF series and config; the cell is also hidden for
+  "Cash growth that the price needs" number (**Implied growth** in the chat text), from the same FCF series and config; the number is also hidden for
   current FCF burn, and the prompt keeps the line. Reason for the method:
   `docs/audits/2026-12-24-deep-price-bar-prereg.md`.
 - Recent SEC filings and recent insider Form-4 trades

@@ -157,8 +157,8 @@ def test_cell_renders_zero_without_a_sign():
         assert _text(m) == "0%/yr FCF for 10 yrs, then 3%, vs 0% past rev CAGR · 10% disc"
 
 
-def test_html_cell_spans_the_full_metric_row():
+def test_html_shows_the_rate_in_plain_words_with_the_exact_text_one_tap_away():
     mvm = _metrics_vm(_metrics([30e9, 10e9, 8e9], revenue_cagr=0.25), reverse_dcf_cfg=_CFG)
     body = render_html_body(_vm(mvm))
-    assert '<div class="metric wide"><span class="k">Implied growth</span>' in body
-    assert body.count("metric wide") == 1
+    assert "Cash growth that the price needs" in body and ">13% a year<" in body
+    assert _implied_growth_text(mvm) in body

@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import Detail, _Research
+from factories import leader_vm, report_vm
+from shortlist.bot.report.sections import _Research, Detail, render_html_body
 from shortlist.bot.report.viewmodel import _assessment_vm
 from shortlist.research import filings
 from shortlist.research import notes as nm
@@ -493,16 +493,13 @@ def test_an_old_record_without_the_field_loads_and_renders():
 
 
 def _vm_with(a):
-    from types import SimpleNamespace
-    leader = SimpleNamespace(ticker="AMAT", composite=60.0,
-                             assessment=_assessment_vm(_record(a)))
-    return SimpleNamespace(leaders=[leader])
+    return report_vm([leader_vm(ticker="AMAT", assessment=_assessment_vm(_record(a)))])
 
 
 def test_bot_html_and_full_text_show_exposures_with_marks():
     vm = _vm_with(_rendered_assessment())
-    html = _Research().render_html(vm, HtmlBuilder())
-    assert "<b>Exposures</b>" in html
+    html = render_html_body(vm)
+    assert "<summary>Exposures" in html
     assert "Customer — Two customers are 34% of revenue" in html
     text = "\n".join(_Research().render_text(vm, Detail.FULL))
     assert "🌐 Geography — China is 30%" in text
@@ -512,10 +509,8 @@ def test_bot_html_and_full_text_show_exposures_with_marks():
 def test_bot_html_omits_the_block_for_an_old_record():
     rec = _record(_assessment())
     del rec["exposures"]
-    from types import SimpleNamespace
-    vm = SimpleNamespace(leaders=[SimpleNamespace(ticker="AMAT", composite=60.0,
-                                                  assessment=_assessment_vm(rec))])
-    assert "Exposures" not in _Research().render_html(vm, HtmlBuilder())
+    vm = report_vm([leader_vm(ticker="AMAT", assessment=_assessment_vm(rec))])
+    assert "Exposures" not in render_html_body(vm)
 
 
 # ------------------------------------------------------------------------ cache key

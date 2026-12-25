@@ -2,8 +2,7 @@
 from datetime import date
 
 from factories import leader_vm, report_vm
-from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import Detail, _Research
+from shortlist.bot.report.sections import _Research, Detail, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, ReportVM, _assessment_vm
 from shortlist.research import news
 from shortlist.research.models import NewsItem
@@ -27,7 +26,7 @@ def _section(status, *items, **over) -> news.NewsSection:
 
 
 def _html(a):
-    return _Research().render_html(_vm(a), HtmlBuilder())
+    return render_html_body(_vm(a))
 
 
 def _text(a):

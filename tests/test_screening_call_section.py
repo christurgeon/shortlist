@@ -1,8 +1,7 @@
 from datetime import date
 from factories import leader_vm, report_vm
-from shortlist.bot.report.sections import _Research, Detail
+from shortlist.bot.report.sections import _Research, Detail, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM
-from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.theme import stance_emoji
 
 
@@ -19,13 +18,13 @@ def _vm():
 
 
 def test_html_has_pill_and_disclaimer():
-    html = _Research().render_html(_vm(), HtmlBuilder())
+    html = render_html_body(_vm())
     assert "Buy" in html
     assert "not advice" in html
-    # The watch text is the first "change my mind" item (or the bear case), shown open in the
-    # card, so the HTML pill does not repeat it. The chat line keeps it.
+    # The watch text is the first "change my mind" item (or the bear case), which the HTML shows
+    # in its own place. The chat line keeps it.
     assert "margins compress" not in html
-    assert "Composite 70 ranks names for a deep dive" in html
+    assert "do not have a proven record yet" in html and "Total score: 70 of 100" in html
 
 
 def test_text_has_emoji_call_line():

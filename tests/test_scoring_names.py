@@ -61,3 +61,9 @@ def test_theme_descriptions_bound_to_declared_sets():
     from shortlist.bot.report import theme
     assert set(theme.GATE_DESCRIPTIONS) == scoring.KNOWN_GATES
     assert set(theme.FLAG_DESCRIPTIONS) == scoring.KNOWN_FLAGS
+
+
+def test_every_code_has_a_plain_label():
+    from shortlist.bot.report import plain
+    assert set(plain.CODE_LABELS) == scoring.KNOWN_GATES | scoring.KNOWN_FLAGS
+    assert plain.NEUTRAL_FLAGS <= scoring.KNOWN_FLAGS

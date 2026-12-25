@@ -56,26 +56,35 @@ source (gov contracts, lobbying) whose research context line is enabled. `/scree
 
 ### How the HTML report is laid out
 
-The report puts each screening call on the first screen, in a **Calls** strip: stance and
-conviction, the name's composite, the reason, and the gate-override marker when a gate lowered
-the model's stance. The composite ranks names for a deep dive; the call is the brief's own
-view, and each research card says so under its pill.
+The reader can be new to finance, so the report gives the answer first and the depth behind taps.
+Plain words are in `bot/report/plain.py`; the chat text keeps the short technical labels. A report on
+two or more stocks opens with **The calls** and a score table. Then each stock stays together
+(`_Stock` in `bot/report/sections.py`), in this order:
 
-Each research card keeps the decision open: the call, the takeaway, bull and bear, red flags,
-the first four risks, what would change the model's mind, and recent news. Supporting detail
-folds behind a tap and is never dropped: further risks, the reconciliation against the score,
-the moat, the business model, capital allocation and ROIC persistence. The flag and gate
-glossary folds under the flag chips, and empty fundamentals cells are listed on one "No data"
-line instead of shown as blank cells. The fundamentals card adds an **Implied growth** cell when
-`research.reverse_dcf` is on, the latest FCF is positive and the sector does not mask FCF: the
-FCF growth that the price needs for 10 years beside the revenue CAGR, with its discount-rate prior
-and the rate on the latest FCF when that is well above or below the base (`research/reverse_dcf.py`). For a
-final Buy or Strong Buy, the **trade plan** shows under the call, and in the chat text at
-`Detail.FULL` only (`docs/RESEARCH.md` → The trade plan).
+1. **The answer.** The call and its confidence, a sentence that says what the call means, the change
+   since the last report, the model's reason, what the company does, both sides, the next dates, and the
+   finance terms that this text uses. When a gate lowered the model's stance, the card gives that
+   reason and the model's takeaway. Otherwise the takeaway is in the research card.
+2. **Warnings.** Gates, then warning flags, then the red flags from the filings. Flags in
+   `NEUTRAL_FLAGS` show below as "Also good to know". A new flag counts as a warning by default.
+3. **What could the stock be worth?** Only for a final Buy or Strong Buy: the trade plan as a price
+   line. The card says that the low value is not a floor, and when the price is above "buy below".
+   The exact lines of `research/trade_plan.py` stay in a fold (`docs/RESEARCH.md` → The trade plan).
+4. **The numbers.** Four questions, each with an answer in words from its sub-scores. The numbers and
+   their explanations are behind taps, and missing numbers are on one "No data" line. Only a gain can
+   be green: a positive margin or market value is not good news by itself. "Cash growth that the
+   price needs" shows when `research.reverse_dcf` is on, the latest FCF is positive and the sector
+   does not mask FCF.
+5. **The full research.** One closed card with the rest of the brief. Nothing is dropped.
+
+The change since the last report compares the call with the newest earlier brief in the same folder
+(`research/phase.py`). When the call changed, it says if the prompt changed too. It never shows a return.
 
 When a brief has a **decision** (`docs/RESEARCH.md` → The decision section), it leads: on the calls strip, in
-the PNG pill, in the chat summary and at the top of the research card. The screening call then shows as the
-"filings-only call".
+the PNG pill, in the chat summary and in the first card of the stock. The reason, the dates, the price line and
+the comparison with the last report then all come from the decision (`viewmodel.py:LeadVM`), so the page never
+mixes the two calls. One line gives the "filings-only call" and says if the two differ. Its full text and its
+trade plan are behind a tap.
 
 ### What `/deep` evidence looks like here
 
@@ -107,12 +116,12 @@ The HTML attachment also folds the computed **Capital allocation** section, and 
 carries one line that points to it or gives the reason it is not shown (`docs/RESEARCH.md` →
 the capital-allocation section).
 
-With `research.news.enabled`, the HTML attachment carries the **Recent news** section: linked
+With `research.news.enabled`, the HTML attachment carries the **Recent news** section in the research card: linked
 third-party headlines the model never saw, labelled as not verified. The chat text lists them
 under the same heading at `Detail.FULL` only, and says so when the feed was unavailable
 (`docs/RESEARCH.md` → the recent-news section).
 
-With `research.industry.enabled`, the HTML attachment opens the **Industry and expectations**
+With `research.industry.enabled`, the research card carries the **Industry and expectations**
 section: an industry read and a guidance table, with the quotes in a fold. The chat text carries
 the read and the guidance rows at `Detail.FULL` only (`docs/RESEARCH.md` → the industry and
 expectations section).
