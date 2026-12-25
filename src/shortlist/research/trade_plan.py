@@ -113,7 +113,8 @@ def attach(call: Optional[ScreeningCall], payload: dict, card, cfg: Optional[dic
         return
     plan = TradePlan()
     try:
-        plan = _parse((payload.get("call") or {}).get("plan"))
+        # The model sometimes puts "plan" beside "call", not inside it.
+        plan = _parse((payload.get("call") or {}).get("plan") or payload.get("plan"))
         plan.discount_rate, plan.years, plan.terminal_growth = terms.disc, terms.years, terms.terminal
         today = date.fromisoformat(as_of[:10])
         review, event = add_months(today, _REVIEW_MONTHS), _day(plan.review_event_date)

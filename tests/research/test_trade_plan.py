@@ -257,3 +257,11 @@ def test_the_prompt_names_the_base_that_the_code_uses():
     from shortlist.research.prompt_text import PLAN_SYSTEM_ADDENDUM
     assert "starts from the latest FCF when" in PLAN_SYSTEM_ADDENDUM
     assert "from the median FCF base in that line otherwise" in PLAN_SYSTEM_ADDENDUM
+
+
+def test_a_plan_beside_the_call_is_read_and_the_one_inside_wins():
+    call = ScreeningCall(stance="BUY")
+    tp.attach(call, {"call": {"stance": "BUY"}, "plan": PLAN}, _card(), CFG, AS_OF)
+    assert call.plan.not_shown == "" and call.plan.base.growth == 0.08
+    tp.attach(call, {"call": {"plan": PLAN}, "plan": _growths(1, 2, 3)}, _card(), CFG, AS_OF)
+    assert call.plan.base.growth == 0.08
