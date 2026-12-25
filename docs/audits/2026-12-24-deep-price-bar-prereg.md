@@ -108,6 +108,21 @@ Seen in the check, outside the rules:
 - When the latest FCF is well below the median (LULU: $922M against $1,583M), the plan uses the median and is too generous.
 - For IT the reason text says that there is no positive FCF. The FCF is missing from the data, not negative.
 
+## Amendment before the second run (2026-12-25)
+
+The owner approved these changes after the first result. They were written before any brief was made with them.
+
+- **Prompt (the one permitted correction, for rule 4).** The model must state the base rate beside the needed rate, or say that
+  there is none. It can call the bar low only with that rate and a reason other than past growth why the growth can last.
+- **Base FCF (a code change).** The 1.5 rule now works in both directions. If the median is more than 1.5 times a positive latest
+  FCF, the line also gives the rates on the latest FCF, and the plan uses the latest FCF. If the latest FCF is zero or
+  negative, the line says so and there is no plan. Without this rule, a falling FCF gives values that are too high.
+- **Reason text (a code change).** If the data has no FCF, the brief says that the data is missing.
+- **Second run.** The new arm only, once, on the 16 saved inputs. The old arms stay as they are. Rules 1 to 4 and the stop rule
+  apply again, on the strict reading of rule 4. No more prompt corrections: if a rule fails, the change is not released
+  without a new decision from the owner.
+- The base FCF change was chosen after a look at LULU, so its result for LULU is not independent evidence.
+
 ## After release
 
 - The change regenerates every brief. The pre-registration of the scorecard says that a prompt change does not reset its
