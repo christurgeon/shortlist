@@ -742,6 +742,11 @@ def test_quant_context_includes_valuation_inputs():
     _M.pe_12m = None
     assert "pe_ttm" not in _quant_context(_C())
 
+    _M.financial_series = [{"fiscal_year": 2026, "diluted_eps": 9.22}]
+    assert "share split" not in _quant_context(_C())
+    _M.share_split = 8.0
+    assert "(8 new shares for each old share)" in _quant_context(_C())
+
 
 def test_apply_guards_persists_card_confidence():
     """D4: confidence is the input to two of three conviction guards but was never

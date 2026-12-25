@@ -323,8 +323,7 @@ def _fill_yields(m: StockMetrics, st: Statements) -> None:
 
 def _fill_pe(m: StockMetrics, st: Statements, pr: Optional[Price]) -> None:
     # FMP-gating fallback. pe_ttm uses the latest annual EPS as a TTM proxy.
-    # pe_vs_history divides the two, so the median takes pe_ttm's source. After a split,
-    # EDGAR EPS stays on the old share basis until the next 10-K; FMP restates at once.
+    # pe_vs_history divides the two, so the median takes pe_ttm's source.
     eps, ends = st.diluted_eps, st.fiscal_period_end
     ttm_from_edgar = m.pe_ttm is None and bool(pr and pr.price and eps and eps[0])
     if ttm_from_edgar:
@@ -341,8 +340,34 @@ def _fill_pe(m: StockMetrics, st: Statements, pr: Optional[Price]) -> None:
     m.pe_is_last_year = ttm_from_edgar
 
 
+def _split_since_annual(m: StockMetrics, snap: TickerSnapshot) -> Optional[float]:
+    """New shares per old share, when a split came after the last annual report: 8.0 for 8-for-1,
+    0.5 for a 1-for-2 reverse split. None unless the vendor's EPS for the same year and the current
+    share count both show the same split."""
+    f, st = snap.fundamentals, snap.statements
+    eps, shares = (_at(st.diluted_eps, 0), _at(st.diluted_shares, 0)) if st else (None, None)
+    if f is None or not f.eps_last_year or not eps or not shares or not m.price or not m.market_cap:
+        return None
+    ratio, count = eps / f.eps_last_year, m.market_cap / m.price / shares
+    if ratio <= 0 or count <= 0:
+        return None
+    big = max(ratio, 1 / ratio)
+    split = 1.5 if abs(big / 1.5 - 1) <= _SPLIT_EPS_TOL else float(round(big))
+    if split < 1.5 or abs(big / split - 1) > _SPLIT_EPS_TOL:
+        return None
+    split = split if ratio > 1 else 1 / split
+    return split if 1 / _EPS_BASIS_RATIO <= count / split <= _EPS_BASIS_RATIO else None
+
+
+def _on_current_shares(st: Statements, split: float) -> Statements:
+    """EDGAR per-share rows stay on the old share basis until the next 10-K; prices do not."""
+    return dataclasses.replace(st, diluted_eps=[e if e is None else e / split for e in st.diluted_eps],
+                   diluted_shares=[n if n is None else n * split for n in st.diluted_shares])
+
+
+_SPLIT_EPS_TOL = 0.02       # vendor EPS rounding
 # A larger gap between two sources for the same year's EPS means a different share basis
-# (a split) or a different year.
+# or a different year.
 _EPS_BASIS_RATIO = 1.25
 
 
@@ -477,8 +502,12 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:
     if snap.insider:
         _add_insider(m, snap.insider)
     if snap.statements:
-        _add_statements(m, snap.statements, snap.price)
-        _fill_pe_12m(m, snap)
+        st = snap.statements
+        m.share_split = _split_since_annual(m, snap)
+        if m.share_split:
+            st = _on_current_shares(st, m.share_split)
+        _add_statements(m, st, snap.price)
+        _fill_pe_12m(m, dataclasses.replace(snap, statements=st))
     if snap.short_interest:
         _add_short_interest(m, snap.short_interest, snap.as_of)
     if snap.social:

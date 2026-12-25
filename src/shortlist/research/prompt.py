@@ -361,6 +361,10 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
                          f"shares, {m.days_to_cover:.1f} days to cover, {trend}.")
         series = getattr(m, "financial_series", None)
         series_block = _render_series(series)
+        split = getattr(m, "share_split", None)
+        if series_block and split:
+            series_block += (f"\n  dEPS and shrs are restated for a share split after the last annual report "
+                             f"({_fmt_num(split)} new shares for each old share). The filings can show the old basis.")
         if series_block:
             lines.append(series_block)
         if rdcfg:

@@ -179,6 +179,8 @@ rather than 5, closes are not exact fiscal-year-end prices, and `pe_ttm` uses th
 EPS as a TTM proxy. The value score uses that proxy, because the backtest measures the same one.
 It can be far from the real number, so a reader and the `/deep` prompt get `StockMetrics.trailing_pe()`:
 the price over Finnhub's 12-month EPS, or nothing when Finnhub and EDGAR use a different share basis.
+After a split, `bridge.py:_split_since_annual` restates the EDGAR per-share rows, but only when the
+vendor's EPS and the current share count show the same split.
 Both degrade to `None` without XBRL financials. The `pe_median_5y` anchor
 always comes from the same source as `pe_ttm`. EDGAR EPS keeps the pre-split share basis until
 the next 10-K, but FMP restates it at once. So a mixed pair can be wrong by the split ratio.
