@@ -443,6 +443,18 @@ _EXTENSION_CAPEX = re.compile(
     r"(?!\w*(?:AccountsPayable|Accrued|Incurred|Unpaid|NotYetPaid))"
     r"PaymentsToAcquireProperty(?:PlantAnd|And)Equipment\w*$")
 
+_CAPITAL_IMPROVEMENTS = re.compile(r"^us-gaap_PaymentsForCapitalImprovements$")
+# A payment for physical property under any other tag. Beside one, `_CAPITAL_IMPROVEMENTS` is
+# only a part of capex (real estate, timber), or not capex at all. Software is not listed:
+# FCF ignores a separate software row for every filer.
+_OTHER_PROPERTY_PAYMENT = re.compile(
+    r"^(?!us-gaap_PaymentsForCapitalImprovements$)[A-Za-z0-9-]+_"
+    r"(?!Proceeds|\w*(?:ProceedsFromSale|Noncash|NonCash|AccountsPayable|Accrued|Incurred|Unpaid"
+    r"|NotYetPaid|IntellectualProperty))"
+    r"\w*(?:Propert(?:y|ies)|RealEstate|Equipment|Timberland|Construction|ProductiveAssets"
+    r"|CapitalExpenditure|Improvement|CapitalDevelopment|Land(?![a-z])|Building|Vessel|Aircraft"
+    r"|Mining|Furniture)")
+
 
 def _extension_rows(df: pd.DataFrame, extension: re.Pattern) -> pd.DataFrame:
     """Non-dimensional, non-supplemental rows whose raw `concept` matches `extension`."""
@@ -466,6 +478,27 @@ def _row_by_bucket_or_extension(df: pd.DataFrame, bucket: str,
         return row
     hit = _extension_rows(df, extension)
     return hit.iloc[0] if len(hit) == 1 else None
+
+
+def _row_capex(df: pd.DataFrame) -> Optional[pd.Series]:
+    """The capex payment row: the bucket or extension row, else `_CAPITAL_IMPROVEMENTS` when
+    it is the statement's only payment for property. None when capex is absent or split."""
+    if "concept" in df.columns:
+        # The bucket also holds this positive noncash accrual, which would make FCF exceed OCF.
+        df = df.loc[df["concept"].astype(str) != "us-gaap_CapitalExpendituresIncurredButNotYetPaid"]
+    row = _row_by_bucket_or_extension(df, "CapitalExpenses", _EXTENSION_CAPEX)
+    if row is not None:
+        return row
+    hit = _extension_rows(df, _CAPITAL_IMPROVEMENTS)
+    if len(hit) != 1:
+        return None
+    if "parent_abstract_concept" in df.columns:
+        # Operating and financing rows can also name property. A row that shares the parent
+        # always counts, because edgartools can nest investing rows under another section.
+        parents = df["parent_abstract_concept"].astype(str)
+        same = parents == str(hit["parent_abstract_concept"].iloc[0])
+        df = df.loc[same | ~parents.str.contains("Operating|Financing|Reconcile")]
+    return hit.iloc[0] if _extension_rows(df, _OTHER_PROPERTY_PAYMENT).empty else None
 
 
 def _total_equity_series(df: pd.DataFrame, cols: list[tuple[str, str]]) -> list[float]:
@@ -625,8 +658,9 @@ def extract_financials(
     ocf_row = _row_by_concept_or_bucket(
         cashflow_df, _OPERATING_CASH_FLOW_CONCEPTS, "NetCashFromOperatingActivities", cf_fy)
     fin.operating_cash_flow = _series(ocf_row, cf_fy)
-    capex = _series(
-        _row_by_bucket_or_extension(cashflow_df, "CapitalExpenses", _EXTENSION_CAPEX), cf_fy)
+    capex = _series(_row_capex(cashflow_df), cf_fy)
+    if any(v > 0 for v in capex):
+        capex = []      # not an outflow, so the sum below would make FCF exceed OCF
     if fin.operating_cash_flow and capex and len(fin.operating_cash_flow) == len(capex):
         fin.free_cash_flow = [ocf + cx for ocf, cx in zip(fin.operating_cash_flow, capex, strict=True)]
 

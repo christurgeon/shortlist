@@ -645,3 +645,104 @@ def test_net_income_prefers_available_to_common_over_profit_loss():
     ])
     fin = extract_financials(income, _ipar_cashflow_df(), pd.DataFrame(), shares_diluted=None)
     assert fin.net_income == [2_898.0, 1_570.0]
+
+
+# --- capex tagged PaymentsForCapitalImprovements ------------------------------------------
+
+_INV = "us-gaap_NetCashProvidedByUsedInInvestingActivitiesAbstract"
+
+
+def _improvements_cashflow_df(*extra):
+    """Gartner's shape: capex is `PaymentsForCapitalImprovements`, bucketed as investing cash."""
+    return pd.DataFrame([
+        _cf_row("us-gaap_NetCashProvidedByUsedInOperatingActivities",
+                "NetCashFromOperatingActivities", 3, 1_290_365_000.0, 1_484_922_000.0, _WC),
+        _cf_row("us-gaap_PaymentsForCapitalImprovements", "NetCashFromInvestingActivities", 3,
+                -115_142_000.0, -101_737_000.0, _INV),
+        *extra,
+    ])
+
+
+def _fcf(cashflow):
+    return extract_financials(_ipar_income_df(), cashflow, pd.DataFrame(),
+                              shares_diluted=None).free_cash_flow
+
+
+_IMPROVEMENTS_FCF = [pytest.approx(1_175_223_000.0), pytest.approx(1_383_185_000.0)]
+
+
+def test_capex_reads_capital_improvements_when_it_is_the_only_property_payment():
+    acquisition = _cf_row("us-gaap_PaymentsToAcquireBusinessesNetOfCashAcquired",
+                          "AcquisitionsNet", 3, 0.0, -2_000_000.0, _INV)
+    assert _fcf(_improvements_cashflow_df(acquisition)) == _IMPROVEMENTS_FCF
+
+
+@pytest.mark.parametrize("concept", [
+    "us-gaap_PaymentsToAcquireCommercialRealEstate",
+    "us-gaap_PaymentsToAcquireMachineryAndEquipment",
+    "us-gaap_PaymentsForConstructionInProcess",
+    "us-gaap_PaymentsToAcquireTimberlands",
+    "wy_PaymentsForCapitalExpendituresOfPropertyPlantAndEquipment",
+    "xyz_AcquisitionsOfRealEstate",
+    "xyz_AdditionsToRentalProperty",
+    "xyz_DevelopmentOfRealEstate",
+    "xyz_CapitalImprovementsToRentalProperty",
+    "us-gaap_PaymentsToAcquireMiningAssets",
+])
+def test_capex_abstains_when_capital_improvements_is_only_a_part(concept):
+    other = _cf_row(concept, float("nan"), 3, -469_000_000.0, -251_000_000.0, _INV)
+    assert _fcf(_improvements_cashflow_df(other)) == []
+
+
+def test_capital_improvements_ignores_dimensional_and_sale_rows():
+    breakdown = _cf_row("us-gaap_PaymentsToAcquireCommercialRealEstate", None, 4,
+                        -1.0, -1.0, _INV, dimension=True)
+    sale = _cf_row("us-gaap_ProceedsFromSaleOfPropertyPlantAndEquipment",
+                   "ProceedsFromSaleOfPPE", 3, 11_000_000.0, 80_000_000.0, _INV)
+    assert _fcf(_improvements_cashflow_df(breakdown, sale)) == _IMPROVEMENTS_FCF
+
+
+@pytest.mark.parametrize("concept,parent", [
+    ("xyz_PaymentsOnEquipmentFinancing", "us-gaap_NetCashProvidedByUsedInFinancingActivitiesAbstract"),
+    ("us-gaap_GainLossOnSaleOfPropertyPlantEquipment", _ADJ),
+    ("us-gaap_PaymentsToDevelopSoftware", _INV),
+    ("xyz_CashProceedsFromSaleOfBuilding", _INV),
+])
+def test_capital_improvements_ignores_rows_that_do_not_buy_property(concept, parent):
+    other = _cf_row(concept, float("nan"), 3, -5_000_000.0, -5_000_000.0, parent)
+    assert _fcf(_improvements_cashflow_df(other)) == _IMPROVEMENTS_FCF
+
+
+def test_capex_abstains_when_the_other_property_payment_has_a_different_parent():
+    other = _cf_row("us-gaap_PaymentsToAcquireCommercialRealEstate", float("nan"), 4,
+                    -469_000_000.0, -251_000_000.0,
+                    "us-gaap_PaymentsToAcquireProductiveAssetsAbstract")
+    assert _fcf(_improvements_cashflow_df(other)) == []
+
+
+def test_capital_improvements_abstains_on_a_supplemental_row():
+    cashflow = _improvements_cashflow_df()
+    cashflow.loc[1, "parent_abstract_concept"] = "us-gaap_SupplementalCashFlowInformationAbstract"
+    assert _fcf(cashflow) == []
+
+
+def test_fcf_abstains_when_capex_is_positive():
+    cashflow = _improvements_cashflow_df()
+    cashflow.loc[1, "2025-12-31 (FY)"] = 115_142_000.0
+    assert _fcf(cashflow) == []
+
+
+def test_capex_bucket_row_wins_over_capital_improvements():
+    ppe = _cf_row("us-gaap_PaymentsToAcquirePropertyPlantAndEquipment", "CapitalExpenses", 3,
+                  -290_365_000.0, -484_922_000.0, _INV)
+    assert _fcf(_improvements_cashflow_df(ppe)) == [1_000_000_000.0, 1_000_000_000.0]
+
+
+def test_capex_never_reads_the_unpaid_accrual():
+    """PENN's shape: the only `CapitalExpenses` row is the positive noncash accrual, and its
+    parent abstract does not mark it as noncash."""
+    unpaid = _cf_row("us-gaap_CapitalExpendituresIncurredButNotYetPaid", "CapitalExpenses", 3,
+                     51_000_000.0, 54_000_000.0, _INV)
+    cashflow = _improvements_cashflow_df(unpaid)
+    assert _fcf(cashflow) == _IMPROVEMENTS_FCF
+    assert _fcf(cashflow.drop(index=1)) == []
