@@ -52,6 +52,9 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   survivorship-free universe, or a purchases-only signal with its own test. → `2026-12-24-insider-prereg.md`
 - **composite-real-leg** — "a composite must rest on a real leg" is a component count
   (`validity.min_composite_components`), not a confidence floor.
+- **backtest-momentum-axis** — the backtest `momentum` axis keeps only the base legs, without the live
+  `residual_momentum` leg (2026-12-25). The SUE pre-registration uses its correlation with `sue`.
+  Reopen: the SUE verdict. → `docs/BACKTEST.md`
 - **backtest-fit-scope** — `shortlist-backtest --fit` fits only the four fundamental axis weights
   and never writes config; manual band review is the only route for the unfitted priors.
 - **double-sort-retracted** — the 13D and 13D/A double-sort spread claims are retracted; quote
@@ -115,6 +118,10 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   data, but adoptions repeat Form 4 and stops occur at ~4% of names a year. Reopen: a need for
   more insider context in `/deep`. → `2026-12-16-macro-sensitivity-and-10b51-probes.md`
 
+- **reconciliation-signal-set** — the parser keeps its short list of `flag:` signals (2026-12-25). A
+  wider list can support a HIGH conviction, so it is a change to the buy verdict. Each dropped entry
+  is logged. Reopen: a pre-registered forward test on `shortlist-calls`.
+
 ### Data layer and extraction
 
 - **edgar-over-fmp** — EDGAR outranks FMP in every section merge, insider included
@@ -137,24 +144,33 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 
 ### Repo and operations
 
-- **rejected-refactors** — five "obvious" refactors were measured and rejected (PR #145). Revisit
-  only with a reason and a measurement plan.
+- **rejected-refactors** — four "obvious" refactors were measured and rejected (PR #145). Revisit
+  only with a reason and a measurement plan. The fifth, the `snapshot_to_metrics` split, shipped on
+  2026-12-25: a replay of all 7,438 stored snapshots gave identical fields.
 - **python-pin** — Python is pinned to 3.12 to match the deployed venv, not to dodge a test.
 - **accumulate-alert-chain** — the accumulate failure alert is verified end to end (2026-08-19).
-- **nested-stockmetrics** (C5) — declined. To move contracts and lobbying to nested objects needs new
+- **nested-stockmetrics** — declined. To move contracts and lobbying to nested objects needs new
   classes and many test edits, and both readers are in the `/deep` cache key. The gain is cosmetic.
   Reopen: a new field group that needs the same structure.
-- **shared-ols** (C8) — declined. The two `ols` functions agree only within rounding, and the
+- **shared-ols** — declined. The two `ols` functions agree only within rounding, and the
   forecast scoring is pre-registered. Reopen: the forecast panel is evaluated or deleted.
-- **shared-13d-parser** (C9) — declined. The four 13D parsers handle errors and missing CIKs in
+- **shared-13d-parser** — declined. The four 13D parsers handle errors and missing CIKs in
   different ways. Reopen: a production feature needs a second 13D parser.
-- **single-config-reader** (S2) — declined. The config readers differ on purpose, and an edit changes
+- **single-config-reader** — declined. The config readers differ on purpose, and an edit changes
   cache fingerprints. `config.default_on_block` fixed the real defect. Reopen: a new defect of
   that type.
-- **test-file-merges** (T13) — declined. It saves few lines, docs cite test files by name, and merged
+- **test-file-merges** — declined. It saves few lines, docs cite test files by name, and merged
   helpers can shadow tests, which then do not run. Reopen: a test file that is hard to change.
-- **partial-refactors** — S1, H6, H9, R3, S3, T10 and T11 shipped in part. The remaining code differs on
-  purpose, is pre-registered, or has too few copies. Reopen: a defect that the duplication causes.
+- **partial-refactors** — these shipped in part (2026-12-23): the import direction from production to
+  backtest code, the shared retry rule, the shared FRED fetch, one render table for the `/deep`
+  sections, one startup function, the test factories and the shipped-config fixture. The remaining
+  code differs on purpose, is pre-registered, or has too few copies. Reopen: a defect that the
+  duplication causes.
+- **mock-provider** — `providers/base.py`, `MockProvider` and `build_providers` stay (2026-12-25). The
+  owner keeps the registry, and scoring tests use the mock. Reopen: an owner request.
+- **cache-retention** — `cache_prune.py` does not delete `sec_xbrl`, `famafrench` or `symbology`
+  (2026-12-25). An audit can need an old month, and the price history of a delisted name may not
+  download again. Reopen: low disk space on the server.
 
 ## Declined without a full audit
 

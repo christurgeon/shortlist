@@ -381,13 +381,6 @@ research:
     max_chars_10k: 16000
   screening_call:              # buy/hold/avoid capstone on the research brief
     enabled: true
-    labels:
-      STRONG_BUY: "Strong Buy"
-      BUY: "Buy"
-      HOLD: "Hold"
-      AVOID: "Avoid"
-      STRONG_AVOID: "Strong Avoid"
-    disclaimer: "screen only — not advice"  # tag on every standalone surface
     gate_clamp:                # gate name -> most-bullish stance allowed when tripped
       _default: HOLD
       negative_fcf: AVOID

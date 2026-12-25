@@ -20,25 +20,15 @@ EXPOSURE_KINDS = ("geography", "customer", "supplier", "government", "commodity"
 STANCES = ("STRONG_BUY", "BUY", "HOLD", "AVOID", "STRONG_AVOID")  # most-bullish-first
 CONVICTIONS = ("HIGH", "MEDIUM", "LOW")
 
-DEFAULT_STANCE_LABELS = {
+_STANCE_LABELS = {
     "STRONG_BUY": "Strong Buy", "BUY": "Buy", "HOLD": "Hold",
     "AVOID": "Avoid", "STRONG_AVOID": "Strong Avoid",
 }
-DEFAULT_DISCLAIMER = "screen only — not advice"
+CALL_DISCLAIMER = "screen only — not advice"
 
 
-def _sc_cfg(config: dict | None) -> dict:
-    return ((config or {}).get("research") or {}).get("screening_call") or {}
-
-
-def stance_label(stance: str, config: dict | None = None) -> str:
-    labels = _sc_cfg(config).get("labels") or {}
-    # An empty label falls back to the default.
-    return labels.get(stance) or DEFAULT_STANCE_LABELS.get(stance, stance)
-
-
-def call_disclaimer(config: dict | None = None) -> str:
-    return _sc_cfg(config).get("disclaimer") or DEFAULT_DISCLAIMER
+def stance_label(stance: str) -> str:
+    return _STANCE_LABELS.get(stance, stance)
 
 
 # Reconciliation `signal` taxonomy: card sub-score axes + two

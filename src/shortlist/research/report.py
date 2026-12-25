@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from .._util import atomic_write_text
-from .models import Finding, QualitativeAssessment, call_disclaimer, stance_label, stub_sections_note
+from .models import CALL_DISCLAIMER, Finding, QualitativeAssessment, stance_label, stub_sections_note
 
 
 def _safe(accession: str) -> str:
@@ -113,24 +113,23 @@ def _reconciliation_md(conflicts) -> list[str]:
     return lines
 
 
-def _call_md(a, config=None):
+def _call_md(a):
     """Return (badge_line, block_lines) for the screening call, or None if no call."""
     c = a.screening_call
     if c is None:
         return None
-    label = stance_label(c.stance, config)
-    disc = call_disclaimer(config)
+    label = stance_label(c.stance)
     watch = watch_line(a.thesis.what_would_change_my_mind, a.thesis.bear_case)
     badge = f"> **SCREENING CALL: {label}** · conviction {c.conviction.title()}"
     if watch:
         badge += f" · _but watch: {watch}_"
-    badge += f" · {disc}"
+    badge += f" · {CALL_DISCLAIMER}"
     block = ["", "## Screening call _(triage — not investment advice)_",
              f"- **Call:** {label} · **conviction** {c.conviction.title()}"]
     if c.stance_clamped:
         # Name the stance the gate replaced: only "Avoid, but the model said Buy" means a
         # rule overrode a judgment. model_stance is None on older briefs.
-        was = stance_label(c.model_stance, config) if c.model_stance else ""
+        was = stance_label(c.model_stance) if c.model_stance else ""
         why = clamp_reason(c.clamp_note, was)
         block.append(f"- **Why:** {why}")
         if c.rationale:
@@ -151,11 +150,11 @@ def _call_md(a, config=None):
     return badge, block
 
 
-def to_markdown(a: QualitativeAssessment, config=None,
+def to_markdown(a: QualitativeAssessment,
                 capital_allocation: Optional[tuple[str, str]] = None) -> str:
     """`capital_allocation` is research/capital_allocation.py's (body, status); None omits it."""
     t = a.thesis
-    rendered = _call_md(a, config)
+    rendered = _call_md(a)
     call_badge, call_block = rendered if rendered is not None else ("", [])
     cmm = [f"- {x}" for x in t.what_would_change_my_mind] or ["- (none stated)"]
     lines = [
@@ -218,7 +217,7 @@ def to_markdown(a: QualitativeAssessment, config=None,
     return "\n".join(lines) + "\n"
 
 
-def write(a: QualitativeAssessment, root, config=None,
+def write(a: QualitativeAssessment, root,
           capital_allocation: Optional[tuple[str, str]] = None) -> Path:
     """Write both the markdown brief and the JSON record; return the brief path.
     Keyed on a.cache_key (see research/cachekey.py:brief_key), else filing_accession."""
@@ -239,5 +238,5 @@ def write(a: QualitativeAssessment, root, config=None,
     # can still be writing the record while the caller reads it.
     atomic_write_text(record_path(a.ticker, key, root),
                       json.dumps(record, indent=2, default=str))
-    atomic_write_text(bp, to_markdown(a, config, capital_allocation))
+    atomic_write_text(bp, to_markdown(a, capital_allocation))
     return bp

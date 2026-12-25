@@ -70,13 +70,6 @@ def test_conviction_capped_note_when_not_clamped():
     assert "Conviction capped" in md
 
 
-def test_custom_config_label_in_badge():
-    call = ScreeningCall(stance="BUY", conviction="MEDIUM", rationale="r")
-    md = report.to_markdown(_assess(call),
-                            {"research": {"screening_call": {"labels": {"BUY": "Accumulate"}}}})
-    assert "SCREENING CALL: Accumulate" in md
-
-
 # --- pre-clamp stance (PLAN_INVENTORY_DECOMPOSITION §2) ---------------------------
 
 def test_clamped_call_names_the_stance_the_gate_replaced():
