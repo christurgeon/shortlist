@@ -59,6 +59,9 @@ because of an interim result. A change for another reason needs a dated amendmen
   uses dates only: the 12 researched names with the oldest newest brief and no decision, oldest first. They are CVX, WDC,
   PLTR, EWSB, MELI, SNDK, TACT, ORCL, ASTS, INTC, BMY and MPC. The owner chose each name before this batch. A daily vendor
   limit can move some runs to a later day. The population rule and the pass rules do not change.
+- **2026-12-25, before any decision had a forward return.** After a share split, the last-year P/E, the usual P/E, and the EPS and
+  share rows were on the old share basis. They are now restated. The SNDK decision of this date saw a P/E of 1.19, and not 9.5.
+  It stays in the population. The prompt instructions, the guards and the pass rules do not change.
 
 ## Known limits
 

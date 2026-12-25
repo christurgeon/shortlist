@@ -25,6 +25,9 @@ class StockMetrics:
     pe_ttm: Optional[float] = None
     pe_is_last_year: Optional[bool] = None
     pe_12m: Optional[float] = None
+    # New shares per old share of a split after the last annual report. EPS, share counts and P/E
+    # here are already restated for it.
+    share_split: Optional[float] = None
     pe_median_5y: Optional[float] = None
     fcf_yield: Optional[float] = None
     # EBIT/EV; higher = cheaper. Backtest axis only, not a production leg.

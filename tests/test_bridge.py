@@ -521,3 +521,43 @@ def test_a_loss_in_the_last_12_months_gives_a_negative_display_pe():
 def test_an_fmp_pe_is_the_display_pe():
     m = snapshot_to_metrics(_annual_pe_snapshot(pe_ttm=12.0, eps_ttm=14.0, eps_last_year=9.65))
     assert (m.pe_is_last_year, m.pe_12m, m.trailing_pe()) == (False, None, 12.0)
+
+
+def _split_snapshot(eps, shares, last_year, ttm, price, cap, closes=(284.216, 5.6687)):
+    ends = ["2026-07-03", "2025-06-27"]
+    return TickerSnapshot(
+        ticker="X", profile=Profile(market_cap=cap), fundamentals=Fundamentals(eps_ttm=ttm, eps_last_year=last_year),
+        statements=Statements(diluted_eps=eps, diluted_shares=shares, fiscal_period_end=ends, revenue=[2e10, 7e9]),
+        price=Price(price=price, monthly_closes=[[ends[1], closes[1]], [ends[0], closes[0]]]))
+
+
+@pytest.mark.parametrize("args, split, last_pe, pe", [
+    (([73.76, -11.32], [155e6, 145e6], 9.2202, 15.5583, 87.46, 99.39e9), 8.0, 9.486, 5.621),     # SNDK, 8-for-1
+    (([7.36, 8.71], [642.8e6, 655.3e6], 14.7138, 22.1267, 234.48, 73.57e9), 0.5, 15.929, 10.597),  # HON, 1-for-2
+    (([-0.65, -0.06], [250.6e6, 244.7e6], -0.1621, 0.1144, 259.64, 262.95e9), 4.0, -1597.8, 2269.6),  # CRWD
+])
+def test_a_split_after_the_annual_report_restates_every_per_share_number(args, split, last_pe, pe):
+    m = snapshot_to_metrics(_split_snapshot(*args))
+    assert m.share_split == split
+    assert m.pe_ttm == pytest.approx(last_pe, rel=0.001) and m.trailing_pe() == pytest.approx(pe, rel=0.001)
+    assert m.financial_series[0]["diluted_eps"] == pytest.approx(args[0][0] / split)
+    assert m.financial_series[0]["diluted_shares"] == pytest.approx(args[1][0] * split)
+
+
+def test_a_split_does_not_move_the_score_input():
+    args = ([73.76, 11.32], [155e6, 145e6], 9.2202, 15.5583, 87.46, 99.39e9)
+    m = snapshot_to_metrics(_split_snapshot(*args))
+    old = snapshot_to_metrics(_split_snapshot(args[0], args[1], None, *args[3:]))
+    assert m.share_split == 8.0 and old.share_split is None
+    assert m.pe_vs_history() == pytest.approx(old.pe_vs_history())
+    assert (m.eps_cagr_ps, m.share_count_cagr) == pytest.approx((old.eps_cagr_ps, old.share_count_cagr))
+
+
+@pytest.mark.parametrize("last_year, cap", [
+    (9.2202, 13.6e9),      # the share count shows no split
+    (12.0, 99.39e9),       # the EPS ratio is not a split ratio
+    (73.76, 99.39e9), (-9.2202, 99.39e9), (0.0, 99.39e9), (None, 99.39e9), (9.2202, None),
+])
+def test_a_split_needs_the_eps_and_the_share_count(last_year, cap):
+    m = snapshot_to_metrics(_split_snapshot([73.76, 11.32], [155e6, 145e6], last_year, 15.6, 87.46, cap))
+    assert m.share_split is None and m.pe_ttm == pytest.approx(87.46 / 73.76)
