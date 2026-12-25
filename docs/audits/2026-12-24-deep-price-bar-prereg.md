@@ -165,8 +165,8 @@ The check does not show that the new calls are better. Only the forward scorecar
 
 - The change regenerates every brief. The pre-registration of the scorecard says that a prompt change does not reset its
   population, so its rules stay.
-- Record the release date and the new prompt fingerprint here. `shortlist-calls --prompt` scores the new version alone, as a
-  diagnostic.
+- The owner approved the release on 2026-12-25. The prompt fingerprint of the released version is `6445ca40`.
+  `shortlist-calls --prompt 6445ca40` scores the new version alone, as a diagnostic.
 - After release, make no other change to the prompt or the guards without a new note.
 
 ## Known limits
