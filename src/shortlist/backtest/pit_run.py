@@ -96,7 +96,8 @@ create table if not exists window(h int, t int, symbol text, r0 real, r30 real, 
 
 def open_store(cache: Path) -> sqlite3.Connection:
     cache.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(cache / "pit.sqlite")
+    db = sqlite3.connect(cache / "pit.sqlite", timeout=60)
+    db.execute("pragma journal_mode=wal")        # a reader must not stop a long download
     db.executescript(_SCHEMA)
     return db
 
@@ -336,11 +337,12 @@ def build_universe(db, copies: Copies, limit: Optional[int]) -> None:
                     continue
                 a, i, b = pit.segment_at(s, segs, starts[g])   # type: ignore[misc]
                 enough, moves = pit.passes_history(s.closes[a: i + 1])
-                tally[g, "liquid_on_c"] += 1
-                if enough and not moves:
-                    tally[g, "vol_removed"] += 1
+                if enough:
+                    tally[g, "vol_tested"] += 1
+                    tally[g, "vol_removed"] += not moves
                 if moves:
-                    ended = int(s.days[b] < spy_days[-1])
+                    # A quiet name can miss the last days, so "ended" needs a full gap after it.
+                    ended = int(len(spy_days) - bisect_right(spy_days, s.days[b]) >= pit.GAP_DAYS)
                     cands[g].append((pit.Candidate(cik, sym, dv), asof, ended, s.days[b]))
             open_dates = later
             if not open_dates:
@@ -362,7 +364,7 @@ def build_universe(db, copies: Copies, limit: Optional[int]) -> None:
                        (t.toordinal(), c.cik, c.symbol, asof, c.dollar_volume, grp, ended, b))
     db.executemany("insert into tally values(?,?,?)",
                    [(months[g].toordinal(), name, n) for (g, name), n in tally.items()])
-    db.execute("delete from done where name in ('check', 'run')")
+    db.execute("delete from done where name='check'")
     db.execute("insert or replace into done values('universe', '')")
     db.commit()
     print(f"universe done; peak {_rss_mb():.0f} MB")
@@ -513,16 +515,18 @@ def check_known(db, copies: Copies, spy_days) -> tuple[int, list[str]]:
     c = spy_days[bisect_right(spy_days, pit.GRID_START.toordinal()) - 1]
     for sym, pairs in sorted(held.items()):
         day = date.fromisoformat(KNOWN[sym]).toordinal()
-        reaches, long_enough = False, not any(p in copies.rows[copies.at[0]] for p in pairs)
+        good = False
         for p in pairs:
+            reaches, long_enough = False, p not in copies.rows[copies.at[0]]
             for asof in copies.asofs(p):
                 s = daily(db, sym, asof)
                 segs = pit.segments(s, spy_days)
                 reaches |= any(s.days[a] <= day <= s.days[b] for a, b in segs)
                 seg = pit.segment_at(s, segs, c)
                 long_enough |= seg is not None and seg[1] - seg[0] + 1 >= pit.MIN_CLOSES
-        if not (reaches and long_enough):
-            failed.append(f"{sym} (reaches its date: {reaches}, 200 closes: {long_enough})")
+            good |= reaches and long_enough
+        if not good:
+            failed.append(sym)
     return len(held), failed
 
 
@@ -582,7 +586,7 @@ def check(db, copies: Copies, config: dict, yahoo: Path, yahoo_day: str) -> bool
             tal = dict(db.execute("select name, n from tally where t=?", (t.toordinal(),)))
             print(f"    {t}: {per['large'][i] + per['small'][i]} names; title filter removed "
                   f"{tal['title_removed']} of {tal['copy_rows']} rows; 5% rule removed "
-                  f"{tal.get('vol_removed', 0)} of {tal.get('liquid_on_c', 0)}")
+                  f"{tal.get('vol_removed', 0)} of {tal.get('vol_tested', 0)}")
     db.execute("delete from done where name='check'")
     if all(ok.values()):
         db.execute("insert into done values('check', '')")
@@ -618,8 +622,7 @@ def _ics(rows: dict[int, list[tuple[float, float]]]) -> dict[int, float]:
 def _stat(ics: list[float]) -> dict:
     a = aggregate_ic(ics)
     return {"mean": None, "t": None, "n": 0} if a is None else {
-        "mean": round(a.mean, 5), "t": None if a.t_stat is None else round(a.t_stat, 3),
-        "hit": round(a.hit_rate, 3), "n": a.n}
+        "mean": a.mean, "t": a.t_stat, "hit": a.hit_rate, "n": a.n}
 
 
 def judge(ic: dict, signal: str) -> str:
@@ -675,11 +678,22 @@ def summarize(db) -> dict:
         row = years[_iso(last)[:4]]
         for name, hit in (("exits", 1), ("distress", d), ("merger", m)):
             row[name] = row.get(name, 0) + hit
+    total: Counter = Counter()
+    for t, name, n in db.execute("select t, name, n from tally"):
+        years[_iso(t)[:4]][name] = years[_iso(t)[:4]].get(name, 0) + n
+        total[name] += n
+    out["removed_share"] = {"title_filter": total["title_removed"] / max(1, total["copy_rows"]),
+                            "vol_rule": total["vol_removed"] / max(1, total["vol_tested"])}
     out["years"] = {y: years[y] for y in sorted(years)}
     out["removed_windows"] = [{"h": h, "t": _iso(t), "symbol": s, "broken": _iso(b)} for h, t, s, b in
                               db.execute("select h, t, symbol, broken from window where broken is not null "
                                          "order by h, t, symbol")]
     return out
+
+
+def _refuse_after_run(db) -> None:
+    if db.execute("select 1 from done where name='run'").fetchone():
+        raise SystemExit("stop: the test already ran; the rules permit one run")
 
 
 def _config_commit(path: str) -> str:
@@ -693,14 +707,19 @@ def _config_commit(path: str) -> str:
 def run(db, config: dict, config_path: str, out_path: Path) -> None:
     if not db.execute("select 1 from done where name='check'").fetchone():
         raise SystemExit("stop: the checks have not passed")
-    if db.execute("select 1 from done where name='run'").fetchone():
-        raise SystemExit("stop: the test already ran; the rules permit one run")
-    commit = _config_commit(config_path)
-    build_observations(db, config, None)
+    row = db.execute("select note from done where name='run'").fetchone()
+    if row is None:
+        commit = _config_commit(config_path)
+        build_observations(db, config, None)
+        # Before any IC: a crash after this line may only repeat the summary of the same rows.
+        db.execute("insert into done values('run', ?)", (commit,))
+        db.commit()
+    elif out_path.exists():
+        _refuse_after_run(db)
+    else:
+        commit = row[0]
     result = {"config_commit": commit, **summarize(db)}
     atomic_write_text(out_path, json.dumps(result, indent=1))
-    db.execute("insert into done values('run', ?)", (commit,))
-    db.commit()
     print(json.dumps(result["verdict"]), f"-> {out_path}; peak {_rss_mb():.0f} MB")
 
 
@@ -726,10 +745,12 @@ def main(argv: Optional[list[str]] = None) -> int:
             if a.stage == "fetch":
                 fetch(db, copies, a.limit)
             elif a.stage == "universe":
+                _refuse_after_run(db)
                 build_universe(db, copies, a.limit)
             else:
                 return 0 if check(db, copies, load_config(a.config), Path(a.yahoo_dir), a.yahoo_day) else 1
         elif a.stage == "sample":
+            _refuse_after_run(db)
             build_observations(db, load_config(a.config), a.limit or 200)
             print(f"sample done, no result computed; peak {_rss_mb():.0f} MB")
             db.execute("delete from obs")

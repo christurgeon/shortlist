@@ -138,7 +138,7 @@ def _stats(m1, t1, m3):
 def test_judge():
     ic = _stats(0.02, 2.0, 0.01)
     assert pit_run.judge(ic, "risk") == "pass"
-    ic["risk", "small", "-100%", 1] = {"mean": 0.02, "t": 1.9}
+    ic["risk", "small", "-100%", 1] = {"mean": 0.02, "t": 1.99999}
     assert pit_run.judge(ic, "risk") == "inconclusive"
     assert pit_run.judge(ic, "momentum") == "pass"
     assert pit_run.judge(_stats(0.0, 0.0, 1.0), "risk") == "not supported"
@@ -149,6 +149,7 @@ def test_run_needs_the_checks_and_runs_once(tmp_path):
     with pytest.raises(SystemExit, match="checks have not passed"):
         pit_run.run(db, {}, "config.yaml", tmp_path / "r.json")
     db.executemany("insert into done values(?, '')", [("check",), ("run",)])
+    (tmp_path / "r.json").write_text("{}")
     with pytest.raises(SystemExit, match="already ran"):
         pit_run.run(db, {}, "config.yaml", tmp_path / "r.json")
 
@@ -261,4 +262,7 @@ def test_every_stage_on_synthetic_bars(tmp_path, monkeypatch):
     assert (n["risk", "all", "0%", 1], n["momentum", "large", "-30%", 3], n["risk", "large", "-100%", 6]) == (109, 36, 18)
     assert out["years"]["2020"]["exits"] == 2 and out["years"]["2020"]["distress"] == 1
     assert out["years"]["2020"]["merger"] == 1
+    assert out["removed_share"]["title_filter"] == pytest.approx((40 * 1 + 69 * 1) / (40 * 10 + 69 * 8))
+    assert dict(db.execute("select symbol, max(ended) from member group by symbol")) == {
+        **dict.fromkeys(LIVE, 0), "DEAD": 1, "SOLD": 1}
     assert set(out["verdict"]) == {"risk", "momentum"}
