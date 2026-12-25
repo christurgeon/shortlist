@@ -73,6 +73,10 @@ and the rate on the latest FCF when that is well above or below the base (`resea
 final Buy or Strong Buy, the **trade plan** shows under the call, and in the chat text at
 `Detail.FULL` only (`docs/RESEARCH.md` → The trade plan).
 
+When a brief has a **decision** (`docs/RESEARCH.md` → The decision section), it leads: on the calls strip, in
+the PNG pill, in the chat summary and at the top of the research card. The screening call then shows as the
+"filings-only call".
+
 ### What `/deep` evidence looks like here
 
 The HTML attachment carries the brief's grounding layer; the PNG deliberately does not, and

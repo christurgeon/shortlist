@@ -47,7 +47,7 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
                  on_brief: Callable[[ResearchResult], Any] = lambda r: None,
                  deadline: Optional[float] = None) -> ResearchResult:
     """Research a single card. Never raises — failures become a skipped result. `on_brief`
-    gets the result as soon as the brief is on disk, before the optional industry stage."""
+    gets the result as soon as the brief is on disk, before the optional later stages."""
     try:
         bundle = fetch(card.ticker, config=config)
     except Exception as e:  # network/edgartools/identity errors
@@ -73,8 +73,8 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
     if not refresh and report.is_cached(card.ticker, key, root):
         bp = report.brief_path(card.ticker, key, root)
         result = ResearchResult(card.ticker, brief_path=str(bp), from_cache=True)
-        return _industry_stage(result, card, bundle, config, on_brief, deadline,
-                               estimates=lambda: _estimates(card, config))
+        return _late_stages(result, card, bundle, config, on_brief, deadline,
+                            estimates=lambda: _estimates(card, config))
     # cap_bundle, assess and report.write can raise; isolate them too.
     try:
         rcfg = config.get("research") or {}
@@ -118,19 +118,21 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
     result = ResearchResult(
         card.ticker, brief_path=str(bp), cost_usd=assessment.cost_usd or 0.0,
         synthesis=assessment.synthesis)
-    return _industry_stage(result, card, bundle, config, on_brief, deadline, refresh=refresh,
-                           estimates=lambda: estimate_rows)
+    return _late_stages(result, card, bundle, config, on_brief, deadline, refresh=refresh,
+                        estimates=lambda: estimate_rows)
 
 
-def _industry_stage(result: ResearchResult, card, bundle, config: dict, on_brief: Callable,
-                    deadline: Optional[float], *, estimates: Callable[[], list],
-                    refresh: bool = False) -> ResearchResult:
-    """Report the brief, then add the industry section (research/industry_fetch.py). Never
-    raises; the result differs only in its cost."""
+def _late_stages(result: ResearchResult, card, bundle, config: dict, on_brief: Callable,
+                 deadline: Optional[float], *, estimates: Callable[[], list],
+                 refresh: bool = False) -> ResearchResult:
+    """Report the brief, then add the industry section (research/industry_fetch.py) and the
+    decision (research/decision.py), which reads it. Never raises; the result differs only in
+    its cost."""
     on_brief(result)
-    from . import industry_fetch
+    from . import decision, industry_fetch
     cost = industry_fetch.ensure(card, bundle, config, result.brief_path, deadline=deadline,
                                  refresh=refresh, estimates=estimates)
+    cost += decision.ensure(card, config, result.brief_path, deadline=deadline, refresh=refresh)
     return replace(result, cost_usd=result.cost_usd + cost)
 
 

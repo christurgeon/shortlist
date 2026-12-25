@@ -132,6 +132,7 @@ prices for those tickers and SPY.
 uv run shortlist-calls                        # table, horizons 1,3,6,12
 uv run shortlist-calls --horizons 3,6 --json
 uv run shortlist-calls --since 2026-12-01 --prompt deadbeef
+uv run shortlist-calls --decisions            # the decision section, and its paired test
 ```
 
 - **Entry** is the first close strictly after the call's `as_of` date. **Exit** is the

@@ -11,6 +11,7 @@ from .theme import SUBS
 
 if TYPE_CHECKING:
     from shortlist.research.consensus import ConsensusSection
+    from shortlist.research.decision import DecisionSection
     from shortlist.research.industry import IndustrySection
     from shortlist.research.models import PeerTable
     from shortlist.research.news import NewsSection
@@ -130,6 +131,8 @@ class AssessmentVM:
     transcript: "TranscriptSection | None" = None
     # From research/industry_fetch.py's own file, which research/phase.py adds to the record.
     industry: "IndustrySection | None" = None
+    # From research/decision.py's own file, added the same way. Leads the call when it is shown.
+    decision: "DecisionSection | None" = None
     call_stance: str = ""
     call_label: str = ""
     call_conviction: str = ""
@@ -140,6 +143,18 @@ class AssessmentVM:
     call_model_stance: str = ""
     # research/trade_plan.py lines; [] unless the call is a buy with a plan in its record.
     call_plan: list[str] = field(default_factory=list)
+
+    @property
+    def lead_stance(self) -> str:
+        """The decision's stance when one is shown, else the screening call's."""
+        call = self.decision.call if self.decision else None
+        return call.stance if call else self.call_stance
+
+    @property
+    def lead_label(self) -> str:
+        from ...research.models import stance_label
+        call = self.decision.call if self.decision else None
+        return stance_label(call.stance) if call else self.call_label
 
 
 @dataclass
@@ -220,6 +235,7 @@ def _reconciliation(raw) -> list[ReconciliationVM]:
 
 def _assessment_vm(rec: dict) -> AssessmentVM:
     from ...research.consensus import from_record as consensus_from_record
+    from ...research.decision import from_record as decision_from_record
     from ...research.industry import from_record as industry_from_record
     from ...research.models import stance_label
     from ...research.news import from_record as news_from_record
@@ -270,6 +286,7 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
         consensus=consensus_from_record(rec.get("consensus")),
         transcript=transcript_from_record(rec.get("transcript")),
         industry=industry_from_record(rec.get("industry")),
+        decision=decision_from_record(rec.get("decision")),
         capital_allocation=rec.get("management_capital_allocation", "") or "",
         call_stance=stance,
         call_label=stance_label(stance) if stance else "",
@@ -288,6 +305,9 @@ def call_one_liner(rec: dict) -> str | None:
     vm = _assessment_vm(rec)
     if not vm.call_stance:
         return None
+    if vm.decision is not None and vm.decision.call is not None:
+        from ...research.decision import headline
+        return " — wrong if: ".join([headline(vm.decision), *vm.decision.exit_if[:1]])
     line = vm.call_label
     if vm.call_model_stance:
         # A clamped call reads as a rule overriding a judgment, not as the model's view.

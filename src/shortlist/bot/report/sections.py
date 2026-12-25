@@ -348,15 +348,36 @@ def _evidence_text(status: str, quote: str, source: str) -> list[str]:
     return out
 
 
-def _pill(h, a) -> str:
-    col = stance_to_rgb(a.call_stance)
-    pill = (f'<span class="pill" style="background:{rgb_hex(col)};'
+def _stance_pill(h, stance: str, label: str, conviction: str) -> str:
+    col = stance_to_rgb(stance)
+    return (f'<span class="pill" style="background:{rgb_hex(col)};'
             f'color:{rgb_hex(text_on(col))}">'
-            f'{h.esc(a.call_label)} · {h.esc(a.call_conviction.title())}</span>')
+            f'{h.esc(label)} · {h.esc(conviction.title())}</span>')
+
+
+def _pill(h, a) -> str:
+    pill = _stance_pill(h, a.call_stance, a.call_label, a.call_conviction)
     if a.call_model_stance:
         # A gate override is not the model's own view; say so by the pill.
         pill += ' <span class="muted">· gate override</span>'
     return pill
+
+
+def _decision_html(h, a) -> list[str]:
+    """The decision block that leads the call (research/decision.py). Every value is escaped."""
+    from ...research import decision
+    s = a.decision
+    if s is None:
+        return []
+    if s.status != decision.SHOWN or s.call is None:
+        return [h.tag("p", f"Decision: {s.text}", _class="muted")]
+    pill = _stance_pill(h, s.call.stance, a.lead_label, s.call.conviction)
+    rows = "".join(h.raw("li", h.tag("b", f"{label}: ") + (
+        h.esc(lines[0]) if len(lines) == 1
+        else h.raw("ul", "".join(h.tag("li", x) for x in lines))))
+        for label, lines in decision.details(s))
+    return [h.raw("div", h.tag("b", decision.HEADING) + h.raw("p", pill, _class="call") +
+                  h.raw("ul", rows) + h.tag("p", decision.NOTE, _class="muted"), _class="block")]
 
 
 def _call_html(h, a, composite: "float | None" = None) -> list[str]:
@@ -365,8 +386,9 @@ def _call_html(h, a, composite: "float | None" = None) -> list[str]:
     "but watch" clause: it is the first "What would change my mind" item, shown open below."""
     if not a.call_stance:
         return []
-    line = _pill(h, a) + ' <span class="muted">screen only — not advice</span>'
-    out = [h.raw("p", line, _class="call")]
+    decided = _decision_html(h, a)
+    line = ("<b>Filings-only call:</b> " if decided else "") + _pill(h, a) + ' <span class="muted">screen only — not advice</span>'
+    out = [*decided, h.raw("p", line, _class="call")]
     if composite is not None:
         out.append(h.tag("p", f"Composite {composite:.0f} ranks names for a deep dive; the call "
                          "above is the brief's own view.", _class="muted"))
@@ -584,9 +606,14 @@ class _Calls:
             a = ld.assessment
             if not (a and a.call_stance):
                 continue
-            head = (h.raw("span", h.esc(ld.ticker), _class="tk") + _pill(h, a) +
-                    h.tag("span", f"comp {ld.composite:.0f}", _class="muted"))
-            why = h.tag("div", a.call_rationale, _class="why") if a.call_rationale else ""
+            pill, note, reason = _pill(h, a), "", a.call_rationale
+            call = a.decision.call if a.decision else None
+            if call is not None:
+                pill = _stance_pill(h, call.stance, a.lead_label, call.conviction)
+                note, reason = f"filings-only call: {a.call_label} · ", call.rationale
+            head = (h.raw("span", h.esc(ld.ticker), _class="tk") + pill +
+                    h.tag("span", f"{note}comp {ld.composite:.0f}", _class="muted"))
+            why = h.tag("div", reason, _class="why") if reason else ""
             rows.append(h.raw("div", h.raw("div", head, _class="call") + why, _class="call-row"))
         note = h.tag("p", "Comp ranks names for a deep dive; each call is the brief's own view. "
                      "Screen only — not advice.", _class="muted")
@@ -678,6 +705,9 @@ class _Research:
                 line = a.takeaway or a.bull_case
                 out.append(f"📝 {ld.ticker}: {line[:160]}" if line else f"📝 {ld.ticker}")
             if detail is Detail.FULL:
+                if a.decision is not None:
+                    from ...research.decision import text_lines as decision_lines
+                    out += decision_lines(a.decision)
                 if a.call_plan:
                     from ...research.trade_plan import HEADING
                     out += [f"   🧭 {HEADING}:", *(f"      {x}" for x in a.call_plan)]

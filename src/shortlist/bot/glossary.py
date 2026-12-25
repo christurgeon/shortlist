@@ -504,6 +504,12 @@ GLOSSARY: list[Entry] = [
           "tripped gate can only push it more bearish, and thin data caps "
           "conviction. Screening TRIAGE — where to spend your own research "
           "time — not investment advice, and not a backtested signal."),
+    Entry("decision", "Report mechanics", ("filings-only call",),
+          "A second /deep call that leads the report. It reads the brief and also the "
+          "consensus, the earnings call, the guidance, the industry and the news, which "
+          "the screening call ('filings-only call') does not see. The same guards apply, "
+          "and a buy above the plan's own base value becomes Hold. It has no track "
+          "record yet: both calls are recorded and scored forward. Not investment advice."),
     Entry("trade plan", "Report mechanics", ("buy below", "loss case", "review by"),
           "Shown under a /deep Buy or Strong Buy. The model assumes a bear, a "
           "base and a bull rate of free-cash-flow growth for 10 years. Code "

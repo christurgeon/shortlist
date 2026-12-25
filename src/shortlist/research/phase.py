@@ -126,8 +126,9 @@ def _collect(results) -> tuple[dict, dict, list, dict]:
 
 def _record_json(brief_path) -> dict | None:
     """The JSON record report.write() saves beside the .md, or None on any failure. The
-    industry section, when there is one, is added as `industry` from its own file."""
-    from .industry_fetch import sidecar_path
+    industry section and the decision, when there are any, are added as `industry` and
+    `decision` from their own files."""
+    from . import decision, industry_fetch
     try:
         rec = json.loads(Path(brief_path).with_suffix(".json").read_text())
     except Exception:  # noqa: BLE001
@@ -135,7 +136,9 @@ def _record_json(brief_path) -> dict | None:
     if not isinstance(rec, dict):
         return None
     with contextlib.suppress(OSError, ValueError):
-        rec["industry"] = json.loads(sidecar_path(brief_path).read_text())
+        rec["industry"] = json.loads(industry_fetch.sidecar_path(brief_path).read_text())
+    with contextlib.suppress(OSError, ValueError):
+        rec["decision"] = json.loads(decision.sidecar_path(brief_path).read_text())
     return rec
 
 

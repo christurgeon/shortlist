@@ -498,6 +498,14 @@ research:
     choose_timeout_s: 120
     timeout_s: 300             # skipped when less than both timeouts is left of the phase budget
     max_guidance_rows: 8
+  decision:                    # "Decision" section (research/decision.py): one more claude call,
+                               # after all the others, decides from the brief and the newer
+                               # evidence. The screening call does not change. Scored apart:
+                               # docs/audits/2026-12-25-deep-decision-prereg.md
+    enabled: true
+    model: claude-opus-5-5
+    timeout_s: 300             # skipped when less than this is left of the phase budget
+    max_attempts: 2
   peers:                       # "Peer comparison" section (research/peers.py): Finnhub peer list
                                # and metrics; vendor data, never scored, never a grounding segment.
     enabled: true
