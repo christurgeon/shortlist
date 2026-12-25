@@ -1,0 +1,122 @@
+{
+ "universe": "largecap",
+ "names": 80,
+ "grid": [
+  "1971-03-02",
+  "2026-12-02",
+  224
+ ],
+ "status": {
+  "year": 1154,
+  "ttm": 3530,
+  "no_eps": 101,
+  "no_prior": 13
+ },
+ "by_year": {
+  "2009": {
+   "year": 2,
+   "no_eps": 1
+  },
+  "2010": {
+   "ttm": 145,
+   "year": 52,
+   "no_eps": 9
+  },
+  "2011": {
+   "ttm": 180,
+   "year": 56,
+   "no_eps": 7,
+   "no_prior": 1
+  },
+  "2012": {
+   "ttm": 184,
+   "year": 56,
+   "no_eps": 8
+  },
+  "2013": {
+   "ttm": 190,
+   "year": 65,
+   "no_eps": 8
+  },
+  "2014": {
+   "ttm": 191,
+   "year": 69,
+   "no_eps": 8
+  },
+  "2015": {
+   "ttm": 190,
+   "year": 72,
+   "no_eps": 8
+  },
+  "2016": {
+   "ttm": 195,
+   "year": 69,
+   "no_prior": 4,
+   "no_eps": 8
+  },
+  "2017": {
+   "ttm": 197,
+   "year": 67,
+   "no_prior": 4,
+   "no_eps": 8
+  },
+  "2018": {
+   "ttm": 200,
+   "year": 72,
+   "no_prior": 4,
+   "no_eps": 4
+  },
+  "2019": {
+   "ttm": 216,
+   "year": 80,
+   "no_eps": 4
+  },
+  "2020": {
+   "ttm": 230,
+   "year": 74,
+   "no_eps": 4
+  },
+  "2021": {
+   "ttm": 234,
+   "year": 70,
+   "no_eps": 4
+  },
+  "2022": {
+   "ttm": 235,
+   "year": 69,
+   "no_eps": 4
+  },
+  "2023": {
+   "ttm": 235,
+   "year": 69,
+   "no_eps": 4
+  },
+  "2024": {
+   "ttm": 235,
+   "year": 69,
+   "no_eps": 4
+  },
+  "2025": {
+   "ttm": 240,
+   "year": 68,
+   "no_eps": 4
+  },
+  "2026": {
+   "ttm": 233,
+   "year": 75,
+   "no_eps": 4
+  }
+ },
+ "pe_change_median": 0.107,
+ "pe_change_over_25pct": 0.245,
+ "leg_present_base_new": {
+  "(True, True)": 4384,
+  "(False, False)": 307,
+  "(False, True)": 73,
+  "(True, False)": 34
+ },
+ "value_rank_corr_mean": 0.9211,
+ "dates_with_30_names": 68,
+ "names_per_date": 70.1,
+ "value_moves_10_points": 0.154
+}

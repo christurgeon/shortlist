@@ -1,0 +1,115 @@
+{
+ "universe": "smallmid",
+ "names": 148,
+ "grid": [
+  "1974-04-21",
+  "2026-10-21",
+  211
+ ],
+ "status": {
+  "year": 1576,
+  "ttm": 4625,
+  "no_eps": 327,
+  "no_prior": 4
+ },
+ "by_year": {
+  "2010": {
+   "year": 5,
+   "ttm": 8
+  },
+  "2011": {
+   "year": 20,
+   "ttm": 42
+  },
+  "2012": {
+   "ttm": 131,
+   "year": 56,
+   "no_eps": 26,
+   "no_prior": 1
+  },
+  "2013": {
+   "ttm": 206,
+   "year": 65,
+   "no_eps": 31
+  },
+  "2014": {
+   "ttm": 226,
+   "year": 73,
+   "no_eps": 28
+  },
+  "2015": {
+   "ttm": 231,
+   "year": 80,
+   "no_eps": 34
+  },
+  "2016": {
+   "ttm": 240,
+   "year": 80,
+   "no_eps": 36
+  },
+  "2017": {
+   "ttm": 249,
+   "year": 81,
+   "no_eps": 36
+  },
+  "2018": {
+   "ttm": 256,
+   "year": 87,
+   "no_eps": 27
+  },
+  "2019": {
+   "year": 121,
+   "ttm": 318,
+   "no_eps": 24,
+   "no_prior": 2
+  },
+  "2020": {
+   "ttm": 357,
+   "year": 125,
+   "no_eps": 30,
+   "no_prior": 1
+  },
+  "2021": {
+   "ttm": 366,
+   "year": 131,
+   "no_eps": 26
+  },
+  "2022": {
+   "ttm": 389,
+   "year": 129,
+   "no_eps": 12
+  },
+  "2023": {
+   "ttm": 400,
+   "year": 127,
+   "no_eps": 5
+  },
+  "2024": {
+   "ttm": 401,
+   "year": 130,
+   "no_eps": 4
+  },
+  "2025": {
+   "ttm": 402,
+   "year": 133,
+   "no_eps": 4
+  },
+  "2026": {
+   "ttm": 403,
+   "year": 133,
+   "no_eps": 4
+  }
+ },
+ "pe_change_median": 0.167,
+ "pe_change_over_25pct": 0.379,
+ "leg_present_base_new": {
+  "(True, True)": 5053,
+  "(False, False)": 1153,
+  "(False, True)": 130,
+  "(True, False)": 196
+ },
+ "value_rank_corr_mean": 0.9256,
+ "dates_with_30_names": 59,
+ "names_per_date": 106.1,
+ "value_moves_10_points": 0.178
+}

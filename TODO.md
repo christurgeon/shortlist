@@ -41,7 +41,7 @@ Without an FMP P/E, `pe_vs_history` uses the EPS of the last fiscal year (`data/
 66 researched names, that P/E was off by a median of 26% against the real 12-month one. The report and the
 `/deep` prompt now show the real one. The score does not, because the backtest measures the last-year one.
 
-- Pre-register a test of `pe_vs_history` with quarterly SEC EPS on both universes, then decide.
+- Run the test in `docs/audits/2026-12-25-value-pe-prereg.md` once, after the owner approves its rules.
 - `forecast/run.py` records the vendor's 30-day revision counts. They can be old. Do not use them as a signal.
 
 **Status:** open. Delete this entry when the verdict is recorded.
