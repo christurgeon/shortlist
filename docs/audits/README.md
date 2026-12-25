@@ -45,6 +45,9 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   flips sign; EV/EBIT, `share_count`, `asset_growth`, `shareholder_yield`, `piotroski` fail the
   XS bar. `share_count` was measured on share counts that mix bases across splits: restate
   them before any re-test.
+- **value-12m-pe** — `pe_vs_history` keeps the last-year EPS when FMP gives no P/E (2026-12-25,
+  pre-registered): the 12-month EPS did not rank stocks better on either universe. The report shows
+  both numbers. Reopen: a survivorship-free universe with fundamentals. → `2026-12-25-value-pe-prereg.md`
 - **value-weight** — `value` keeps 0.22 (2026-12-16, pre-registered): IC positive on both
   universes after the split fix; removing it lowers the composite on both. → `2026-12-16-value-weight.md`
 - **insider-weight** — `insider` keeps 0.135, **unproven** (2026-12-24, pre-registered): IC negative in
@@ -213,7 +216,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
-| 2026-12-25 | `2026-12-25-value-pe-prereg.md` — should `pe_vs_history` use the EPS of the last 12 months and not of the last fiscal year? Paired rank IC on both universes, one run. The SEC inputs are checked; no return is computed | pre-registration |
+| 2026-12-25 | `2026-12-25-value-pe-prereg.md` — should `pe_vs_history` use the EPS of the last 12 months and not of the last fiscal year? Paired rank IC on both universes, one run. No rule passed; the score does not change | pre-registration + verdict |
 | 2026-12-25 | `2026-12-25-deep-decision-prereg.md` — does a second `/deep` call that also sees the consensus, the earnings call, the guidance, the industry and the news do better than the screening call? Forward only, paired on the same brief | pre-registration |
 | 2026-12-24 | `2026-12-24-deep-price-bar-prereg.md` — the `/deep` growth line compared a perpetual rate with recent growth, so prices looked easy to justify. Replaces it with the growth needed for 10 years, adds a trade plan to a BUY, and fixes the check before release | pre-registration |
 | 2026-12-24 | `2026-12-24-pit-price-universe-prereg.md` — do the `risk` and `momentum` sub-scores predict returns on a price universe that keeps dead names? Alpaca bars and archived SEC ticker files, two size groups, three final-loss versions, one run | pre-registration |

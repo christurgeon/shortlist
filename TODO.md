@@ -35,19 +35,6 @@ this entry when the verdict is recorded.
 
 ---
 
-# 11. The value score uses last year's profit (2026-12-25)
-
-Without an FMP P/E, `pe_vs_history` uses the EPS of the last fiscal year (`data/bridge.py:_fill_pe`). For
-66 researched names, that P/E was off by a median of 26% against the real 12-month one. The report and the
-`/deep` prompt now show the real one. The score does not, because the backtest measures the last-year one.
-
-- Run the test in `docs/audits/2026-12-25-value-pe-prereg.md` once, after the owner approves its rules.
-- `forecast/run.py` records the vendor's 30-day revision counts. They can be old. Do not use them as a signal.
-
-**Status:** open. Delete this entry when the verdict is recorded.
-
----
-
 # 10. Capital spending rows that are still not read (2026-12-25)
 
 - **Split capital spending.** `_edgar_facts.py:_row_capex` reads one row. Churchill Downs (CHDN) and
@@ -114,6 +101,7 @@ the top.
   2029-07-31. Commit the `final.json` it writes under `docs/audits/` and record the verdict.
   - **Pass:** a separate, approved PR may show the forecast in `/deep`.
   - **Anything else:** delete the `forecast` package and its unit.
+  - The stored 30-day revision counts can be from an older month. Do not use them as a signal.
 
   **Status:** running nightly since 2026-12-15. Records are backed up nightly to the private
   `vps-backups` repo. Interim `score` output is not evidence.

@@ -1,7 +1,7 @@
 # 2026-12-25 — should the value score use the profit of the last 12 months?
 
-Status: **pre-registered, not measured. The run waits for the owner's approval.** No forward return was computed for
-the new version. A change to a rule after this note merges needs a dated amendment before the run.
+Status: **measured 2026-12-25: inconclusive, the score does not change.** The owner approved the rules, and they merged
+(PR #346) before the one run. The result is at the end.
 
 ## The question
 
@@ -77,3 +77,25 @@ One run. Do not run it again with another definition, horizon or date range.
 - **The live source differs.** The live 12-month EPS comes from Finnhub. It was within 5% of the SEC value for 40 of 42 names, and
   the share-basis guard rejected the other two.
 - **GAAP only.** One-time items stay in both versions. UBER's tax gain is an example. This test does not correct that.
+
+## Result — inconclusive, no change
+
+`docs/audits/scripts/probe_value_pe_returns.py`, one run, output in `raw-2026-12-25-value-pe/`. Difference in rank IC, 12-month version
+minus current version (t):
+
+| | h1 | h3 | h6 | h12, not used |
+|---|---|---|---|---|
+| largecap `value` | +0.000 (0.01) | −0.002 (−0.36) | +0.002 (0.19) | −0.010 (−1.81) |
+| smallmid `value` | −0.001 (−0.33) | −0.006 (−1.17) | −0.008 (−1.14) | −0.008 (−1.57) |
+| largecap composite | −0.001 (−0.54) | −0.001 (−0.16) | +0.001 (0.11) | −0.001 (−0.28) |
+| smallmid composite | −0.001 (−0.59) | −0.002 (−0.57) | −0.004 (−0.91) | −0.007 (−1.59) |
+
+- **Checks.** Check 1 passed: the largest difference from the 2026-12-16 table is 0.0013. Check 2 reproduced exactly. Check 3: 18 large-cap
+  and 104 small and mid-cap observations at h = 1 have only one of the two scores.
+- **Rule 1 fails:** four of the six differences are negative.
+- **Rule 2 fails:** the highest t at h = 1 is 0.01.
+- **Rule 3 fails:** the composite difference is negative on both universes.
+
+The large-cap `value` difference at h = 1 is above 0 by less than 0.0001, so the row "≤ 0 on both universes" does not apply. The
+result is inconclusive, but nothing in it favours the 12-month version. The last-year number is still the wrong P/E to
+show a reader. This test says only that a correction of it does not make the score rank stocks better.
