@@ -33,15 +33,23 @@ Documentation = "https://github.com/christurgeon/shortlist#readme"
 Issues = "https://github.com/christurgeon/shortlist/issues"
 
 [project.optional-dependencies]
-edgar = ["edgartools>=5.61"]
+# A new major version can change statement values. Raise the limit only after a live comparison.
+edgar = ["edgartools>=5.61,<6"]
 bot = ["pillow>=10.0"]   # report dashboard PNG
 
 [dependency-groups]
-dev = ["pytest>=8.0", "ruff>=0.10"]
+dev = ["pytest>=8.0", "ruff>=0.10", "basedpyright>=1.30"]
 
 [tool.pytest.ini_options]
 addopts = "-m 'not live'"
 markers = ["live: hits real external APIs; skipped unless -m live"]
+
+[tool.basedpyright]
+include = ["src"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+# `.basedpyright/baseline.json` holds the errors from before the checker. Only a new error fails.
+# After you fix old errors, run `uv run basedpyright --writebaseline`. Do not use it to hide a new one.
 
 [tool.ruff]
 line-length = 110
