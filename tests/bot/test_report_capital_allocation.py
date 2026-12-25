@@ -2,8 +2,7 @@
 from datetime import date
 
 from factories import leader_vm, report_vm
-from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import Detail, _Research
+from shortlist.bot.report.sections import _Research, Detail, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, ReportVM, _assessment_vm
 from shortlist.research.capital_allocation import HEADING, NOT_SHOWN_SECTOR
 
@@ -31,13 +30,12 @@ def test_the_section_reaches_the_viewmodel_from_the_record():
 
 
 def test_the_html_report_folds_the_section_word_for_word_and_escaped():
-    html = _Research().render_html(
-        _vm(AssessmentVM(capital_allocation_computed=_BODY, capital_allocation_computed_shown=True)),
-        HtmlBuilder())
+    html = render_html_body(
+        _vm(AssessmentVM(capital_allocation_computed=_BODY, capital_allocation_computed_shown=True)))
     assert f"<summary>{HEADING}</summary>" in html
     assert "Not &lt;a&gt; judgement." in html and "<a>" not in html
     assert "<li>ROIC: FY2023 12.5% &amp; FY2025 15.0%.</li>" in html
-    assert HEADING not in _Research().render_html(_vm(AssessmentVM()), HtmlBuilder())
+    assert HEADING not in render_html_body(_vm(AssessmentVM()))
 
 
 def test_the_chat_message_points_to_the_report():

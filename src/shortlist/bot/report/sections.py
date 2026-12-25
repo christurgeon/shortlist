@@ -1,14 +1,17 @@
-"""Report sections: each renders itself to HTML and to text. New section = one class + registry line.
+"""Report sections. New section = one class + a line in HTML_SECTIONS, TEXT_SECTIONS or both.
 
 The PNG glance is deliberately NOT a section (raster layout does not compose); it reads
-the view-model directly in png.py. HTML and text are the same sections at different Detail.
-The _Research section owns ALL Claude content in both formats.
+the view-model directly in png.py. The HTML keeps each stock together (_Stock) and uses plain
+words; the text lists the technical labels (_Fundamentals, _Research).
 """
 from __future__ import annotations
 
 import enum
+from datetime import timedelta
 from typing import Protocol
 
+from ..._util import is_finite_number
+from . import plain
 from .html import HtmlBuilder
 from .theme import (
     FLAG_DESCRIPTIONS,
@@ -30,11 +33,15 @@ class Detail(enum.Enum):
     FULL = "full"       # complete, for the on-disk .txt
 
 
-class Section(Protocol):
+class HtmlSection(Protocol):
     id: str
-    title: str
+    title: str       # "" renders the section without a heading
     def applies(self, vm: ReportVM) -> bool: ...
     def render_html(self, vm: ReportVM, h: HtmlBuilder) -> str: ...
+
+
+class TextSection(Protocol):
+    def applies(self, vm: ReportVM) -> bool: ...
     def render_text(self, vm: ReportVM, detail: Detail) -> list[str]: ...
 
 
@@ -70,9 +77,13 @@ def _fmt(v, pct=False, money=False, **_):   # tolerate display-only opts (e.g. `
 
 # ---- leaderboard ----
 class _Leaderboard:
-    id, title = "leaderboard", "Shortlist"
+    id, title = "leaderboard", "Scores side by side"
 
     def applies(self, vm): return bool(vm.leaders)
+
+    def html_applies(self, vm):
+        """One stock has nothing to stand beside; its card shows the same scores."""
+        return len(vm.leaders) > 1
 
     @staticmethod
     def _chip(v, extra=""):
@@ -81,14 +92,12 @@ class _Leaderboard:
         txt = "·" if v is None else f"{v:.0f}"
         return f'<span class="chip{extra}" style="{style}">{txt}</span>'
 
-    @staticmethod
-    def _tags(h, items, cls):
-        return "".join(f'<span class="tag {cls}">{h.esc(x)}</span>' for x in items)
-
     def render_html(self, vm, h):
         rows = []
         for i, ld in enumerate(vm.leaders, 1):
-            tik = h.raw("td", h.raw("span", h.esc(ld.ticker), _class="t") +
+            warned = any(f not in plain.NEUTRAL_FLAGS for f in ld.flags)
+            mark = " ⛔" if ld.gates else " ⚠️" if warned else ""
+            tik = h.raw("td", h.raw("span", h.esc(ld.ticker + mark), _class="t") +
                         (h.raw("span", h.esc(ld.name), _class="n") if ld.name else ""),
                         _class="tik")
             cells = [h.tag("td", str(i), _class="rk"), tik,
@@ -96,33 +105,15 @@ class _Leaderboard:
             for s in SUBS:
                 cells.append(h.raw("td", self._chip(ld.subscores.get(s))))
             rows.append(h.raw("tr", "".join(cells)))
-        cols = (["#", "Ticker", "Comp"] + [SUB_LABELS[s] for s in SUBS])
+        cols = (["#", "Ticker", "Total"] + [plain.SCORE_NAMES[s] for s in SUBS])
         head = h.raw("tr", "".join(
             h.tag("th", x, _class=("tik" if c == 1 else "")) for c, x in enumerate(cols)))
         table = h.raw("table", h.raw("thead", head) + h.raw("tbody", "".join(rows)),
                       _class="board")
         # board-wrap hosts a static right-edge fade (no-JS scroll affordance on mobile)
         board = h.raw("div", h.raw("div", table, _class="scroll-x"), _class="board-wrap")
-        # Gates+flags live OUTSIDE the scrolling heatmap so they wrap at viewport
-        # width instead of trailing off the right edge (where they read as cut off).
-        return board + self._flags_strip(vm, h)
-
-    def _flags_strip(self, vm, h):
-        """One wrapping chip row per leader that carries a gate or flag; nothing for
-        clean names. Sits below the heatmap, free of its horizontal scroll."""
-        rows = []
-        for ld in vm.leaders:
-            if not ld.gates and not ld.flags:
-                continue
-            chips = (self._tags(h, ld.gates, "tag-gate") +
-                     self._tags(h, ld.flags, "tag-flag"))
-            rows.append(h.raw("div",
-                              h.raw("span", h.esc(ld.ticker), _class="fs-tik") + chips,
-                              _class="flags-row"))
-        g = _Glossary()
-        gloss = _fold(h, g.title, g.render_html(vm, h)) if g.applies(vm) else ""
-        strip = h.raw("div", "".join(rows), _class="flags-strip") if rows else ""
-        return strip + gloss
+        return board + h.tag("p", "0 to 100, and higher is better. The total ranks the stocks; it is "
+                             "not the call. ⛔ breaks a hard rule, ⚠️ has a warning.", _class="muted")
 
     def render_text(self, vm, detail):
         # Full at both detail levels: the ranked table is the report's spine.
@@ -142,7 +133,7 @@ class _Leaderboard:
         return out
 
 
-# ---- per-leader fundamentals (HTML carries the full table; FULL text mirrors it) ----
+# ---- per-leader fundamentals: FULL text only; the HTML shows plain.GROUPS in _Stock ----
 _FUND_ROWS = [("Price", "price", {}), ("Mkt cap", "market_cap", {"money": True}),
               ("PE (ttm)", "pe_ttm", {}), ("PE 5y med", "pe_median_5y", {}),
               ("FCF yield", "fcf_yield", {"pct": True}), ("PEG", "peg", {}),
@@ -238,58 +229,7 @@ def _conditional_metrics(mvm: MetricsVM) -> list[tuple[str, str]]:
 
 
 class _Fundamentals:
-    id, title = "fundamentals", "Fundamentals"
-
     def applies(self, vm): return bool(vm.leaders)
-
-    @staticmethod
-    def _metric(h, label, value, signed, raw=None, wide=False):
-        cls = "v"
-        if value == "·":
-            cls = "v na"
-        elif signed and any(ch in "123456789" for ch in value):
-            # Decide good/bad from the raw numeric sign — money metrics (e.g.
-            # insider_net_6m) format as "$..M" with no leading +/-, so the sign isn't
-            # in the string. The any-nonzero-digit guard skips a value that rounds to
-            # zero ("+0%"/"-0%"/"$-0M") so a tiny negative doesn't read as bearish.
-            s = raw if raw is not None else (-1.0 if value[:1] == "-" else 1.0)
-            cls = "v neg" if s < 0 else "v pos"
-        return h.raw("div", h.tag("span", label, _class="k") +
-                     h.raw("span", h.esc(value), _class=cls),
-                     _class="metric wide" if wide else "metric")
-
-    def render_html(self, vm, h):
-        cards = []
-        for ld in vm.leaders:
-            # Sign-color only metrics where +/- genuinely means better/worse. `neutral`
-            # opt-out keeps always-positive magnitudes (e.g. volatility) from reading
-            # as "good" just because they carry a + sign.
-            # A blank cell still says "no data", so its label moves to one line below the
-            # grid instead of disappearing.
-            cells, missing = [], []
-            for label, attr, opt in _FUND_ROWS:
-                value = _fmt(getattr(ld.metrics, attr), **opt)
-                if value == "·":
-                    missing.append(label)
-                    continue
-                cells.append(self._metric(h, label, value,
-                                          bool(opt.get("pct") or opt.get("money"))
-                                          and not opt.get("neutral"),
-                                          raw=getattr(ld.metrics, attr)))
-            analysts = (f"{ld.metrics.rating_buy or 0}B / {ld.metrics.rating_hold or 0}H / "
-                        f"{ld.metrics.rating_sell or 0}S")
-            cells.append(self._metric(h, "Analysts", analysts, False))
-            cells += [self._metric(h, label, text, False, wide=label == "Implied growth")
-                      for label, text in _conditional_metrics(ld.metrics)]
-            heading = (h.raw("span", h.esc(ld.ticker), _class="tk") +
-                       (h.raw("span", h.esc(ld.name), _class="nm") if ld.name else "") +
-                       h.raw("span", h.esc(f"{ld.composite:.0f}"), _class="sc"))
-            gaps = h.tag("p", "No data: " + ", ".join(missing), _class="muted") if missing else ""
-            cards.append(h.raw("div",
-                               h.raw("h2", heading) +
-                               h.raw("div", "".join(cells), _class="metrics") + gaps,
-                               _class="card"))
-        return "".join(cards)
 
     def render_text(self, vm, detail):
         if detail is Detail.GLANCE:
@@ -348,61 +288,16 @@ def _evidence_text(status: str, quote: str, source: str) -> list[str]:
     return out
 
 
-def _stance_pill(h, stance: str, label: str, conviction: str) -> str:
-    col = stance_to_rgb(stance)
-    return (f'<span class="pill" style="background:{rgb_hex(col)};'
-            f'color:{rgb_hex(text_on(col))}">'
-            f'{h.esc(label)} · {h.esc(conviction.title())}</span>')
-
-
-def _pill(h, a) -> str:
-    pill = _stance_pill(h, a.call_stance, a.call_label, a.call_conviction)
-    if a.call_model_stance:
-        # A gate override is not the model's own view; say so by the pill.
-        pill += ' <span class="muted">· gate override</span>'
+def _pill(h, lead) -> str:
+    col = stance_to_rgb(lead.stance)
+    pill = (f'<span class="pill" style="background:{rgb_hex(col)};'
+            f'color:{rgb_hex(text_on(col))}">{h.esc(lead.label)}</span>')
+    if lead.conviction:
+        pill += h.tag("span", f"{lead.conviction.title()} confidence", _class="conv")
+    if lead.rule:
+        # An override is not the model's own view; say so by the pill.
+        pill += f'<span class="muted">· {"rule" if lead.decided else "gate"} override</span>'
     return pill
-
-
-def _decision_html(h, a) -> list[str]:
-    """The decision block that leads the call (research/decision.py). Every value is escaped."""
-    from ...research import decision
-    s = a.decision
-    if s is None:
-        return []
-    if s.status != decision.SHOWN or s.call is None:
-        return [h.tag("p", f"Decision: {s.text}", _class="muted")]
-    pill = _stance_pill(h, s.call.stance, a.lead_label, s.call.conviction)
-    rows = "".join(h.raw("li", h.tag("b", f"{label}: ") + (
-        h.esc(lines[0]) if len(lines) == 1
-        else h.raw("ul", "".join(h.tag("li", x) for x in lines))))
-        for label, lines in decision.details(s))
-    return [h.raw("div", h.tag("b", decision.HEADING) + h.raw("p", pill, _class="call") +
-                  h.raw("ul", rows) + h.tag("p", decision.NOTE, _class="muted"), _class="block")]
-
-
-def _call_html(h, a, composite: "float | None" = None) -> list[str]:
-    """The screening-call pill and its footnotes. Empty when the brief carried no call — a
-    pre-screening-call brief renders exactly as it did before. The HTML drops the chat's
-    "but watch" clause: it is the first "What would change my mind" item, shown open below."""
-    if not a.call_stance:
-        return []
-    decided = _decision_html(h, a)
-    line = ("<b>Filings-only call:</b> " if decided else "") + _pill(h, a) + ' <span class="muted">screen only — not advice</span>'
-    out = [*decided, h.raw("p", line, _class="call")]
-    if composite is not None:
-        out.append(h.tag("p", f"Composite {composite:.0f} ranks names for a deep dive; the call "
-                         "above is the brief's own view.", _class="muted"))
-    if a.call_rationale:
-        out.append(h.raw("p", "<b>Why:</b> " + h.esc(a.call_rationale)))
-    if a.call_decided_without:
-        out.append(h.raw("p", "<b>Decided without:</b> " + h.esc("; ".join(a.call_decided_without)),
-                         _class="muted"))
-    if a.call_plan:
-        from ...research.trade_plan import HEADING
-        out.append(h.raw("div", h.tag("b", HEADING) +
-                         h.raw("ul", "".join(h.tag("li", x) for x in a.call_plan)),
-                         _class="block"))
-    return out
 
 
 def _computed_html(h, heading: str, body: str) -> str:
@@ -581,24 +476,33 @@ def _findings_block(h, label: str, items, cls: str = "", open_n: "int | None" = 
 
 
 def _fold(h, summary: str, body: str, statuses=()) -> str:
-    """Supporting detail behind a native <details>: one tap away, never removed. An evidence
-    mark inside must not hide behind the fold, so the summary counts each kind."""
+    """Supporting detail behind a native <details>: one tap away, never removed."""
+    return h.raw("details", h.tag("summary", _with_marks(summary, statuses)) + body,
+                 _class="block fold")
+
+
+def _with_marks(summary: str, statuses) -> str:
+    """An evidence mark must not hide behind a fold, so its summary counts each kind."""
     marks = [f"{n} {_MARKS[k]}" for k in _MARKS if (n := list(statuses).count(k))]
-    text = " · ".join([summary, *marks])
-    return h.raw("details", h.tag("summary", text) + body, _class="block fold")
+    return " · ".join([summary, *marks])
 
 
 # Risks the card shows before folding the rest; briefs list them roughly worst-first.
-_OPEN_RISKS = 4
+_OPEN_RISKS = 3
 
 
 # ---- calls strip: every screening call on the first screen ----
+def _anchor(ticker: str) -> str:
+    return "stock-" + "".join(c if c.isalnum() else "-" for c in ticker)
+
+
 class _Calls:
-    """HTML only: the chat message already leads with the calls (bot `_call_summary`)."""
-    id, title = "calls", "Calls"
+    """HTML only, and only for two or more stocks: one stock opens with its own answer card."""
+    id, title = "calls", "The calls"
 
     def applies(self, vm):
-        return any(ld.assessment and ld.assessment.call_stance for ld in vm.leaders)
+        return len(vm.leaders) > 1 and any(
+            ld.assessment and ld.assessment.call_stance for ld in vm.leaders)
 
     def render_html(self, vm, h):
         rows = []
@@ -606,85 +510,436 @@ class _Calls:
             a = ld.assessment
             if not (a and a.call_stance):
                 continue
-            pill, note, reason = _pill(h, a), "", a.call_rationale
-            call = a.decision.call if a.decision else None
-            if call is not None:
-                pill = _stance_pill(h, call.stance, a.lead_label, call.conviction)
-                note, reason = f"filings-only call: {a.call_label} · ", call.rationale
-            head = (h.raw("span", h.esc(ld.ticker), _class="tk") + pill +
-                    h.tag("span", f"{note}comp {ld.composite:.0f}", _class="muted"))
-            why = h.tag("div", reason, _class="why") if reason else ""
+            head = h.tag("a", ld.ticker, _class="tk", href="#" + _anchor(ld.ticker)) + _pill(h, a.lead)
+            # An override must show its reason; the takeaway is the model's own view.
+            lead = a.lead
+            text = lead.rule or (lead.reason if lead.decided else a.takeaway or lead.reason)
+            why = h.tag("div", text, _class="why") if text else ""
+            if lead.decided:
+                why += h.tag("div", _versus(a), _class="muted")
             rows.append(h.raw("div", h.raw("div", head, _class="call") + why, _class="call-row"))
-        note = h.tag("p", "Comp ranks names for a deep dive; each call is the brief's own view. "
-                     "Screen only — not advice.", _class="muted")
-        return h.raw("div", "".join(rows) + note, _class="calls")
-
-    def render_text(self, vm, detail):
-        return []
+        return h.raw("div", "".join(rows) + h.tag("p", plain.TRUST_NOTE, _class="muted"),
+                     _class="calls")
 
 
-# ---- Claude research (owns ALL qualitative content) ----
-class _Research:
-    id, title = "research", "Research"
+# ---- one stock, top to bottom: the answer, the warnings, the price, the numbers, the depth ----
+def _money(v: float) -> str:
+    sign, v = ("−" if v < 0 else ""), abs(v)
+    for size, unit in ((1e12, "T"), (1e9, "B"), (1e6, "M")):
+        if v >= size:
+            return f"{sign}${v / size:.1f}{unit}"
+    return f"{sign}${v:,.0f}"
 
-    def applies(self, vm): return any(ld.assessment for ld in vm.leaders)
+
+def _signed(v: float) -> str:
+    return _signed_pct(v).replace("-", "−")
+
+
+_VALUE_TEXT = {
+    "change": _signed, "neutral": lambda v: f"{abs(v):.0%}", "signed_money": _money,
+    "pct": lambda v: f"{v:.0%}".replace("-", "−"),
+    "cents": lambda v: f"{v * 100:.0f}¢".replace("-", "−"),
+    "price": lambda v: f"${v:,.2f}" if abs(v) < 10 else f"${v:,.0f}",
+    "num": lambda v: f"{v:.1f}",
+}
+
+
+def _tone(fmt: str, v: float, text: str) -> str:
+    """The value's color class. A value that rounds to zero has no direction."""
+    if fmt in ("price", "num", "neutral") or not any(c in "123456789" for c in text):
+        return "v"
+    if v < 0:
+        return "v neg"
+    return "v pos" if fmt in ("change", "signed_money") else "v"
+
+
+def _row(h, label: str, value: str, explain: str, tone: str = "v") -> str:
+    summary = h.raw("summary", h.tag("span", label, _class="k") + h.tag("span", value, _class=tone))
+    return h.raw("details", summary + h.tag("p", explain), _class="num")
+
+
+def _extra_rows(h, mvm: MetricsVM) -> dict[str, list[str]]:
+    """The rows that need more than one field, by group question. The explanation repeats the
+    exact chat text."""
+    good, cheap, _, market = (g.question for g in plain.GROUPS)
+    rows: dict = {good: [], cheap: [], market: []}
+    if text := _piotroski_text(mvm):
+        rows[good].append(_row(h, "Financial health checks passed", text,
+                               "Piotroski F-score: simple yes/no checks of profit, cash and debt. "
+                               "More is better."))
+    ig = mvm.implied_growth
+    if ig is not None and (text := _implied_growth_text(mvm)):
+        from ...research.reverse_dcf import rate_text
+        rows[cheap].append(_row(
+            h, "Cash growth that the price needs",
+            f"{rate_text(ig.rate, decimals=0)} a year".replace("-", "−"),
+            f"Implied growth: how fast free cash flow must grow each year for {ig.terms.years} years "
+            f"to earn the assumed return at this price. Lower is easier to reach. Detail: {text}"))
+    counts = (mvm.rating_buy or 0, mvm.rating_hold or 0, mvm.rating_sell or 0)
+    if any(counts):
+        rows[market].append(_row(
+            h, "Analysts", "{} buy · {} hold · {} sell".format(*counts),
+            "How many analysts give each rating. Analysts rarely say sell."))
+    if text := _revision_text(mvm):
+        rows[market].append(_row(h, "Change in analyst ratings", text,
+                                 "The change in the number of buy (B), hold (H) and sell (S) "
+                                 "ratings over the period."))
+    if text := _earnings_text(mvm):
+        rows[market].append(_row(
+            h, "Earnings better than forecast",
+            f"{mvm.earnings_beats or 0} of {mvm.earnings_quarters} quarters",
+            f"How often profit was better than analysts expected. Detail: {text}"))
+    if text := _short_interest_text(mvm):
+        rows[market].append(_row(
+            h, "Shares bet on a price fall", f"{mvm.short_pct_outstanding:.1%}",
+            "Short interest: the share of the stock that investors borrowed and sold, to gain from "
+            f"a fall. Detail: {text}"))
+    return rows
+
+
+def _numbers_html(h, ld) -> str:
+    extra, missing, groups = _extra_rows(h, ld.metrics), [], []
+    for g in plain.GROUPS:
+        rows = []
+        for m in g.metrics:
+            v = getattr(ld.metrics, m.attr)
+            if not is_finite_number(v):
+                missing.append(m.label)
+                continue
+            if m.fmt in ("price", "num") and v < 0:     # a loss is not a low price for profit
+                rows.append(_row(h, m.label, plain.NOT_USEFUL, m.help + plain.NOT_USEFUL_HELP))
+                continue
+            text = _VALUE_TEXT[m.fmt](v)
+            rows.append(_row(h, m.label, text, m.help, _tone(m.fmt, v, text)))
+        rows += extra.get(g.question, [])
+        chips = "".join(
+            h.raw("span", h.tag("span", plain.SCORE_NAMES[s]) + _Leaderboard._chip(ld.subscores.get(s)),
+                  _class="score") for s in g.subs)
+        answer = plain.answer(g.subs, ld.subscores, ld.masked)
+        if g.subs == ("risk",):
+            answer += " " + plain.debt_answer(ld.metrics.net_debt_to_ebitda)
+        head = (h.tag("span", g.question, _class="q") + h.tag("span", answer, _class="ans") +
+                h.raw("span", chips, _class="scores"))
+        groups.append(h.raw("details", h.raw("summary", head) + "".join(rows), _class="group")
+                      if rows else h.raw("div", head, _class="group"))
+    total = f"Total score: {ld.composite:.0f} of 100. " if ld.scored else ""
+    notes = h.tag("p", total + plain.SCORE_NOTE, _class="muted")
+    if missing:
+        notes += h.tag("p", "No data: " + ", ".join(missing), _class="muted")
+    intro = (h.tag("p", plain.CALL_AND_SCORES, _class="muted")
+             if ld.assessment and ld.assessment.call_stance else "")
+    return h.raw("div", h.tag("h2", "The numbers") + intro + "".join(groups) + notes, _class="card")
+
+
+def _code_rows(h, codes, cls: str) -> str:
+    out = []
+    for code in codes:
+        more = f"{describe_code(code)} Send /explain {code} for more.".strip()
+        out.append(h.raw("details", h.tag("summary", plain.code_label(code)) + h.tag("p", more),
+                         _class=f"code {cls}"))
+    return "".join(out)
+
+
+def _warnings_html(h, ld) -> str:
+    """Everything that argues against the stock, before the numbers that argue for it."""
+    a = ld.assessment
+    warnings = [f for f in ld.flags if f not in plain.NEUTRAL_FLAGS]
+    neutral = [f for f in ld.flags if f in plain.NEUTRAL_FLAGS]
+    red_flags = a.red_flags if a else []
+    body = _code_rows(h, ld.gates, "gate") + _code_rows(h, warnings, "warn")
+    if red_flags:
+        body += _findings_block(h, "Red flags in the company's reports", red_flags, "flag")
+    if not body and not ld.scored:
+        body = h.tag("p", "There was too little data to check for warnings.", _class="muted")
+    elif not body:
+        body = h.tag("p", "Our automatic checks found no warning. This does not mean that there is "
+                          "no risk.", _class="muted")
+    elif a and a.lead.stance in ("BUY", "STRONG_BUY"):
+        body = h.tag("p", "The call is positive, but read these first.") + body
+    if neutral:
+        body += h.raw("div", h.tag("b", "Also good to know") + _code_rows(h, neutral, "info"),
+                      _class="block")
+    return h.raw("div", h.tag("h2", "Warnings") + body, _class="card")
+
+
+_CASE_LABELS = (("bear", "If it goes badly", "lo"), ("base", "As expected", "mid"),
+                ("bull", "If it goes very well", "hi"))
+
+
+def _plan_html(h, ld) -> str:
+    """The trade plan as one price line. The exact lines of research/trade_plan.py stay one tap
+    away. A plan without values shows its reason."""
+    lead = ld.assessment.lead
+    if not lead.plan_lines:
+        return ""
+    from ...research.reverse_dcf import pct
+    from ...research.trade_plan import HEADING
+    title = h.tag("h2", "What could the stock be worth?")
+    lines = h.raw("ul", "".join(h.tag("li", x) for x in lead.plan_lines))
+    plan = lead.plan
+    if plan is None:
+        return h.raw("div", title + h.raw("div", lines, _class="block"), _class="card")
+    price = ld.metrics.price if is_finite_number(ld.metrics.price) else plan.price
+    buy = lead.stance in ("BUY", "STRONG_BUY")
+    cases = [(getattr(plan, name), label + " (buy below)" * (buy and name == "base"), cls)
+             for name, label, cls in _CASE_LABELS]
+    values = [price, *(c.value for c, _, _ in cases)]
+    lo, hi = min(values), max(values)
+
+    def at(v: float) -> float:
+        return 50.0 if hi == lo else 4 + 92 * (v - lo) / (hi - lo)
+
+    price_at = at(price)
+    side = "left" if price_at < 25 else "right" if price_at > 75 else "center"
+    marks = "".join(h.raw("i", "", _class=f"dot {cls}", style=f"left:{at(c.value):.1f}%")
+                    for c, _, cls in cases)
+    bar = h.raw("div",
+                h.tag("span", f"Price ${price:,.2f}", _class=f"now {side}",
+                      style=f"left:{price_at:.1f}%") +
+                h.raw("i", "", _class="pin", style=f"left:{price_at:.1f}%") +
+                h.raw("div", "", _class="track") + marks, _class="bar", aria_hidden="true")
+    cells = "".join(
+        h.raw("div", h.raw("span", h.raw("i", "", _class=f"key {cls}") + h.esc(label), _class="k") +
+              h.tag("b", f"${c.value:,.0f}" if c.value >= 1000 else f"${c.value:,.2f}") +
+              h.tag("span", f"if cash {'shrinks' if c.growth < 0 else 'grows'} {pct(abs(c.growth))} a year") +
+              h.tag("span", f"{_signed(c.value / price - 1)} from the price", _class="diff"),
+              _class="case")
+        for c, label, cls in cases)
+    over = price > plan.base.value
+    if buy:
+        verdict = ("The price is above the “buy below” value, so the plan itself does not support a "
+                   "buy now." if over else "The price is not above the “buy below” value.")
+    else:
+        verdict = ("The price is above the “as expected” value." if over else
+                   "The price is not above the “as expected” value, but the call is not to buy.")
+    moved = (h.tag("p", f"The price was ${plan.price:,.2f} at the call.", _class="muted")
+             if abs(price / plan.price - 1) > 0.02 else "")
+    fall = ld.metrics.max_drawdown
+    past = (f" In the past year, the stock fell {abs(fall):.0%} from a high to a low."
+            if fall is not None and fall < 0 else "")
+    floor = f"“If it goes badly” is not the lowest possible price. You can lose more.{past}"
+    basis = (f"These values say what the stock could be worth today, not where the price will go. The "
+             f"model chose the cash growth rates, for {plan.years} years. Code did the arithmetic.")
+    return h.raw("div", title + bar + moved + h.raw("div", cells, _class="cases") +
+                 h.tag("p", verdict, _class="flagline" if over else "") +
+                 h.tag("p", floor, _class="floor") + h.tag("p", basis, _class="muted") +
+                 _fold(h, "How these values are made", (h.tag("p", HEADING, _class="muted") if buy else "")
+                       + lines),
+                 _class="card")
+
+
+def _watch_html(h, vm, ld) -> str:
+    """The next dates: the next results, the decision's events, and the review date of a shown plan."""
+    lead, items = ld.assessment.lead, []
+    days, plan = ld.metrics.earnings_days_to_next, lead.plan
+    if days is not None and days >= 0:
+        day = (vm.session + timedelta(days=days)).isoformat()
+        if not any(e.startswith(day) for e in lead.events):
+            items.append(f"Next results: about {day}.")
+    items += lead.events
+    if plan is not None:
+        items.append(f"Look at this call again by {plan.review_by}.")
+        if plan.review_event and not lead.events:
+            items.append(f"Event: {plan.review_event}")
+    if not items:
+        return ""
+    return h.raw("div", h.tag("b", "What to watch") +
+                 h.raw("ul", "".join(h.tag("li", x) for x in items)), _class="block")
+
+
+def _takeaway_open(a) -> bool:
+    """The takeaway is the brief's own view. The first card shows it only when nothing else there
+    gives a model's reason, else it moves to the research card."""
+    return bool(a.takeaway and not a.lead.decided and (a.lead.rule or not a.lead.reason))
+
+
+def _versus(a) -> str:
+    """The filings-only call beside a shown decision, and if the two differ."""
+    end = "Both calls agree." if a.lead.stance == a.call_stance else "The two calls differ."
+    return f"The call from the filings only is {a.call_label}. {end}"
+
+
+def _filings_only_html(h, a) -> str:
+    """The whole screening call behind one tap, when a decision leads."""
+    parts = [h.raw("p", _pill(h, a.filings_only), _class="call")]
+    parts += [h.tag("p", x) for x in (a.call_rationale, a.call_change) if x]
+    if a.call_decided_without:
+        parts.append(h.tag("p", "Decided without: " + "; ".join(a.call_decided_without), _class="muted"))
+    for label, items in (("What would change this call", a.change_my_mind), ("Its trade plan", a.call_plan)):
+        if items:
+            parts.append(h.raw("div", h.tag("b", label) +
+                               h.raw("ul", "".join(h.tag("li", x) for x in items)), _class="block"))
+    return _fold(h, "The filings-only call in full", "".join(parts))
+
+
+def _more_html(h, lead) -> str:
+    """The parts of the decision that the open cards do not show."""
+    rows = "".join(h.raw("li", h.tag("b", f"{label}: ") + h.esc(" ".join(lines)))
+                   for label, lines in lead.more)
+    return _fold(h, "The view against the analysts, and what is missing", h.raw("ul", rows)) if rows else ""
+
+
+def _terms_html(h, a) -> str:
+    """The finance terms in the open text of this stock, named in the summary of one fold."""
+    lead = a.lead
+    text = " ".join([lead.rule or lead.reason, a.takeaway if _takeaway_open(a) else "",
+                     *(x for _, x in lead.changes), *lead.events, a.bull_case, a.bear_case,
+                     plain.first_sentences(a.business_model), *(f.claim for f in a.red_flags)])
+    terms = plain.terms_in(text)
+    if not terms:
+        return ""
+    body = "".join(h.raw("li", h.tag("b", term) + h.esc(f": {meaning}")) for term, meaning in terms)
+    names = ", ".join(term for term, _ in terms[:4]) + (" and more" if len(terms) > 4 else "")
+    return _fold(h, "Words used here: " + names, h.raw("ul", body))
+
+
+def _call_html(h, a) -> list[str]:
+    """The call that leads, what it means, and its reason. A clamped call is a rule's result, so
+    there the rule replaces the usual sentence and the model's reason."""
+    from ...research.decision import HEADING
+    lead, parts = a.lead, []
+    if lead.decided:
+        parts.append(h.tag("p", HEADING, _class="muted kicker"))
+    elif a.decision is not None:
+        parts.append(h.tag("p", f"Decision: {a.decision.text} This is the filings-only call.",
+                           _class="muted kicker"))
+    parts.append(h.raw("div", _pill(h, lead), _class="call big"))
+    meaning = lead.rule or plain.STANCE_MEANING.get(lead.stance)
+    if meaning:
+        parts.append(h.tag("p", meaning, _class="meaning"))
+    if lead.change:
+        parts.append(h.tag("p", lead.change, _class="change"))
+    if lead.decided and a.call_stance:
+        parts.append(h.tag("p", _versus(a), _class="change"))
+    if lead.reason and not lead.rule:
+        parts.append(h.raw("div", h.tag("b", "The reason for the call") + h.tag("p", lead.reason),
+                           _class="block"))
+    if lead.changes:
+        lis = "".join(h.raw("li", h.tag("b", "For: " if way == "supports" else "Against: ",
+                                        _class="for" if way == "supports" else "against") + h.esc(text))
+                      for way, text in lead.changes)
+        parts.append(h.raw("div", h.tag("b", "What the newer evidence adds") + h.raw("ul", lis),
+                           _class="block newer"))
+    return parts
+
+
+def _answer_html(h, vm, ld) -> str:
+    """The first card: a reader who stops here knows the call, the business and both sides."""
+    from ...research.decision import NOTE
+    a = ld.assessment
+    lead = a.lead
+    parts = _call_html(h, a) if lead.stance else []
+    if a.business_model:
+        parts.append(h.raw("div", h.tag("b", "What the company does") +
+                           h.tag("p", plain.first_sentences(a.business_model)), _class="block"))
+    if _takeaway_open(a):
+        parts.append(h.raw("div", h.tag("b", "In short") + h.tag("p", a.takeaway), _class="block"))
+    for text, label, cls in ((a.bull_case, "Why it could go up", "bull"),
+                             (a.bear_case, "Why it could go down", "bear")):
+        if text:
+            parts.append(h.raw("div", h.tag("b", label) + h.tag("p", text), _class=f"callout {cls}"))
+    parts.append(_watch_html(h, vm, ld))
+    if lead.exits:
+        parts.append(_fold(h, "What would prove this call wrong" if lead.decided
+                           else "What would change the call",
+                           h.raw("ul", "".join(h.tag("li", x) for x in lead.exits))))
+    parts.append(_more_html(h, lead))
+    if lead.decided and a.call_stance:
+        parts.append(_filings_only_html(h, a))
+    parts.append(_terms_html(h, a))
+    if a.call_decided_without and not lead.decided:
+        parts.append(h.raw("p", "<b>Decided without:</b> " + h.esc("; ".join(a.call_decided_without)),
+                           _class="muted"))
+    if a.stub_sections:
+        from ...research.models import stub_sections_note
+        parts.append(h.tag("p", stub_sections_note(a.stub_sections), _class="flagline"))
+    if lead.stance:
+        parts.append(h.tag("p", NOTE if lead.decided else plain.TRUST_NOTE, _class="muted"))
+    return h.raw("div", "".join(parts), _class="card answer")
+
+
+def _depth_html(h, ld) -> str:
+    """The rest of the brief behind one tap, never dropped. The reasons against the stock are
+    also open above it: the answer card's downside, the warnings and the red flags."""
+    a = ld.assessment
+    parts = []
+    if a.takeaway and not _takeaway_open(a):
+        parts.append(h.raw("div", h.tag("b", "In short") + h.tag("p", a.takeaway), _class="block"))
+    if a.risks:
+        parts.append(_findings_block(h, "Risks", a.risks, "", _OPEN_RISKS))
+    parts += [html(h, s) for s, html, _ in _vendor_sections(a)]
+    for label, items in (("Exposures", a.exposures), ("Newly disclosed risks", a.added_risks)):
+        if items:
+            parts.append(_fold(h, label, _findings_list(h, items), [f.status for f in items]))
+    if a.reconciliation:
+        lis = "".join(h.raw("li", h.esc(f"{c.signal}: {c.tension}") +
+                            _evidence_html(h, c.status, c.filing_says, c.source))
+                      for c in a.reconciliation)
+        parts.append(_fold(h, "Where the reports and the scores disagree", h.raw("ul", lis),
+                           [c.status for c in a.reconciliation]))
+    if a.moat or a.moat_sources:
+        parts.append(_fold(h, "Protection from rivals (moat)",
+                           (h.tag("p", a.moat) if a.moat else "") +
+                           (_findings_list(h, a.moat_sources) if a.moat_sources else ""),
+                           [f.status for f in a.moat_sources]))
+    if a.business_model and plain.first_sentences(a.business_model) != a.business_model.strip():
+        parts.append(_fold(h, "Business model", h.tag("p", a.business_model)))
+    if a.capital_allocation or a.management_findings:
+        body = h.tag("p", a.capital_allocation) if a.capital_allocation else ""
+        if a.management_findings:
+            body += _findings_block(h, "Management findings", a.management_findings)
+        parts.append(_fold(h, "How management uses the money", body,
+                           [f.status for f in a.management_findings]))
+    if a.capital_allocation_computed:
+        from ...research.capital_allocation import HEADING as CA_HEADING
+        parts.append(_computed_html(h, CA_HEADING, a.capital_allocation_computed))
+    if a.roic_persistence:
+        parts.append(_persistence_html(h, a.roic_persistence))
+    if footer := _evidence_counts(a):
+        parts.append(h.tag("p", footer, _class="muted"))
+    if not parts:
+        return ""
+    statuses = [f.status for items in (a.risks, a.exposures, a.added_risks, a.reconciliation,
+                                       a.moat_sources, a.management_findings) for f in items]
+    head = (h.tag("h2", "The full research") +
+            h.tag("p", _with_marks("Risks, news, comparisons and sources", statuses), _class="muted"))
+    return h.raw("details", h.raw("summary", head) + "".join(parts), _class="card depth")
+
+
+class _Stock:
+    """HTML only. Everything about one stock stays together."""
+    id, title = "stock", ""
+
+    def applies(self, vm): return bool(vm.leaders)
 
     def render_html(self, vm, h):
-        cards = []
+        out = []
         for ld in vm.leaders:
-            a = ld.assessment
-            if not a:
-                continue
-            heading = h.raw("span", h.esc(ld.ticker), _class="tk") + " analysis"
-            parts = [h.raw("h2", heading)]
-            parts += _call_html(h, a, ld.composite)
-            if a.takeaway:
-                parts.append(h.tag("p", a.takeaway, _class="takeaway"))
-            if a.bull_case:
-                parts.append(h.raw("div", "<b>Bull:</b> " + h.esc(a.bull_case),
-                                   _class="callout bull"))
-            if a.bear_case:
-                parts.append(h.raw("div", "<b>Bear:</b> " + h.esc(a.bear_case),
-                                   _class="callout bear"))
-            for label, items, cls, open_n in [("Red flags", a.red_flags, "flag", None),
-                                              ("Risks", a.risks, "", _OPEN_RISKS),
-                                              ("Exposures", a.exposures, "", None),
-                                              ("Newly disclosed risks", a.added_risks, "", None)]:
-                if items:
-                    parts.append(_findings_block(h, label, items, cls, open_n))
-            if a.change_my_mind:
-                lis = "".join(h.tag("li", x) for x in a.change_my_mind)
-                parts.append(h.raw("div", h.tag("b", "What would change my mind") +
-                                   h.raw("ul", lis), _class="block"))
-            parts += [html(h, s) for s, html, _ in _vendor_sections(a)]
-            if a.reconciliation:
-                lis = "".join(h.raw("li", h.esc(f"{c.signal}: {c.tension}") +
-                                    _evidence_html(h, c.status, c.filing_says, c.source))
-                              for c in a.reconciliation)
-                parts.append(_fold(h, "Reconciliation vs. score", h.raw("ul", lis),
-                                   [c.status for c in a.reconciliation]))
-            if a.moat or a.moat_sources:
-                parts.append(_fold(h, "Moat", (h.tag("p", a.moat) if a.moat else "") +
-                                   (_findings_list(h, a.moat_sources) if a.moat_sources else ""),
-                                   [f.status for f in a.moat_sources]))
-            if a.business_model:
-                parts.append(_fold(h, "Business model", h.tag("p", a.business_model)))
-            if a.capital_allocation or a.management_findings:
-                body = h.tag("p", a.capital_allocation) if a.capital_allocation else ""
-                if a.management_findings:
-                    body += _findings_block(h, "Management findings", a.management_findings)
-                parts.append(_fold(h, "Capital allocation", body,
-                                   [f.status for f in a.management_findings]))
-            if a.capital_allocation_computed:
-                from ...research.capital_allocation import HEADING as CA_HEADING
-                parts.append(_computed_html(h, CA_HEADING, a.capital_allocation_computed))
-            if a.roic_persistence:
-                parts.append(_persistence_html(h, a.roic_persistence))
-            footer = _evidence_counts(a)
-            if footer:
-                parts.append(h.tag("p", footer, _class="muted"))
-            cards.append(h.raw("div", "".join(parts), _class="card"))
-        return "".join(cards)
+            facts = ([f"${ld.metrics.price:,.2f} a share"] if is_finite_number(ld.metrics.price)
+                     else [])
+            if is_finite_number(ld.metrics.market_cap):
+                facts.append(f"company value {_money(ld.metrics.market_cap)}")
+            if not ld.scored:
+                facts.append("not scored: too little data")
+            head = h.tag("span", ld.ticker, _class="tk")
+            if ld.name:
+                head += h.tag("span", ld.name, _class="nm")
+            parts = [h.raw("h1", head), h.tag("p", " · ".join(facts), _class="facts") if facts else ""]
+            if ld.assessment:
+                parts.append(_answer_html(h, vm, ld))
+            parts.append(_warnings_html(h, ld))
+            if ld.assessment:
+                parts.append(_plan_html(h, ld))
+            parts.append(_numbers_html(h, ld))
+            if ld.assessment:
+                parts.append(_depth_html(h, ld))
+            out.append(h.raw("article", "".join(parts), _class="stock", id=_anchor(ld.ticker)))
+        return "".join(out)
+
+
+# ---- Claude research, chat text ----
+class _Research:
+    def applies(self, vm): return any(ld.assessment for ld in vm.leaders)
 
     def render_text(self, vm, detail):
         out = []
@@ -750,7 +1005,7 @@ class _Footer:
 
 # ---- macro / regime header ----
 class _MacroHeader:
-    id, title = "macro", "Regime"
+    id, title = "macro", "The market today"
 
     def applies(self, vm): return vm.macro is not None
 
@@ -769,7 +1024,12 @@ class _MacroHeader:
         return " · ".join(bits)
 
     def render_html(self, vm, h):
-        return h.tag("div", self._line(vm.macro), _class="macro")
+        mc = vm.macro
+        # Without any series the regime is "neutral", which is not a reading of the market.
+        known = any(v is not None for v in (mc.hy_oas, mc.t10y2y, mc.vix))
+        meaning = plain.REGIME_MEANING.get(mc.regime) if known else None
+        return (h.tag("p", meaning or plain.REGIME_UNKNOWN) +
+                h.tag("div", self._line(vm.macro), _class="macro"))
 
     def render_text(self, vm, detail):
         return ["", self._line(vm.macro)]
@@ -892,9 +1152,8 @@ class _Glossary:
         return bool(gates or flags)
 
     def html_applies(self, vm):
-        """In HTML the glossary folds under the leaderboard's flag chips; it stands alone only
-        on a report without a leaderboard (a holdings-only report)."""
-        return self.applies(vm) and not vm.leaders
+        """Each stock explains its own codes in _Stock; a holdings table shows bare codes."""
+        return vm.portfolio is not None and self.applies(vm)
 
     @staticmethod
     def _items_html(h, codes, cls):
@@ -961,23 +1220,25 @@ class _DeepBlock:
         return out
 
 
-SECTIONS: list[Section] = [_MacroHeader(), _Calls(), _Leaderboard(), _Fundamentals(), _Research(),
-                           _DeepBlock(), _Portfolio(), _Glossary(), _Footer()]
+HTML_SECTIONS: list[HtmlSection] = [_Calls(), _Portfolio(), _Leaderboard(), _Stock(), _DeepBlock(),
+                                    _Glossary(), _MacroHeader(), _Footer()]
+TEXT_SECTIONS: list[TextSection] = [_MacroHeader(), _Leaderboard(), _Fundamentals(), _Research(),
+                                    _DeepBlock(), _Portfolio(), _Glossary(), _Footer()]
 
 
 def render_html_body(vm: ReportVM) -> str:
     h = HtmlBuilder()
     out = []
-    for s in SECTIONS:
+    for s in HTML_SECTIONS:
         if getattr(s, "html_applies", s.applies)(vm):
-            label = h.raw("div", h.esc(s.title), _class="sec-label")
+            label = h.raw("div", h.esc(s.title), _class="sec-label") if s.title else ""
             out.append(h.raw("section", label + s.render_html(vm, h), _class="sec"))
     return "".join(out)
 
 
 def render_text(vm: ReportVM, detail: Detail) -> str:
     lines = [f"📊 Shortlist — session {vm.session.isoformat()}", ""]
-    for s in SECTIONS:
+    for s in TEXT_SECTIONS:
         if s.applies(vm):
             lines += s.render_text(vm, detail)
     return "\n".join(lines)

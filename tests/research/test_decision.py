@@ -12,7 +12,7 @@ from shortlist import research
 from shortlist.backtest import calls as C
 from shortlist.bot.glossary import lookup
 from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import Detail, _Calls, _Research
+from shortlist.bot.report.sections import Detail, _Calls, _Research, _Stock
 from shortlist.bot.report.viewmodel import _assessment_vm, call_one_liner
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.research import cachekey, decision, industry
@@ -241,17 +241,62 @@ def _report(tmp_path, monkeypatch):
 
 def test_the_bot_report_leads_with_the_decision(tmp_path, monkeypatch):
     rec, vm = _report(tmp_path, monkeypatch)
-    html = _Research().render_html(vm, HtmlBuilder())
-    assert html.index(decision.HEADING) < html.index("Filings-only call:")
+    html = _Stock().render_html(vm, HtmlBuilder())
+    assert html.index(decision.HEADING) < html.index(">Hold<") < html.index("The two calls differ.")
+    assert html.index("The two calls differ.") < html.index("The filings-only call in full")
+    assert "The call is positive" not in html and "(buy below)" not in html
     assert "&lt;i&gt;Dear" in html and "<i>Dear" not in html
     strip = _Calls().render_html(vm, HtmlBuilder())
-    assert "Hold · Medium" in strip and "filings-only call: Buy" in strip
+    assert ">Hold<" in strip and "The call from the filings only is Buy." in strip
+    assert ">Buy<" not in strip
     text = "\n".join(_Research().render_text(vm, Detail.FULL))
     assert decision.HEADING in text and "Hold · Medium conviction" in text
     assert call_one_liner(rec).startswith("Hold · ") and "filings-only call: Buy" in call_one_liner(rec)
     a = vm.leaders[0].assessment
     assert (a.lead_stance, a.lead_label) == ("HOLD", "Hold")
     assert lookup("decision")
+
+
+def test_the_price_line_uses_the_plan_of_the_decision(tmp_path, monkeypatch):
+    _, vm = _report(tmp_path, monkeypatch)
+    a = vm.leaders[0].assessment
+    plan = a.decision.call.plan
+    assert a.lead.plan is plan and a.lead.decided and a.lead.stance == "HOLD"
+    html = _Stock().render_html(vm, HtmlBuilder())
+    card = html[html.index("What could the stock be worth?"):html.index("The numbers")]
+    assert f"${plan.base.value:,.2f}" in card and "As expected" in card
+
+
+def test_a_rule_that_replaced_the_stance_leads_with_the_rule(tmp_path, monkeypatch):
+    rec, _ = _report(tmp_path, monkeypatch)
+    rec["decision"]["call"] |= {"stance_clamped": True, "model_stance": "BUY",
+                                "clamp_note": decision.VALUE_NOTE}
+    rec["decision"]["value_clamped"] = True
+    vm = report_vm([leader_vm(assessment=_assessment_vm(rec))], session=TODAY)
+    html = _Stock().render_html(vm, HtmlBuilder())
+    assert "rule override" in html and "The reason for the call" not in html
+    assert "A rule replaced the model" in html[:html.index("The filings-only call in full")]
+
+
+def test_a_failed_decision_leaves_the_filings_only_call_in_front(tmp_path, monkeypatch):
+    rec, _ = _report(tmp_path, monkeypatch)
+    rec["decision"] = {"status": "unavailable", "text": decision.FAILED_TEXT}
+    vm = report_vm([leader_vm(assessment=_assessment_vm(rec))], session=TODAY)
+    html = _Stock().render_html(vm, HtmlBuilder())
+    assert html.index(decision.FAILED_TEXT) < html.index(">Buy<")
+    assert "This is the filings-only call." in html and decision.HEADING not in html
+
+
+def test_a_decision_is_compared_with_the_last_earlier_decision_only(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, Runner(_answer(stance="HOLD")))
+    rec = _record_json(r.brief_path)
+    assert rec["previous_decision"] is None and _assessment_vm(rec).lead.change == ""
+    old = json.loads(json.dumps(rec["decision"]))
+    old["as_of"], old["call"]["stance"] = "2020-01-02T00:00:00Z", "AVOID"
+    Path(r.brief_path).parent.joinpath("old.decision.json").write_text(json.dumps(old))
+    rec = _record_json(r.brief_path)
+    assert rec["previous_decision"]["same_method"] is True
+    assert _assessment_vm(rec).lead.change == "Changed: the report of 2020-01-02 said Avoid."
 
 
 def test_the_two_scorecards_do_not_mix(tmp_path, monkeypatch):

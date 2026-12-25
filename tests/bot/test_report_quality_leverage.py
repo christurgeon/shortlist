@@ -51,13 +51,13 @@ def test_net_debt_is_a_fund_row():
 def test_html_renders_leverage_and_conditional_piotroski():
     full = MetricsVM(piotroski_f=5, piotroski_f_legs=6, net_debt_to_ebitda=2.5)
     body = render_html_body(_vm([_leader("LMT", full)]))
-    assert "Net debt/EBITDA" in body and ">2.5<" in body
+    assert "Years of earnings to repay debt" in body and ">2.5<" in body
     assert "Piotroski" in body and ">5/6<" in body
 
     # Piotroski is conditional; an absent leverage value is named on the "No data" line
     bare = render_html_body(_vm([_leader("FIN", MetricsVM(pe_ttm=12.0))]))
     assert "Piotroski" not in bare
-    assert "No data:" in bare and "Net debt/EBITDA" in bare
+    assert "Years of earnings to repay debt" in bare[bare.index("No data:"):]
 
 
 def test_text_full_renders_both():

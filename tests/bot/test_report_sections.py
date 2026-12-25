@@ -1,3 +1,5 @@
+import re
+
 from factories import leader_vm, report_vm
 from shortlist.bot.report.viewmodel import MetricsVM, AssessmentVM, FindingVM
 from shortlist.bot.report.sections import render_html_body, render_text, Detail
@@ -44,49 +46,22 @@ def test_text_glance_has_substring_contract():
     assert "AAPL" in txt
 
 
-def test_leaderboard_renders_soft_flags_html_and_text():
-    # Soft advisory flags (social_hype, crowded_short, ...) must surface in both
-    # renderers — distinct from hard gates. Empty flags render nothing extra.
-    body = render_html_body(_vm([_leader("GME", 60, flags=["social_hype", "crowded_short"])]))
-    assert "social_hype" in body and "crowded_short" in body
-    assert "flags-strip" in body                 # rendered via the strip, not a column
+def test_flags_and_gates_reach_html_and_text():
+    body = render_html_body(_vm([_leader("GME", 60, gates=["over_leveraged"],
+                                         flags=["social_hype", "crowded_short"])]))
+    warnings, neutral = body.split("Also good to know")
+    assert "The company has a lot of debt" in warnings and "above the safe threshold" in warnings
+    assert "Many investors bet that the price will fall" in warnings
+    assert "/explain crowded_short" in warnings and "social_hype" not in warnings
+    assert "/explain social_hype" in neutral
     txt = render_text(_vm([_leader("GME", 60, flags=["social_hype"])]), Detail.GLANCE)
     assert "social_hype" in txt
 
 
-def test_leaderboard_heatmap_drops_gates_and_flags_columns():
-    # The wide heatmap is now purely numeric; gates/flags moved out to the strip so
-    # they no longer trail off the right edge. The column headers must be gone.
-    body = render_html_body(_vm([_leader("GME", 60, gates=["over_leveraged"],
-                                         flags=["social_hype"])]))
-    assert ">Gates</th>" not in body and ">Flags</th>" not in body
-    assert "over_leveraged" in body and "social_hype" in body   # still present (strip)
-
-
-def test_flags_strip_only_for_flagged_tickers():
-    # A clean leader contributes no strip row; a flagged one does.
-    clean = render_html_body(_vm([_leader("AAPL", 80)]))
-    assert "flags-strip" not in clean
-    flagged = render_html_body(_vm([_leader("AAPL", 80, gates=["negative_fcf"])]))
-    assert "flags-strip" in flagged and "negative_fcf" in flagged
-
-
-def test_glossary_absent_when_nothing_flagged():
-    body = render_html_body(_vm([_leader("AAPL", 80), _leader("MSFT", 70)]))
-    assert "glossary" not in body
+def test_a_stock_without_a_code_does_not_claim_to_be_safe():
+    body = render_html_body(_vm([_leader("AAPL", 80)]))
+    assert "found no warning" in body and "does not mean that there is no risk" in body
     assert "Flags &amp; gates in this report" not in body
-
-
-def test_glossary_lists_present_codes_with_descriptions_grouped():
-    body = render_html_body(_vm([_leader("GME", 60, gates=["over_leveraged"],
-                                         flags=["value_trap"])]))
-    assert "Flags &amp; gates in this report" in body
-    assert "Gates (hard filters)" in body and "Flags (advisory)" in body
-    # description text, not just the bare id
-    assert "above the safe threshold" in body          # over_leveraged blurb
-    assert "quality or growth is weak" in body         # value_trap blurb
-    # a code NOT present must not leak into the glossary
-    assert "crowded_short" not in body
 
 
 def test_glossary_unknown_code_renders_without_crash():
@@ -145,17 +120,19 @@ def test_all_none_subscores_render_without_crash():
     assert "BNK" in body and "BNK" in txt
 
 
-def test_metric_money_sign_color_from_raw_and_zero_neutral():
-    # Money metrics format as "$..M" with no leading +/-, so the good/bad color must
-    # come from the raw numeric sign (insider selling = negative = bearish/red).
-    from shortlist.bot.report.sections import _Fundamentals
-    from shortlist.bot.report.html import HtmlBuilder
-    h = HtmlBuilder()
-    assert "v neg" in _Fundamentals._metric(h, "Insider 6m", "$-9M", True, raw=-9e6)
-    assert "v pos" in _Fundamentals._metric(h, "Insider 6m", "$40M", True, raw=40e6)
-    # A pct that rounds to zero ("+0%"/"-0%") must read neutral, not red/green.
-    near_zero = _Fundamentals._metric(h, "FCF yield", "-0%", True, raw=-0.001)
-    assert "v neg" not in near_zero and "v pos" not in near_zero
+def test_only_a_real_gain_is_green():
+    def value(**metrics):
+        ld = _leader("X", 60)
+        ld.metrics = MetricsVM(**metrics)
+        return re.search(r'<span class="(v[^"]*)">([^<]*)</span>', render_html_body(_vm([ld]))).groups()
+
+    assert value(insider_net_6m=-9e6) == ("v neg", "−$9.0M")
+    assert value(insider_net_6m=40e6) == ("v pos", "$40.0M")
+    assert value(revenue_cagr=0.18) == ("v pos", "+18%")
+    assert value(gross_margin=0.02) == ("v", "2%")          # a thin margin is not good news
+    assert value(net_margin=-0.06) == ("v neg", "−6¢")
+    assert value(max_drawdown=-0.34) == ("v", "34%")
+    assert value(price_vs_200dma=-0.001) == ("v", "0%")     # rounds to zero: no direction
 
 
 def test_fundamentals_renders_escaped_company_name():
