@@ -65,11 +65,9 @@ to help a human judge the name.
 - **The Alpha Vantage free quota is 25 calls a day for the whole account**, already shared
   with `/deep` (`RESEARCH.md` → Alpha Vantage requests). A backtest pull must fit in the same
   file-backed budget or run on days the bot is idle.
-- **A point-in-time price universe from Alpaca.** The free plan serves full-market daily bars from
-  2016 and keeps delisted names; archived SEC ticker files give the names at each past date. It can
-  measure the price axes with much less survivorship bias. It does not add much statistical power.
-  Design and traps: `audits/2026-12-24-alpaca-free-plan.md`. Pass rules:
-  `audits/2026-12-24-pit-price-universe-prereg.md`.
+- **More uses of the point-in-time price universe.** It exists (`BACKTEST.md`) and gave its price-axis
+  verdict. Not built: the fundamental axes on it, and Alpaca as the source for dead tickers in
+  `shortlist-calls`. Costs and traps: `audits/2026-12-24-alpaca-free-plan.md`.
 - **Alpha Vantage `LISTING_STATUS` (delisted).** One request returns every delisted US symbol
   with its date. A cheap second check on the `shortlist-calls` price-gap delisting rule.
 - **Feeds never wired, all unvetted:** Tiingo
@@ -84,8 +82,8 @@ few times a month, so a monthly fee buys little unless it unblocks a measurement
 price on the day you decide; these change.
 
 - **Survivorship-free daily prices** (EODHD, Norgate). Adds delisted names, so the backtest
-  universes stop being an upper bound and `shortlist-calls` loses fewer tickers. Try the free
-  Alpaca route above first. Paid data still adds history before 2016 and prices after a delisting.
+  universes stop being an upper bound and `shortlist-calls` loses fewer tickers. The free
+  Alpaca universe covers 2016 on. Paid data still adds history before 2016 and prices after a delisting.
 - **FMP Starter.** Clears the quota limit in `TODO.md` §4 and restores `gross_profit`. A daily
   S&P 500 run needs it, or a warm HTTP cache.
 - **Transcript APIs** (FMP's top tier, ROIC.ai, Quartr). Only if the free Alpha Vantage route

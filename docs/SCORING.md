@@ -38,7 +38,8 @@ Notes that matter:
 - **Risk is displayed, not weighted.** The sub-score is still computed and shown (report, CSV,
   `/deep`), but `weights.risk` is `0.0`: its standalone cross-sectional rank IC was negative on
   both committed universes at every horizon
-  ([`audits/2026-09-25`](audits/2026-09-25-risk-tilt-disable.md)). It stays sector-neutral,
+  ([`audits/2026-09-25`](audits/2026-09-25-risk-tilt-disable.md)), and a test with dead names was
+  inconclusive ([`audits/2026-12-25`](audits/2026-12-25-pit-price-universe-verdict.md)). It stays sector-neutral,
   never masked, and excluded from `confidence`.
 
 ## The composite
