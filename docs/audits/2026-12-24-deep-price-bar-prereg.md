@@ -125,6 +125,15 @@ The owner approved these changes after the first result. They were written befor
   without a new decision from the owner.
 - The base FCF change was chosen after a look at LULU, so its result for LULU is not independent evidence.
 
+## Second run, not complete (2026-12-25)
+
+The Claude usage limit stopped the run after 10 of 16 names. NVDA, ELV, ABT, PFE, LULU and TXT have no result, so no release
+decision is possible. A failed call because of the usage limit is not a parse failure: run those 6 names once.
+
+- 10 of 10 parsed. Verified quotes: 257 of 258. 8 plans and 2 stated reasons (IT: no data; GOOG: assumptions not numbers).
+- Nine of the 10 state the base rate. IT has no growth line. A first reading found no strict rule 4 fault.
+- Different from both old runs: NFLX and TW (BUY to HOLD), IT (HOLD to BUY).
+
 ## After release
 
 - The change regenerates every brief. The pre-registration of the scorecard says that a prompt change does not reset its
