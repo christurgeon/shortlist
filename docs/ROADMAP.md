@@ -48,14 +48,16 @@ to help a human judge the name.
   ClinicalTrials.gov, FDIC). The keyless endpoints answered from the VPS on 2026-08-23; there is
   no evidence any of it changes a judgement. If tried, land it as an auxiliary `Source` like
   `gov_contracts`, which reaches `/deep` without touching scores.
-- **Options IV rank / percentile.** Needs a time series the CBOE feed cannot supply.
+- **Options IV rank / percentile.** Needs a time series the CBOE feed cannot supply. Alpaca's
+  daily option bars (from early 2024) can rebuild a year of 30-day IV on demand for liquid names,
+  so no capture job is necessary. Thin names need a coverage floor. Depends on the next item.
 - **Replacement options feed.** The CBOE feed gives HTTP 403 to the production server, so the
-  options line is disabled. Alpaca's free Basic plan has option-chain snapshots with implied
-  volatility and greeks (<https://docs.alpaca.markets/us/docs/about-market-data-api>). Its free
-  `indicative` feed has modified quotes, so the straddle price is the least reliable item. The
-  change needs an owner account and key, a new parser, a computed 30-day implied volatility and
-  new reference distributions (the CBOE references do not transfer). First step: a probe on
-  about 10 tickers. Not started; start it only when the owner misses the line in briefs.
+  options line is disabled. Alpaca's free `indicative` feed works from that server and gives a
+  30-day implied volatility for 8 of 12 probed names
+  (`audits/2026-12-24-alpaca-free-plan.md`). Its quotes are modified, so the straddle price is
+  the least reliable item, and symbols with a dot (BRK.B) have no implied volatility. The change
+  needs a new parser, a computed 30-day implied volatility and new reference distributions (the
+  CBOE references do not transfer). Start it only when the owner misses the line in briefs.
 
 ### Data and measurement
 
@@ -63,6 +65,11 @@ to help a human judge the name.
 - **The Alpha Vantage free quota is 25 calls a day for the whole account**, already shared
   with `/deep` (`RESEARCH.md` → Alpha Vantage requests). A backtest pull must fit in the same
   file-backed budget or run on days the bot is idle.
+- **A point-in-time price universe from Alpaca.** The free plan serves full-market daily bars from
+  2016 and keeps delisted names; archived SEC ticker files give the names at each past date. It can
+  measure the price axes with much less survivorship bias. It does not add much statistical power.
+  Design and traps: `audits/2026-12-24-alpaca-free-plan.md`. Pass rules:
+  `audits/2026-12-24-pit-price-universe-prereg.md`.
 - **Alpha Vantage `LISTING_STATUS` (delisted).** One request returns every delisted US symbol
   with its date. A cheap second check on the `shortlist-calls` price-gap delisting rule.
 - **Feeds never wired, all unvetted:** Tiingo
@@ -77,7 +84,8 @@ few times a month, so a monthly fee buys little unless it unblocks a measurement
 price on the day you decide; these change.
 
 - **Survivorship-free daily prices** (EODHD, Norgate). Adds delisted names, so the backtest
-  universes stop being an upper bound and `shortlist-calls` loses fewer tickers.
+  universes stop being an upper bound and `shortlist-calls` loses fewer tickers. Try the free
+  Alpaca route above first. Paid data still adds history before 2016 and prices after a delisting.
 - **FMP Starter.** Clears the quota limit in `TODO.md` §4 and restores `gross_profit`. A daily
   S&P 500 run needs it, or a warm HTTP cache.
 - **Transcript APIs** (FMP's top tier, ROIC.ai, Quartr). Only if the free Alpha Vantage route
