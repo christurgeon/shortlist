@@ -7,6 +7,8 @@ moves a `standard_concept` bucket or adds a period column fails here, not in pro
     UNH   Revenue bucket on contract revenue, not the `Revenues` total
     BSX   no `NetIncomeLoss` row
     AMD   continuing-operations OCF beside a total with discontinued operations
+    IT    capex tagged `PaymentsForCapitalImprovements`, bucketed as investing cash
+    PENN  the same tag, beside a noncash accrual bucketed as capex
 
 The reference rules match `docs/audits/scripts/probe_edgar_statements_vs_companyfacts.py`."""
 import os
@@ -20,7 +22,8 @@ pytestmark = [
         not os.getenv("SEC_IDENTITY"), reason="needs SEC_IDENTITY + edgar extra"),
 ]
 
-_CIKS = {"IPAR": 822663, "MO": 764180, "UNH": 731766, "BSX": 885725, "AMD": 2488}
+_CIKS = {"IPAR": 822663, "MO": 764180, "UNH": 731766, "BSX": 885725, "AMD": 2488,
+         "IT": 749251, "PENN": 921738}
 _TOL = 0.02
 _REF = {
     "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
@@ -29,7 +32,8 @@ _REF = {
                 "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet",
                 "RevenuesNetOfInterestExpense"],
     "net_income": ["NetIncomeLoss", "ProfitLoss"],
-    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
+              "PaymentsForCapitalImprovements"],
 }
 
 
@@ -80,3 +84,5 @@ def test_newest_year_statements_match_companyfacts(ticker):
     capex = _annual_10k_value(facts, _REF["capex"], end)
     assert st.free_cash_flow and capex is not None
     assert (st.free_cash_flow[0] < 0) == (ocf - capex < 0), f"{ticker} FCF sign"
+    if ticker in ("IT", "PENN"):
+        assert st.free_cash_flow[0] == pytest.approx(ocf - capex, rel=_TOL)

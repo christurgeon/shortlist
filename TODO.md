@@ -23,6 +23,19 @@ Ideas that are not yet work items live in `docs/ROADMAP.md`.
 
 ---
 
+# 10. Capital spending rows that are still not read (2026-12-25)
+
+- **Split capital spending.** `_edgar_facts.py:_row_capex` reads one row. Churchill Downs (CHDN) and
+  Choice Hotels (CHH) report two, so their FCF is too high. NextEra (NEE) and Ramaco (METC) use
+  their own tags, so they have no FCF. A rule that adds rows can count a subtotal twice.
+- **Backtest extractor.** `_xbrl_facts.py:CAPEX` does not list `PaymentsForCapitalImprovements`. If you
+  add it, use the same guard: for real estate companies the tag is only a part of the spending.
+
+**Status:** open. The first item needs a rule tested on real filings. The second changes the
+backtest panel, so it needs a new measurement of the affected legs.
+
+---
+
 # 5. Discoverability (2026-10-19)
 
 - **Publish to PyPI** so `uvx shortlist --demo` works without a clone. The name `shortlist`
@@ -126,14 +139,3 @@ check, move the date forward. Do not delete this section.
 - **No calendar.** Revisit `value_trap` and `falling_knife` score bars when the scoring weights
   or normalization change. Revisit `dilution`, `insider_cluster_buy` and staleness guards only
   when their data source changes.
-
----
-
-# 9. Open items from the `/deep` growth line and trade plan (2026-12-24)
-
-Evidence and rules: `docs/audits/2026-12-24-deep-price-bar-prereg.md`.
-
-- Gartner (IT) has no FCF, because its capital spending row is not read.
-- A BUY can show a price above its own bull value (NFLX in the first check). A rule that acts on this needs a pre-registration.
-
-**Status:** open. Delete this entry when both items are done or declined.

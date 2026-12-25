@@ -121,6 +121,10 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **reconciliation-signal-set** — the parser keeps its short list of `flag:` signals (2026-12-25). A
   wider list can support a HIGH conviction, so it is a change to the buy verdict. Each dropped entry
   is logged. Reopen: a pre-registered forward test on `shortlist-calls`.
+- **screening-call-value-rule** — declined (2026-12-25): no rule turns a screening-call BUY into a HOLD
+  when the price is above the plan's bull value. The decision already does this at the lower base
+  value, and a second rule would change the call it is measured against. Reopen: the verdict of
+  the decision test. → `2026-12-25-deep-decision-prereg.md`
 
 ### Data layer and extraction
 
