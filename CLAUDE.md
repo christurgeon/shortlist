@@ -66,6 +66,21 @@ SEC_IDENTITY=you@example.com uv run pytest -m live   # real API calls, skipped b
 **Do not pass `--provider` on a normal run.** It replaces `harness_sources`, so the keyless
 sources drop out without a warning.
 
+## Worktrees
+
+**Make each change in its own worktree,** without a request from the user. Read-only work does not need one.
+
+```bash
+scripts/worktree.sh new feat/short-name    # ready environment; prints the path
+scripts/worktree.sh done feat/short-name   # after the merge; refuses if work would be lost
+```
+
+- Work in the printed path: start each command with `cd <path> &&`. Use this script, not a built-in
+  worktree tool, because `.claude/worktrees` is inside the repo.
+- `.githooks/pre-commit` blocks a commit in the main checkout. `.githooks/pre-push` runs `ruff` and
+  `basedpyright`. Use `--no-verify` only if the user asks for it.
+- Base each branch on `origin/main`. Never stack a pull request on another branch.
+
 ## Where the authority lives
 
 ```

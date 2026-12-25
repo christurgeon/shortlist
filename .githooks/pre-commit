@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Changes are made in a linked worktree, so parallel sessions do not share files.
+set -u
+
+git_dir=$(git rev-parse --absolute-git-dir)
+common_dir=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
+[ "$(cd "$git_dir" && pwd -P)" = "$common_dir" ] || exit 0
+
+cat >&2 <<'MSG'
+pre-commit: stopped. This is the main checkout. Commit in a worktree:
+  git stash -u                          # keeps your changes; every worktree sees the stash
+  scripts/worktree.sh new <type>/<name> # prints the path
+  cd <path> && git stash pop
+Use --no-verify only if the user asks for a commit in the main checkout.
+MSG
+exit 1
