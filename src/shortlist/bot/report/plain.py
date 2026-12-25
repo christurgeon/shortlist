@@ -74,6 +74,7 @@ class Metric:
     attr: str
     fmt: str
     help: str
+    optional: bool = False      # not listed under "No data" when it is absent
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,9 @@ GROUPS = (
         Metric("Price for $1 of yearly profit", "pe_ttm", "price",
                "P/E: the share price divided by the profit per share of the last 12 months. Lower "
                "is cheaper."),
+        Metric("Price for $1 of last year's profit", "pe_last_year", "price",
+               "P/E on the last full financial year. The value score uses this number. It can be "
+               "very different from the number for the last 12 months.", optional=True),
         Metric("Its usual price for $1 of profit", "pe_median_5y", "price",
                "The middle P/E of the last 5 years. Compare it with the number above."),
         Metric("Cash made, as a share of the price", "fcf_yield", "pct",
@@ -169,6 +173,19 @@ def answer(subs: tuple[str, ...], scores: dict, masked: "set[str] | frozenset" =
                 else "There is not enough data for a score.")
     text = ", ".join(words)
     return text[0].upper() + text[1:] + "."
+
+
+def pe_answer(now: float | None, last_year: float | None, usual: float | None) -> str:
+    """The sentence for a value score whose last-year P/E and real P/E fall on different sides of
+    the usual one. "" when they agree or a number is missing."""
+    if not now or not last_year or not usual or min(last_year, usual) <= 0:
+        return ""
+    if now < 0:
+        return "But the company made a loss in the last 12 months."
+    if (now < usual) == (last_year < usual):
+        return ""
+    return ("But on the profit of the last 12 months, the price is "
+            f"{'lower' if now < usual else 'higher'} than usual.")
 
 
 def debt_answer(net_debt_to_ebitda: "float | None") -> str:

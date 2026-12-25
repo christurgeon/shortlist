@@ -488,3 +488,36 @@ def test_pe_median_5y_still_pairs_ends_inside_the_history():
         eps=[6.0, 4.0, 2.0],
         ends=["2025-12-31", "2024-12-31", "2023-12-31"]))
     assert m.pe_median_5y == pytest.approx(21.0)   # median([20, 21, 30])
+
+
+def _annual_pe_snapshot(**fundamentals):
+    """Gartner, 2026-12-25: FMP gives no P/E, so the bridge uses the EPS of fiscal 2025."""
+    return TickerSnapshot(
+        ticker="IT", fundamentals=Fundamentals(**fundamentals),
+        statements=Statements(diluted_eps=[9.65, 16.0], fiscal_period_end=["2025-12-31", "2024-12-31"]),
+        price=Price(price=175.25, monthly_closes=[["2024-12-31", 480.0], ["2025-12-31", 250.0]]))
+
+
+def test_the_display_pe_uses_the_last_12_months_and_the_score_input_does_not_move():
+    m = snapshot_to_metrics(_annual_pe_snapshot(eps_ttm=14.0251, eps_last_year=9.6453))
+    bare = snapshot_to_metrics(_annual_pe_snapshot())
+    assert m.pe_is_last_year and m.trailing_pe() == pytest.approx(12.5, abs=0.01)
+    assert m.pe_ttm == bare.pe_ttm == pytest.approx(175.25 / 9.65)
+    assert m.pe_vs_history() == bare.pe_vs_history()
+    assert bare.trailing_pe() is None
+
+
+@pytest.mark.parametrize("last_year", [14.7138, 4.8, -9.65, 0.0, None])
+def test_the_display_pe_abstains_when_the_two_sources_use_a_different_share_basis(last_year):
+    m = snapshot_to_metrics(_annual_pe_snapshot(eps_ttm=14.0, eps_last_year=last_year))
+    assert m.pe_is_last_year and m.trailing_pe() is None
+
+
+def test_a_loss_in_the_last_12_months_gives_a_negative_display_pe():
+    m = snapshot_to_metrics(_annual_pe_snapshot(eps_ttm=-2.0, eps_last_year=9.65))
+    assert m.trailing_pe() < 0 < m.pe_ttm
+
+
+def test_an_fmp_pe_is_the_display_pe():
+    m = snapshot_to_metrics(_annual_pe_snapshot(pe_ttm=12.0, eps_ttm=14.0, eps_last_year=9.65))
+    assert (m.pe_is_last_year, m.pe_12m, m.trailing_pe()) == (False, None, 12.0)

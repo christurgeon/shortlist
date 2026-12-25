@@ -20,7 +20,11 @@ class StockMetrics:
     market_cap: Optional[float] = None
 
     # Valuation
+    # Scoring input. When `pe_is_last_year`, its EPS is the last fiscal year's, not the last 12
+    # months', and `pe_12m` holds the real one, if known. Show `trailing_pe()`, not `pe_ttm`.
     pe_ttm: Optional[float] = None
+    pe_is_last_year: Optional[bool] = None
+    pe_12m: Optional[float] = None
     pe_median_5y: Optional[float] = None
     fcf_yield: Optional[float] = None
     # EBIT/EV; higher = cheaper. Backtest axis only, not a production leg.
@@ -189,6 +193,10 @@ class StockMetrics:
         if self.price and self.target_median:
             return self.target_median / self.price - 1.0
         return None
+
+    def trailing_pe(self) -> Optional[float]:
+        """The P/E on the last 12 months, to display. None when only a last-year P/E is known."""
+        return self.pe_12m if self.pe_is_last_year else self.pe_ttm
 
     def pe_vs_history(self) -> Optional[float]:
         """Positive => cheaper than its own 5y median (room to re-rate up)."""

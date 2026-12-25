@@ -144,7 +144,8 @@ quote-verification haystack, so a computed value can never pass itself off as a 
 - Sell-side rating **revision** — the change in buy/hold/sell counts over the
   recommendation window (`research/analyst_revision.py`). Deltas only, never a level:
   the levels merge across sources while the deltas come from one Finnhub payload, so
-  printing them together would pair one vendor's analyst panel with another's. The
+  printing them together would pair one vendor's analyst panel with another's. It gives no
+  net number of analysts, because one analyst who moves from buy to sell changes two counts. The
   flat case renders as "unchanged" rather than abstaining — with no line at all the
   model cannot tell a still consensus from an unfetched one.
 
@@ -290,7 +291,9 @@ On by default (`research.consensus.enabled`, with `alphavantage.enabled` and
 shows the next fiscal quarter, the current fiscal year and the next one
 (`research/consensus.py`). Each row gives the mean EPS estimate and the analyst count, the
 range, the change against the means 30 and 90 days ago, the 30-day up and down revision counts,
-and the mean revenue estimate. A change against a base under 0.05 is shown in dollars, not as a
+and the mean revenue estimate. The counts are withheld when they point mostly one way but the
+vendor's own 30-day average did not move that way: the vendor can keep the counts of an older month.
+A change against a base under 0.05 is shown in dollars, not as a
 percentage.
 
 - **What it is not.** Not filing text, not a score, gate or flag. It is not the `eps_revision`

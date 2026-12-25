@@ -34,8 +34,8 @@ def context_line(m, cfg: Optional[dict]) -> Optional[str]:
         # model cannot tell a flat consensus from an unfetched one.
         change = "unchanged"
     else:
-        change = (f"buy {buy:+d}, hold {hold:+d}, sell {sell:+d} "
-                  f"(net {buy - sell:+d} analysts)")
+        # No net number of analysts: one analyst who moves from buy to sell changes both counts.
+        change = f"number of buy ratings {buy:+d}, hold {hold:+d}, sell {sell:+d}"
     return (f"Analyst revision (context only — change in sell-side rating counts over "
             f"the last {span}, not filing text): {change}. Weigh the DIRECTION OF "
             "REVISION, not the level of optimism; the price-target level already "

@@ -135,7 +135,8 @@ class _Leaderboard:
 
 # ---- per-leader fundamentals: FULL text only; the HTML shows plain.GROUPS in _Stock ----
 _FUND_ROWS = [("Price", "price", {}), ("Mkt cap", "market_cap", {"money": True}),
-              ("PE (ttm)", "pe_ttm", {}), ("PE 5y med", "pe_median_5y", {}),
+              ("PE (ttm)", "pe_ttm", {}), ("PE (last FY)", "pe_last_year", {}),
+              ("PE 5y med", "pe_median_5y", {}),
               ("FCF yield", "fcf_yield", {"pct": True}), ("PEG", "peg", {}),
               ("ROE", "roe", {"pct": True}), ("ROIC", "roic", {"pct": True}),
               ("Gross mgn", "gross_margin", {"pct": True}), ("Net mgn", "net_margin", {"pct": True}),
@@ -604,7 +605,8 @@ def _numbers_html(h, ld) -> str:
         for m in g.metrics:
             v = getattr(ld.metrics, m.attr)
             if not is_finite_number(v):
-                missing.append(m.label)
+                if not m.optional:
+                    missing.append(m.label)
                 continue
             if m.fmt in ("price", "num") and v < 0:     # a loss is not a low price for profit
                 rows.append(_row(h, m.label, plain.NOT_USEFUL, m.help + plain.NOT_USEFUL_HELP))
@@ -618,6 +620,9 @@ def _numbers_html(h, ld) -> str:
         answer = plain.answer(g.subs, ld.subscores, ld.masked)
         if g.subs == ("risk",):
             answer += " " + plain.debt_answer(ld.metrics.net_debt_to_ebitda)
+        if g.subs == ("value",):
+            m = ld.metrics
+            answer = f"{answer} {plain.pe_answer(m.pe_ttm, m.pe_last_year, m.pe_median_5y)}".rstrip()
         head = (h.tag("span", g.question, _class="q") + h.tag("span", answer, _class="ans") +
                 h.raw("span", chips, _class="scores"))
         groups.append(h.raw("details", h.raw("summary", head) + "".join(rows), _class="group")

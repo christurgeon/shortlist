@@ -195,6 +195,7 @@ def test_nan_and_inf_metrics_do_not_raise():
 def test_valuation_field_change_changes_key():
     """pe_ttm renders into the prompt's Valuation line, so it must move the key."""
     assert _key(_Card(metrics=_M(pe_ttm=20.0))) != _key(_Card(metrics=_M(pe_ttm=35.0)))
+    assert _key(_Card(metrics=_M(pe_12m=12.0))) != _key(_Card(metrics=_M(pe_12m=15.0)))
 
 
 def test_series_column_beyond_revenue_changes_key():

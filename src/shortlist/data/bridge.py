@@ -338,6 +338,25 @@ def _fill_pe(m: StockMetrics, st: Statements, pr: Optional[Price]) -> None:
             if px and e:
                 annual_pe.append(px / e)
         m.pe_median_5y = median_pe(annual_pe)   # None if < 2 points (min_points=2)
+    m.pe_is_last_year = ttm_from_edgar
+
+
+# A larger gap between two sources for the same year's EPS means a different share basis
+# (a split) or a different year.
+_EPS_BASIS_RATIO = 1.25
+
+
+def _fill_pe_12m(m: StockMetrics, snap: TickerSnapshot) -> None:
+    """The display P/E beside a last-year `pe_ttm`. The scored field does not change."""
+    f, st = snap.fundamentals, snap.statements
+    if not m.pe_is_last_year:
+        return
+    ours = _at(st.diluted_eps, 0) if st else None
+    if f is None or not m.price or not f.eps_ttm or not f.eps_last_year or not ours:
+        return
+    ratio = f.eps_last_year / ours
+    if 1 / _EPS_BASIS_RATIO <= ratio <= _EPS_BASIS_RATIO:
+        m.pe_12m = m.price / f.eps_ttm
 
 
 def _add_short_interest(m: StockMetrics, si: ShortInterest, as_of: str) -> None:
@@ -459,6 +478,7 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:
         _add_insider(m, snap.insider)
     if snap.statements:
         _add_statements(m, snap.statements, snap.price)
+        _fill_pe_12m(m, snap)
     if snap.short_interest:
         _add_short_interest(m, snap.short_interest, snap.as_of)
     if snap.social:
