@@ -81,6 +81,8 @@ Buy one only when a specific, pre-registered test or `/deep` section needs it. T
 few times a month, so a monthly fee buys little unless it unblocks a measurement. Check the
 price on the day you decide; these change.
 
+- **Survivorship-free fundamentals and prices** (Sharadar Bundle). The first choice: one month can test
+  the composite and each sub-score with dead names. Plan and license traps: `TODO.md` §11.
 - **Survivorship-free daily prices** (EODHD, Norgate). Adds delisted names, so the backtest
   universes stop being an upper bound and `shortlist-calls` loses fewer tickers. The free
   Alpaca universe covers 2016 on. Paid data still adds history before 2016 and prices after a delisting.
