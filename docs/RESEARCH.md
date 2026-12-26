@@ -152,7 +152,8 @@ quote-verification haystack, so a computed value can never pass itself off as a 
 The output covers moat read, material risks, red flags, exposures, management and capital
 allocation, business model, a falsifiable thesis (bull / bear / what-would-change-my-mind),
 and a score-vs-filing reconciliation.
-A reconciliation entry whose `signal` the parser does not accept is dropped with a stderr line.
+Its `signal` can be a score axis, a known gate or flag, or an auxiliary context line such as
+`beneish`. The parser drops an entry with any other `signal` and writes a stderr line.
 
 **Exposures** map the material dependencies outside management's control, one entry each:
 `{kind, claim, evidence}` with `kind` one of geography, customer, supplier, government,

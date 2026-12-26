@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Optional
 
+from ..scoring import KNOWN_FLAGS, KNOWN_GATES
 from .abstain import log_abstain
 
 if TYPE_CHECKING:
@@ -31,23 +32,29 @@ def stance_label(stance: str) -> str:
     return _STANCE_LABELS.get(stance, stance)
 
 
-# Reconciliation `signal` taxonomy: card sub-score axes + two
-# synthetic/derived tokens, plus namespaced gate:/flag: tokens. The event
-# flags (activist_13d…) are presence-based and harness-only — NOT config-derived,
-# so they must be hardcoded here, not assembled from config.
+# Reconciliation `signal` tokens: card axes and derived topics, the auxiliary quant-context
+# lines, and namespaced gate:/flag: tokens.
 _AXIS_SIGNALS = ("quality", "moat", "growth", "momentum", "value", "insider",
                  "risk", "short_interest", "narrative_tone", "governance", "peers")
-_GATE_SIGNALS = ("negative_fcf", "below_min_mktcap", "over_leveraged")
-_FLAG_SIGNALS = ("crowded_short", "insider_cluster_buy", "planned_sale", "insider_net_disposal",
-                 "value_trap", "falling_knife", "beneish_manipulation", "activist_13d",
-                 "recent_8k", "passive_13g")
+# The keys of `prompt.CONTEXT_LINES`, which this module cannot import: prompt imports it.
+_CONTEXT_SIGNALS = ("gov_contracts", "lobbying", "earnings", "inventory",
+                    "analyst_revision", "beneish")
 
 
 def default_valid_signals() -> set[str]:
     """The set of reconciliation `signal` tokens accepted by the parser."""
-    return (set(_AXIS_SIGNALS)
-            | {f"gate:{g}" for g in _GATE_SIGNALS}
-            | {f"flag:{f}" for f in _FLAG_SIGNALS})
+    return ({*_AXIS_SIGNALS, *_CONTEXT_SIGNALS}
+            | {f"gate:{g}" for g in KNOWN_GATES}
+            | {f"flag:{f}" for f in KNOWN_FLAGS})
+
+
+def _signal_token(raw) -> str:
+    """`raw` as text. A context line is not a flag, but the model often labels it as one, so
+    that prefix is removed."""
+    signal = str(raw)
+    prefix, _, name = signal.partition(":")
+    return name if prefix in ("flag", "gate") and name in _CONTEXT_SIGNALS else signal
+
 
 # The JSON shape the model is instructed to emit (meta fields are added by us).
 SCHEMA_HINT = """{
@@ -567,7 +574,7 @@ def _reconciliation(payload: dict, *, valid_signals: set[str],
             log_abstain("reconciliation entry dropped", ticker,
                         ValueError("item is not an object"))
             continue
-        signal = str(item.get("signal", ""))
+        signal = _signal_token(item.get("signal", ""))
         if signal not in valid_signals:
             log_abstain("reconciliation entry dropped", ticker,
                         ValueError(f"signal {signal[:40]!r} is not a valid signal"))
