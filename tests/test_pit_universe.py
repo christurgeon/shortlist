@@ -188,6 +188,33 @@ def test_client_refuses_a_partial_result_and_hides_the_keys(monkeypatch):
     assert "403" in str(e.value) and "VALUE" not in str(e.value)
 
 
+def test_client_waits_for_the_rate_limit_reset_and_retries(monkeypatch):
+    replies = [httpx.Response(429, headers={"x-ratelimit-reset": "1012"}),
+               httpx.Response(200, json={"bars": {"A": [{"c": 1}]}})]
+    api, waits = _api(monkeypatch, lambda _req: replies.pop(0)), []
+    monkeypatch.setattr("time.sleep", waits.append)
+    monkeypatch.setattr("time.time", lambda: 1000.0)
+    assert _bars(api) == {"A": [{"c": 1}]}
+    assert 12.0 in waits
+
+
+def test_client_stops_when_the_rate_limit_does_not_clear(monkeypatch):
+    api = _api(monkeypatch, lambda _req: httpx.Response(429))
+    with pytest.raises(AlpacaError, match="429"):
+        _bars(api)
+    assert api.requests == 4
+
+
+@pytest.mark.parametrize("body", [{"message": "x"}, {"bars": None}, []])
+def test_client_refuses_a_response_without_the_data_field(monkeypatch, body):
+    with pytest.raises(AlpacaError, match="bars"):
+        _bars(_api(monkeypatch, lambda _req: httpx.Response(200, json=body)))
+
+
+def test_client_accepts_an_empty_result(monkeypatch):
+    assert _bars(_api(monkeypatch, lambda _req: httpx.Response(200, json={"bars": {}}))) == {}
+
+
 def test_later_bars_do_not_change_a_signal():
     from shortlist.config import load_config
     config = load_config(Path(__file__).parents[1] / "config.yaml")
