@@ -157,6 +157,9 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **rejected-refactors** — four "obvious" refactors were measured and rejected (PR #145). Revisit
   only with a reason and a measurement plan. The fifth, the `snapshot_to_metrics` split, shipped on
   2026-12-25: a replay of all 7,438 stored snapshots gave identical fields.
+- **alpaca-sdk** — the official `alpaca-py` is not used (2026-12-26). `data/alpaca_bars.py` covers what we need on
+  `httpx`, and stops on a missing page. The SDK adds `requests`, `websockets`, `msgpack` and `sseclient-py`, and makes
+  pandas a core dependency. Reopen: a need for streaming or for orders.
 - **python-pin** — Python is pinned to 3.12 to match the deployed venv, not to dodge a test.
 - **accumulate-alert-chain** — the accumulate failure alert is verified end to end (2026-08-19).
 - **nested-stockmetrics** — declined. To move contracts and lobbying to nested objects needs new

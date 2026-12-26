@@ -23,6 +23,51 @@ Ideas that are not yet work items live in `docs/ROADMAP.md`.
 
 ---
 
+# 11. One month of Sharadar data (2026-12-26)
+
+Buy one month of the Sharadar Bundle with full history, and run a fixed set of tests. It is the
+cheapest source found that has fundamentals and prices for dead names. Prices, read on 2026-12-26 at
+<https://sharadar.com/subscribe>: $69 for one month, or $499 for a year. Check them again on the day.
+
+**Why.** No free-backtest composite cell in `docs/audits/2026-12-23-backtest-broken-series.md` reaches
+t = 2, on two lists of survivors. Sharadar lists about 18,000 companies from 1998, 12,000 of them
+delisted, with figures as first reported and dated by filing.
+
+- **Power.** With the h = 1 IC and noise in that note, 300 months and 1,000 or more names give t ≈ 1.9. This is an
+  estimate. An inconclusive result is likely, and a result near zero is also useful.
+- **Clean period.** The fundamental tests rebuild from XBRL, so they have not used the years before about 2009.
+  The Alpaca test has not used prices before 2016, which is the reopen condition of `risk-tilt` and `momentum-pit`.
+
+**Tests, in order.** Keep the list short, because each added test adds a lucky pass.
+
+1. The composite: rank IC, and how often the top names beat SPY over 6 months.
+2. Each sub-score, and the weights that are not proven (`risk`, `moat`, `momentum`).
+3. Sector-relative scoring against the absolute bands.
+4. Insider purchases only (Sharadar has insider trades from 2008). SEC data can test this free for survivors.
+5. The gates: do the names that they remove do worse?
+
+**Before you pay:**
+
+- Pre-register the tests, the pass rules and the clean period.
+- Build a loader against the free sample: 30 Dow companies, 5 years, key `test-api-key`. The sample has no
+  prices for dead names, so test the exit rules with the Alpaca universe (`backtest/pit_universe.py`).
+- Select a machine. This server has 1.9 GB of RAM. Do not load the 13F and fund tables.
+
+**License traps** (<https://sharadar.com/terms>):
+
+- After a monthly plan ends, delete all the data within 30 days, backups included. Results and scores can
+  stay. The annual plan, or 12 paid months, lets you keep the data.
+- Never commit the data. This repository is public.
+- A hosted AI service can receive limited excerpts only. An agent can write the code and read
+  summary results, but must not print a full table or the full history of a security.
+
+**Not covered.** The Bundle lists no analyst estimates or price targets, so `peg` and `upside_to_target`
+stay unmeasured. It cannot test `/deep` calls, which need a forward test.
+
+**Status:** not started, no date. The owner decides when to pay.
+
+---
+
 # 10. Capital spending rows that are still not read (2026-12-25)
 
 - **Split capital spending.** `_edgar_facts.py:_row_capex` reads one row. Churchill Downs (CHDN) and
