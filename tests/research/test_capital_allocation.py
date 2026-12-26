@@ -66,7 +66,7 @@ def test_a_full_section():
         "free cash flow $270.0B.",
         "- FY2025 only: buybacks $40.0B, dividends $20.0B; together 60% of that year's free "
         "cash flow.",
-        "- Stock pay: not shown (not a separate line in the cash-flow statement on file).",
+        "- Stock pay: not shown (not on file for the latest year).",
         "- Diluted share count: -5.0% from FY2023 to FY2025 (fewer shares).",
         "- ROIC: FY2023 12.5%, FY2024 13.9%, FY2025 15.0%.",
         "- Return on added capital, FY2023 to FY2025: 25% (NOPAT up $10.0B, invested capital up "
@@ -268,7 +268,8 @@ def test_stock_pay_lines():
         "flow. Free cash flow after stock pay: $216.0B.",
         "- FY2025 only: stock pay was 20% of free cash flow. Among 1,015 US filers with 2025 "
         "revenue of $1B or more, the middle value was 12%, and one in four was above 25%. Filers "
-        "without positive free cash flow are left out.",
+        "without positive free cash flow, or without tagged stock pay or capital spending, are left "
+        "out.",
         "- Growth that the price needs, for 10 years and then 3%, for a 10% yearly return: 16.7% a "
         "year on reported free cash flow, 19.7% after stock pay. Base: median of FY2023, FY2024 and "
         "FY2025. The price-implied growth and the trade plan elsewhere in this brief are before "
@@ -301,14 +302,13 @@ def test_no_positive_fcf_year_keeps_the_section():
 def test_latest_fcf_not_positive_gives_no_ratio_and_no_rate():
     lines = _pay(_pay_card([-5, 40, 30], [2, 2, 2]))
     assert len(lines) == 2 and "$6.0B, 9% of free cash flow" in lines[0]
-    assert lines[1] == NO_RATE + "free cash flow was not positive)."
+    assert lines[1] == NO_RATE + "free cash flow was not positive in the latest year)."
 
 
 def test_no_stock_pay_in_the_newest_year():
     for pay in ([None, None, None], [None, 18, 16]):
         card = _pay_card([100, 90, 80], pay)
-        assert _pay(card) == ["- Stock pay: not shown (not a separate line in the cash-flow "
-                              "statement on file)."]
+        assert _pay(card) == ["- Stock pay: not shown (not on file for the latest year)."]
         assert ca.section(card, RDCF)[0].split("\n")[-1] == BASIS
 
 
@@ -332,6 +332,15 @@ def test_stock_pay_above_free_cash_flow_is_a_bound():
 def test_the_latest_year_is_the_base_when_it_is_far_from_the_median():
     line = _pay(_pay_card([100, 40, 30], [20, 1, 1]))[-1]
     assert "Base: FY2025, the latest year." in line
+
+
+def test_a_latest_year_far_below_the_base_after_stock_pay_is_stated():
+    # Reported free cash flow is near its median, so only the year after stock pay shows the fall.
+    line = _pay(_pay_card([10, 9, 9], [9.9, 1, 1], cap=150))[-1]
+    assert ("6.3% after stock pay. Base: median of FY2023, FY2024 and FY2025. After stock pay, the "
+            "latest year is well below that base; on it, the price needs 71.7% a year." in line)
+    assert "well below" not in _pay(_pay_card([100, 90, 80], [20, 18, 16]))[-1]
+    assert "well below" not in _pay(_pay_card([100, 40, 30], [70, 1, 1]))[-1]    # the base is the latest
 
 
 def test_one_positive_year_is_named_alone():

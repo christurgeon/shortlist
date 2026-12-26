@@ -174,7 +174,7 @@ def _stock_pay_lines(m: Any, fs: list, cfg: Optional[dict]) -> list[str]:
     are not deducted as well: they settle the same pay, so that would count it twice."""
     latest = fs[0] if fs and isinstance(fs[0], dict) else {}
     if finite_number(latest.get("stock_comp")) is None:
-        return [f"{_NO_STOCK_PAY}not a separate line in the cash-flow statement on file)."]
+        return [f"{_NO_STOCK_PAY}not on file for the latest year)."]
     run = _run(fs, ("free_cash_flow", "stock_comp"))
     if not run:
         return [f"{_NO_STOCK_PAY}free cash flow is not on file for the same years)."]
@@ -192,7 +192,8 @@ def _stock_pay_lines(m: Any, fs: list, cfg: Optional[dict]) -> list[str]:
             f"- {label[0].upper()}{label[1:]} only: stock pay was "
             f"{_ratio(new['stock_comp'] / new['free_cash_flow'])} of free cash flow. Among {filers:,} "
             f"US filers with {ref_year} revenue of $1B or more, the middle value was {_pct(mid)}, and "
-            f"one in four was above {_pct(high)}. Filers without positive free cash flow are left out.")
+            f"one in four was above {_pct(high)}. Filers without positive free cash flow, or without "
+            "tagged stock pay or capital spending, are left out.")
     growth = _after_pay_growth_line(m, fs, cfg)
     return lines + ([growth] if growth else [])
 
@@ -206,7 +207,8 @@ def _after_pay_growth_line(m: Any, fs: list, cfg: Optional[dict]) -> Optional[st
     rows = [r for r in fs if isinstance(r, dict) and finite_number(r.get("free_cash_flow")) is not None]
     base = reverse_dcf.fcf_base(reverse_dcf.fcf_column(rows), cfg)
     if base is None or base.run_rate is None:
-        return f"{_NO_AFTER_PAY_RATE}free cash flow was not positive)."
+        when = "" if base is None else " in the latest year"
+        return f"{_NO_AFTER_PAY_RATE}free cash flow was not positive{when})."
     used = (rows[:1] if base.use_latest
             else [r for r in rows if r["free_cash_flow"] > 0][:base.n_years])
     if any(finite_number(r.get("stock_comp")) is None for r in (rows[0], *used)):
@@ -225,12 +227,20 @@ def _after_pay_growth_line(m: Any, fs: list, cfg: Optional[dict]) -> Optional[st
         text = names[0]
     else:
         text = f"median of {', '.join(names[:-1])} and {names[-1]}"
-    before_rate, after_rate = (
-        reverse_dcf.rate_text(reverse_dcf.solve_growth(f, cap, t.disc, t.years, t.terminal))
-        for f in (base.run_rate, after))
+
+    def needed(fcf: float) -> str:
+        return reverse_dcf.rate_text(reverse_dcf.solve_growth(fcf, cap, t.disc, t.years, t.terminal))
+
+    # `base` tests the latest year on reported free cash flow, so a fall that only stock pay
+    # causes needs its own test.
+    latest_after = rows[0]["free_cash_flow"] - rows[0]["stock_comp"]
+    fall = ""
+    if after > float(cfg.get("run_rate_flag_ratio", 1.5)) * latest_after:
+        fall = (" After stock pay, the latest year is well below that base; on it, the price needs "
+                f"{needed(latest_after)} a year.")
     return (f"- Growth that the price needs, for {t.years} years and then {reverse_dcf.pct(t.terminal)}, "
-            f"for a {reverse_dcf.pct(t.disc)} yearly return: {before_rate} a year on reported free cash "
-            f"flow, {after_rate} after stock pay. Base: {text}. The price-implied growth and the trade "
+            f"for a {reverse_dcf.pct(t.disc)} yearly return: {needed(base.run_rate)} a year on reported "
+            f"free cash flow, {needed(after)} after stock pay. Base: {text}.{fall} The price-implied growth and the trade "
             "plan elsewhere in this brief are before stock pay. Heavy investment also lowers free cash "
             "flow, and this line does not separate it.")
 

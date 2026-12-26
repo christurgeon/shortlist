@@ -236,7 +236,8 @@ brief and folded in the Telegram HTML report (`research/capital_allocation.py`).
   those of `research.reverse_dcf`, on reported free cash flow; SBC is then deducted in the same years.
   Buybacks and withholding tax are not deducted as well, because they settle the same pay. SBC comes from the
   EDGAR cash-flow statement only: FMP gives a missing value as 0. No rate is given when the latest free cash
-  flow after stock pay is not positive. The price-implied growth line and the trade plan stay before stock
+  flow after stock pay is not positive, and the line also gives the rate on the latest year when that year is
+  below the base by more than `run_rate_flag_ratio`. The price-implied growth line and the trade plan stay before stock
   pay, because a change there changes calls that are under a forward test.
 - **What it is not.** Not a score, gate or flag, and no claim about returns or quality.
 - **Abstention.** Each line abstains on its own and says why. The added-capital lines need two
