@@ -41,6 +41,7 @@ from ._gaap_tags import (
     RETAINED_EARNINGS_TAG,
     SGA_PART_TAGS,
     SGA_TAG,
+    STOCK_COMP_TAG,
     combine_family,
     magnitude_sum,
     related,
@@ -86,6 +87,7 @@ class EdgarFinancials:
     # Newest-first, /deep context only. The all-or-nothing `_series` contract makes
     # index-0 pairing with the income-statement spine safe: a gap yields [].
     inventory: list[float] = field(default_factory=list)
+    stock_comp: list[float] = field(default_factory=list)   # /deep context only, on the cash-flow years
     # Computed here because each input series needs its own statement dates
     # (NI on income, CFO on cash-flow, Assets on balance-sheet instants).
     asset_growth: Optional[float] = None
@@ -663,6 +665,10 @@ def extract_financials(
         capex = []      # not an outflow, so the sum below would make FCF exceed OCF
     if fin.operating_cash_flow and capex and len(fin.operating_cash_flow) == len(capex):
         fin.free_cash_flow = [ocf + cx for ocf, cx in zip(fin.operating_cash_flow, capex, strict=True)]
+
+    pay = next((v for row in _rows_by_concept(cashflow_df, (f"us-gaap_{STOCK_COMP_TAG}",))
+                if (v := _series(row, cf_fy))), [])
+    fin.stock_comp = pay if all(v >= 0 for v in pay) else []
 
     fin.revenue = _series(
         _row_by_concept_or_bucket(income_df, _REVENUE_CONCEPTS, "Revenue", inc_fy), inc_fy)

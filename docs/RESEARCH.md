@@ -230,6 +230,15 @@ brief and folded in the Telegram HTML report (`research/capital_allocation.py`).
   the start. ROIC is the bridge's computed basis (`bridge.py:ROIC_TAX_RATE`, debt plus equity),
   not a fundamentals-source figure. Invested capital includes cash held and acquired goodwill,
   so a change in it is not only investment, and the section says so.
+- **Stock pay.** Stock-based compensation (SBC) against free cash flow, summed and for the latest year,
+  with a reference for large US filers (`docs/audits/scripts/build_stock_pay_reference.py`), and the
+  growth that the price needs before and after it. The terms, the solver and the choice of base years are
+  those of `research.reverse_dcf`, on reported free cash flow; SBC is then deducted in the same years.
+  Buybacks and withholding tax are not deducted as well, because they settle the same pay. SBC comes from the
+  EDGAR cash-flow statement only: FMP gives a missing value as 0. No rate is given when the latest free cash
+  flow after stock pay is not positive, and the line also gives the rate on the latest year when that year is
+  below the base by more than `run_rate_flag_ratio`. The price-implied growth line and the trade plan stay before stock
+  pay, because a change there changes calls that are under a forward test.
 - **What it is not.** Not a score, gate or flag, and no claim about returns or quality.
 - **Abstention.** Each line abstains on its own and says why. The added-capital lines need two
   consecutive years and abstain when invested capital fell or grew by less than 5% of its

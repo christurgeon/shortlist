@@ -45,6 +45,8 @@ delisted, with figures as first reported and dated by filing.
 3. Sector-relative scoring against the absolute bands.
 4. Insider purchases only (Sharadar has insider trades from 2008). SEC data can test this free for survivors.
 5. The gates: do the names that they remove do worse?
+6. Free cash flow yield after stock-based compensation against the plain yield (paired rank IC). Do not test it on
+   lists of survivors: they leave out failed companies that paid heavily in stock.
 
 **Before you pay:**
 
@@ -100,6 +102,13 @@ owner to approve it.
   After that every name abstains as `reference_out_of_date`. Do not run `probe_durability.py
   fetch` to make one, and do not raise `max_table_gap_years`: `docs/RESEARCH.md` → The ROIC-persistence
   section, and `docs/audits/2026-10-08-moat-durability-phase1.md` → The reference year.
+
+## 2e. Commitments that are not on the balance sheet — measure first
+
+- **How often does a brief miss a large lease or purchase commitment?** Check about 10 names. Build a note family in
+  `research/notes.py` only if at least 3 briefs miss a commitment above one year of operating cash flow, and the note
+  text has it. The briefs of GOOGL, META, MSFT and CMG already gave theirs. XBRL has no usable tag for leases that
+  have not started, so the source is note text.
 
 ---
 

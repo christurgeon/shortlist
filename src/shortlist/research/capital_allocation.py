@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import sys
 from datetime import date
+from statistics import median
 from typing import Any, Optional
 
 from .._util import finite_number
 from ..data.bridge import ROIC_TAX_RATE
 from ..env import redact_secrets
+from . import reverse_dcf
 
 HEADING = "Capital allocation (computed from filed statements — not LLM-generated)"
 SHOWN, NOT_SHOWN = "shown", "not_shown"
@@ -43,6 +45,16 @@ NOT_SHOWN_UNREADABLE = "Not shown: the statement data on the card could not be r
 
 _PAYOUT_BASIS = ("- Basis: buybacks and dividends are the cash paid in the year, from the "
                  "cash-flow statement; only the latest year's are on file.")
+
+_STOCK_PAY_BASIS = (" Stock pay is the grant-date accounting cost of share awards. The cost to owners is "
+                    "higher if the share price rose after the grant. Outstanding options and the earned "
+                    "part of unvested awards are not deducted. Cash paid for employee tax on vested "
+                    "shares is a financing flow and is not in free cash flow.")
+_NO_STOCK_PAY = "- Stock pay: not shown ("
+_NO_AFTER_PAY_RATE = "- Growth that the price needs after stock pay: not shown ("
+# Stock pay / free cash flow of large US filers: year, filers, median, third quartile. Made by
+# docs/audits/scripts/build_stock_pay_reference.py. It covers one year, so compare one year with it.
+STOCK_PAY_REF = (2025, 1015, 0.12, 0.25)
 
 
 def _year(v: Any) -> Optional[int]:
@@ -157,6 +169,82 @@ def _returns_line(m: Any, fs: list, with_share: bool) -> Optional[str]:
     return head + f"; {floor} {share} of that year's free cash flow."
 
 
+def _stock_pay_lines(m: Any, fs: list, cfg: Optional[dict]) -> list[str]:
+    """Stock pay against free cash flow, and the growth that the price needs after it. Buybacks
+    are not deducted as well: they settle the same pay, so that would count it twice."""
+    latest = fs[0] if fs and isinstance(fs[0], dict) else {}
+    if finite_number(latest.get("stock_comp")) is None:
+        return [f"{_NO_STOCK_PAY}not on file for the latest year)."]
+    run = _run(fs, ("free_cash_flow", "stock_comp"))
+    if not run:
+        return [f"{_NO_STOCK_PAY}free cash flow is not on file for the same years)."]
+    fcf = sum(v["free_cash_flow"] for _, v in run)
+    pay = sum(v["stock_comp"] for _, v in run)
+    share = f", {_ratio(pay / fcf)} of free cash flow" if fcf > 0 else ""
+    lines = [f"- Stock pay (stock-based compensation), {_span(run[-1][0], run[0][0])} "
+             f"{'summed' if len(run) > 1 else 'only'}: {_money(pay)}{share}. Free cash flow after "
+             f"stock pay: {_money(fcf - pay)}."]
+    year, new = run[0]
+    if new["free_cash_flow"] > 0:
+        ref_year, filers, mid, high = STOCK_PAY_REF
+        label = _when(year)
+        lines.append(
+            f"- {label[0].upper()}{label[1:]} only: stock pay was "
+            f"{_ratio(new['stock_comp'] / new['free_cash_flow'])} of free cash flow. Among {filers:,} "
+            f"US filers with {ref_year} revenue of $1B or more, the middle value was {_pct(mid)}, and "
+            f"one in four was above {_pct(high)}. Filers without positive free cash flow, or without "
+            "tagged stock pay or capital spending, are left out.")
+    growth = _after_pay_growth_line(m, fs, cfg)
+    return lines + ([growth] if growth else [])
+
+
+def _after_pay_growth_line(m: Any, fs: list, cfg: Optional[dict]) -> Optional[str]:
+    """None without usable terms or a market cap. The base years are chosen on reported free cash
+    flow: to deduct first would drop a weak year from the median and raise the base."""
+    t, cap = reverse_dcf.terms(cfg), finite_number(getattr(m, "market_cap", None))
+    if t is None or cfg is None or cap is None or cap <= 0:
+        return None
+    rows = [r for r in fs if isinstance(r, dict) and finite_number(r.get("free_cash_flow")) is not None]
+    base = reverse_dcf.fcf_base(reverse_dcf.fcf_column(rows), cfg)
+    if base is None or base.run_rate is None:
+        when = "" if base is None else " in the latest year"
+        return f"{_NO_AFTER_PAY_RATE}free cash flow was not positive{when})."
+    used = (rows[:1] if base.use_latest
+            else [r for r in rows if r["free_cash_flow"] > 0][:base.n_years])
+    if any(finite_number(r.get("stock_comp")) is None for r in (rows[0], *used)):
+        return f"{_NO_AFTER_PAY_RATE}stock pay is not on file for each year used)."
+    if rows[0]["free_cash_flow"] <= rows[0]["stock_comp"]:
+        return (f"{_NO_AFTER_PAY_RATE}free cash flow after stock pay was not positive in the latest "
+                "year).")
+    after = median(r["free_cash_flow"] - r["stock_comp"] for r in used)
+    if after <= 0:
+        return f"{_NO_AFTER_PAY_RATE}free cash flow after stock pay was not positive)."
+    names = [_when((y, _end(r.get("period_end")))) if (y := _year(r.get("fiscal_year"))) is not None
+             else "a year without a label" for r in reversed(used)]
+    if base.use_latest:
+        text = f"{names[0]}, the latest year"
+    elif len(names) == 1:
+        text = names[0]
+    else:
+        text = f"median of {', '.join(names[:-1])} and {names[-1]}"
+
+    def needed(fcf: float) -> str:
+        return reverse_dcf.rate_text(reverse_dcf.solve_growth(fcf, cap, t.disc, t.years, t.terminal))
+
+    # `base` tests the latest year on reported free cash flow, so a fall that only stock pay
+    # causes needs its own test.
+    latest_after = rows[0]["free_cash_flow"] - rows[0]["stock_comp"]
+    fall = ""
+    if after > float(cfg.get("run_rate_flag_ratio", 1.5)) * latest_after:
+        fall = (" After stock pay, the latest year is well below that base; on it, the price needs "
+                f"{needed(latest_after)} a year.")
+    return (f"- Growth that the price needs, for {t.years} years and then {reverse_dcf.pct(t.terminal)}, "
+            f"for a {reverse_dcf.pct(t.disc)} yearly return: {needed(base.run_rate)} a year on reported "
+            f"free cash flow, {needed(after)} after stock pay. Base: {text}.{fall} The price-implied growth and the trade "
+            "plan elsewhere in this brief are before stock pay. Heavy investment also lowers free cash "
+            "flow, and this line does not separate it.")
+
+
 def _shares_line(fs: list) -> Optional[str]:
     run = _run(fs, ("diluted_shares",))
     if len(run) < 2 or run[-1][1]["diluted_shares"] <= 0:
@@ -237,7 +325,7 @@ def _masked(card: Any) -> bool:
                for a in (getattr(card, "abstentions", None) or []))
 
 
-def _section(card: Any) -> tuple[str, str]:
+def _section(card: Any, rdcf_cfg: Optional[dict]) -> tuple[str, str]:
     m = getattr(card, "metrics", None)
     fs = list(getattr(m, "financial_series", None) or [])
     ics = list(getattr(m, "invested_capital_series", None) or [])
@@ -259,24 +347,28 @@ def _section(card: Any) -> tuple[str, str]:
     cash, roic = _cash_line(fs), _roic_line(ics)
     if not any((cash, returns, shares, roic)):
         return NOT_SHOWN_NOTHING, NOT_SHOWN
+    stock_pay = _stock_pay_lines(m, fs, rdcf_cfg)
+    stock_basis = "" if stock_pay[0].startswith(_NO_STOCK_PAY) else _STOCK_PAY_BASIS
     return "\n".join([
         _intro(fs, ics),
         cash or ("- Cash flow: not shown (no fiscal year on file has both operating and free "
                  "cash flow)."),
         returns or no_returns,
+        *stock_pay,
         shares or no_shares,
         roic or ("- ROIC: not shown (operating income, debt and equity do not all resolve for "
                  "any year with positive invested capital)."),
         _added_capital_line(ics),
-        _basis_line(),
+        _basis_line() + stock_basis,
     ]), SHOWN
 
 
-def section(card: Any) -> tuple[str, str]:
-    """(body, status) for the brief. `body` is plain lines with "- " bullets; `status` is
+def section(card: Any, rdcf_cfg: Optional[dict] = None) -> tuple[str, str]:
+    """(body, status) for the brief. `rdcf_cfg` is `research.reverse_dcf`; without it the
+    growth-after-stock-pay line is omitted. `body` is plain lines with "- " bullets; `status` is
     SHOWN or NOT_SHOWN. Never raises."""
     try:
-        return _section(card)
+        return _section(card, rdcf_cfg)
     except Exception as e:  # one optional section must never cost a brief
         print(f"[capital-allocation] {getattr(card, 'ticker', '?')}: {redact_secrets(e)}",
               file=sys.stderr)

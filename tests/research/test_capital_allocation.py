@@ -66,6 +66,7 @@ def test_a_full_section():
         "free cash flow $270.0B.",
         "- FY2025 only: buybacks $40.0B, dividends $20.0B; together 60% of that year's free "
         "cash flow.",
+        "- Stock pay: not shown (not on file for the latest year).",
         "- Diluted share count: -5.0% from FY2023 to FY2025 (fewer shares).",
         "- ROIC: FY2023 12.5%, FY2024 13.9%, FY2025 15.0%.",
         "- Return on added capital, FY2023 to FY2025: 25% (NOPAT up $10.0B, invested capital up "
@@ -235,6 +236,137 @@ def test_input_that_raises_is_unreadable_and_logged(capsys):
     assert capsys.readouterr().err.startswith("[capital-allocation] ACME: ")
 
 
+# ---------------------------------------------------------------- stock pay
+
+RDCF = {"enabled": True, "discount_rate": 0.10, "second_discount_rate": 0.08, "years": 10,
+        "terminal_growth": 0.03, "base_years": 3, "run_rate_flag_ratio": 1.5}
+STOCK_BASIS = (" Stock pay is the grant-date accounting cost of share awards. The cost to owners is "
+               "higher if the share price rose after the grant. Outstanding options and the earned "
+               "part of unvested awards are not deducted. Cash paid for employee tax on vested "
+               "shares is a financing flow and is not in free cash flow.")
+NO_RATE = "- Growth that the price needs after stock pay: not shown ("
+
+
+def _pay_card(fcf, pay, cap=3656.0, end="12-31", **over):
+    """Newest first, in $B."""
+    fs = [{**_fs(2025 - i, None if f is None else (f + 20) * B, None if f is None else f * B,
+                 100.0, end), "stock_comp": None if p is None else p * B}
+          for i, (f, p) in enumerate(zip(fcf, pay, strict=True))]
+    return _card(financial_series=fs, market_cap=None if cap is None else cap * B, **over)
+
+
+def _pay(card, cfg=RDCF):
+    body, status = ca.section(card, cfg)
+    assert status == ca.SHOWN and "- ROIC: FY2023" in body
+    return [x for x in body.split("\n") if "stock pay" in x.lower() and not x.startswith("- Basis")]
+
+
+def test_stock_pay_lines():
+    card = _pay_card([100, 90, 80], [20, 18, 16])
+    assert _pay(card) == [
+        "- Stock pay (stock-based compensation), FY2023–FY2025 summed: $54.0B, 20% of free cash "
+        "flow. Free cash flow after stock pay: $216.0B.",
+        "- FY2025 only: stock pay was 20% of free cash flow. Among 1,015 US filers with 2025 "
+        "revenue of $1B or more, the middle value was 12%, and one in four was above 25%. Filers "
+        "without positive free cash flow, or without tagged stock pay or capital spending, are left "
+        "out.",
+        "- Growth that the price needs, for 10 years and then 3%, for a 10% yearly return: 16.7% a "
+        "year on reported free cash flow, 19.7% after stock pay. Base: median of FY2023, FY2024 and "
+        "FY2025. The price-implied growth and the trade plan elsewhere in this brief are before "
+        "stock pay. Heavy investment also lowers free cash flow, and this line does not separate it.",
+    ]
+    assert ca.section(card, RDCF)[0].split("\n")[-1] == BASIS + STOCK_BASIS
+
+
+def test_a_weak_year_stays_in_the_base():
+    # To drop the year where stock pay is above free cash flow would raise the base.
+    line = _pay(_pay_card([2.4, 6.7, 1.1], [1.4, 1.6, 1.4], cap=100))[-1]
+    assert "17.0% a year on reported free cash flow, 29.1% after stock pay" in line
+
+
+def test_latest_year_negative_after_stock_pay():
+    assert _pay(_pay_card([10, 9, 9], [11, 1, 1]))[-1] == (
+        NO_RATE + "free cash flow after stock pay was not positive in the latest year).")
+
+
+def test_no_positive_fcf_year_keeps_the_section():
+    lines = _pay(_pay_card([-5, -4, -3], [2, 2, 2]))
+    assert lines == [
+        "- Stock pay (stock-based compensation), FY2023–FY2025 summed: $6.0B. Free cash flow after "
+        "stock pay: -$18.0B.",
+        NO_RATE + "free cash flow was not positive)."]
+    assert _pay(_pay_card([None] * 3, [2, 2, 2])) == [
+        "- Stock pay: not shown (free cash flow is not on file for the same years)."]
+
+
+def test_latest_fcf_not_positive_gives_no_ratio_and_no_rate():
+    lines = _pay(_pay_card([-5, 40, 30], [2, 2, 2]))
+    assert len(lines) == 2 and "$6.0B, 9% of free cash flow" in lines[0]
+    assert lines[1] == NO_RATE + "free cash flow was not positive in the latest year)."
+
+
+def test_no_stock_pay_in_the_newest_year():
+    for pay in ([None, None, None], [None, 18, 16]):
+        card = _pay_card([100, 90, 80], pay)
+        assert _pay(card) == ["- Stock pay: not shown (not on file for the latest year)."]
+        assert ca.section(card, RDCF)[0].split("\n")[-1] == BASIS
+
+
+def test_a_base_year_without_stock_pay_gives_no_rate():
+    lines = _pay(_pay_card([100, 90, 80], [20, 18, None]))
+    assert "FY2024–FY2025 summed: $38.0B, 20% of free cash flow" in lines[0]
+    assert lines[-1] == NO_RATE + "stock pay is not on file for each year used)."
+
+
+def test_a_median_that_is_not_positive_after_stock_pay_gives_no_rate():
+    assert _pay(_pay_card([10, 9, 9], [1, 12, 12]))[-1] == (
+        NO_RATE + "free cash flow after stock pay was not positive).")
+
+
+def test_stock_pay_above_free_cash_flow_is_a_bound():
+    lines = _pay(_pay_card([10, 9, 9], [20, 20, 20]))
+    assert "$60.0B, more than 100% of free cash flow" in lines[0]
+    assert "stock pay was more than 100% of free cash flow" in lines[1]
+
+
+def test_the_latest_year_is_the_base_when_it_is_far_from_the_median():
+    line = _pay(_pay_card([100, 40, 30], [20, 1, 1]))[-1]
+    assert "Base: FY2025, the latest year." in line
+
+
+def test_a_latest_year_far_below_the_base_after_stock_pay_is_stated():
+    # Reported free cash flow is near its median, so only the year after stock pay shows the fall.
+    line = _pay(_pay_card([10, 9, 9], [9.9, 1, 1], cap=150))[-1]
+    assert ("6.3% after stock pay. Base: median of FY2023, FY2024 and FY2025. After stock pay, the "
+            "latest year is well below that base; on it, the price needs 71.7% a year." in line)
+    assert "well below" not in _pay(_pay_card([100, 90, 80], [20, 18, 16]))[-1]
+    assert "well below" not in _pay(_pay_card([100, 40, 30], [70, 1, 1]))[-1]    # the base is the latest
+
+
+def test_one_positive_year_is_named_alone():
+    line = _pay(_pay_card([10, -9, -9], [1, 1, 1], cap=200))[-1]
+    assert "Base: FY2025." in line
+
+
+def test_a_non_december_base_year_is_named_by_its_period_end():
+    line = _pay(_pay_card([100, 90, 80], [20, 18, 16], end="06-30"))[-1]
+    assert ("Base: median of year ended Jun 2023, year ended Jun 2024 and year ended Jun 2025."
+            in line)
+
+
+def test_no_growth_line_without_a_config_or_a_market_cap():
+    card = _pay_card([100, 90, 80], [20, 18, 16])
+    for lines in (_pay(card, None), _pay(card, {**RDCF, "enabled": False}),
+                  _pay(_pay_card([100, 90, 80], [20, 18, 16], cap=None))):
+        assert len(lines) == 2 and not any("Growth" in x for x in lines)
+
+
+def test_a_masked_sector_has_no_stock_pay():
+    card = _pay_card([100, 90, 80], [20, 18, 16])
+    card.abstentions = MASK
+    assert "tock pay" not in ca.section(card, RDCF)[0]
+
+
 # ---------------------------------------------------------------- wiring
 
 
@@ -252,23 +384,25 @@ def _bundle():
 
 
 def _enrich(tmp_path, monkeypatch):
-    calls = []
+    calls, configs = [], []
     real = ca.section
 
     def fake_assess(card, bundle, config, **kw):
         calls.append("assess")
         return _assessment()
 
-    def spy(card):
+    def spy(card, rdcf_cfg=None):
         calls.append("capital_allocation")
-        return real(card)
+        configs.append(rdcf_cfg)
+        return real(card, rdcf_cfg)
 
     monkeypatch.setattr(ca, "section", spy)
     card = _card()
     card.__dict__.update(composite=90.0, confidence=1.0, scored=True, gates=[], passed=True)
-    config = {"research": {"output_root": str(tmp_path)}}
+    config = {"research": {"output_root": str(tmp_path), "reverse_dcf": RDCF}}
     (result,) = research.enrich([card], config, top_n=1, fetch=lambda t, **k: _bundle(),
                                 assess_fn=fake_assess)
+    assert configs == [RDCF]
     return result, calls
 
 

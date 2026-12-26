@@ -79,6 +79,9 @@ class Statements:
     cash_and_equivalents: list[float] = field(default_factory=list)
     # Inventory balance, newest-first. /deep context only; never scored or flagged.
     inventory: list[float] = field(default_factory=list)
+    # Stock-based compensation, USD. EDGAR only: FMP gives a missing value as 0, and the merge
+    # would fill the gap with it. /deep context only; never scored or flagged.
+    stock_comp: list[float] = field(default_factory=list)
     # asset_growth/accruals are pre-computed scalars: the source aligns NI/CFO/Assets
     # by their own statement dates, which the bridge cannot do, so the bridge copies them.
     total_assets: list[float] = field(default_factory=list)
@@ -333,7 +336,7 @@ _NON_SIGNAL_FIELDS = ("recent", "eps_ttm", "eps_last_year",
                       # Rating-revision deltas: only Finnhub with >=2 periods supplies them.
                       "rating_months", "buy_delta", "hold_delta", "sell_delta",
                       # /deep context only.
-                      "inventory",
+                      "inventory", "stock_comp",
                       # Shareholder-yield financing legs.
                       "dividends_paid", "repurchases", "debt_repayments", "debt_issuance",
                       # Altman Z balance inputs.
