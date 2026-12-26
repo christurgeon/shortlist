@@ -21,6 +21,10 @@ DILUTED_SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
 # docs/design/PLAN_INVENTORY_DECOMPOSITION.md §0.1.
 INVENTORY_BALANCE_TAG = "InventoryNet"
 
+# Stock-based compensation added back in the operating cash flow. A positive number.
+# AllocatedShareBasedCompensationExpense is not a substitute: it can be a different amount.
+STOCK_COMP_TAG = "ShareBasedCompensation"
+
 # Beneish M-score inputs. Each family is tried in order, and one concept must cover both
 # fiscal years, so a filer's definition cannot change between the two years of a ratio.
 RECEIVABLES_TAGS = ("AccountsReceivableNetCurrent", "ReceivablesNetCurrent",

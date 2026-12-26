@@ -63,3 +63,32 @@ def test_the_scorer_ignores_the_new_fields():
     again = score(m, config)
     assert (card.composite, card.passed, card.scored, card.gates, card.flags) == (
         again.composite, again.passed, again.scored, again.gates, again.flags)
+
+
+def test_stock_comp_reaches_the_financial_series():
+    m = snapshot_to_metrics(TickerSnapshot(ticker="X", statements=_st(stock_comp=[30.0, 20.0])))
+    assert [r["stock_comp"] for r in m.financial_series] == [30.0, 20.0, None]
+
+
+def test_stock_comp_never_adds_a_row():
+    m = snapshot_to_metrics(TickerSnapshot(ticker="X", statements=_st(stock_comp=[1.0] * 5)))
+    assert len(m.financial_series) == 3
+
+
+def test_the_prompt_and_the_cache_digest_ignore_stock_comp():
+    from pathlib import Path
+
+    from shortlist.config import load_config
+    from shortlist.research.cachekey import context_digest
+    from shortlist.research.prompt import _quant_context
+    from shortlist.scoring import score
+
+    config = load_config(str(Path(__file__).resolve().parents[1] / "config.yaml"))
+
+    def seen(**over):
+        st = _st(free_cash_flow=[90.0, 80.0, 70.0], revenue=[500.0, 450.0, 400.0], **over)
+        card = score(snapshot_to_metrics(TickerSnapshot(ticker="X", statements=st)), config)
+        return (_quant_context(card, "", config["research"]["reverse_dcf"]),
+                context_digest(card, None, config), card.composite, card.confidence)
+
+    assert seen() == seen(stock_comp=[30.0, 20.0, 10.0])

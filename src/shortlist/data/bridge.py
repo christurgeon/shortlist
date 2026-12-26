@@ -104,6 +104,8 @@ def _financial_series(st) -> list[dict]:
         "revenue": at(st.revenue, i),
         "cash_and_equivalents": at(st.cash_and_equivalents, i),
         "inventory": at(st.inventory, i),
+        # Not in `cols`: a longer series must not add a row, because rows are in the cache key.
+        "stock_comp": at(st.stock_comp, i),
         "gross_profit": at(st.gross_profit, i),
         "net_income": at(st.net_income, i),
         "operating_cash_flow": at(st.operating_cash_flow, i),
