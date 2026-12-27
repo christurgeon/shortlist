@@ -1,11 +1,11 @@
 ---
 name: plain
-description: Use when the user types /plain, or asks what a plan, result, pull request, report or finance term means in simple words. For a reader who is technical but knows no finance, statistics or modeling terms.
+description: Use when the user types /plain, or asks what a plan, result, pull request, report or finance term means in simple words. For a reader who does not work in finance.
 ---
 
 # /plain: explain it without finance knowledge
 
-The reader is a software engineer. They know code, and they know no finance, statistics or modeling terms.
+Assume that the reader does not work in finance, and knows no finance, statistics or modeling terms.
 
 ## What to explain
 
