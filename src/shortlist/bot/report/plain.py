@@ -1,6 +1,6 @@
 """Plain words for the HTML report: labels, one-sentence explanations and score bands.
 
-Pure data and text, no HTML. The chat text keeps the short technical labels; the long
+Pure data and text, no HTML. `render_text` keeps the short technical labels; the long
 definitions are in bot/glossary.py (/explain). Never quote a config.yaml threshold here.
 """
 from __future__ import annotations

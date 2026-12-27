@@ -145,8 +145,10 @@ uv run shortlist-bot
 
 | | |
 |---|---|
-| `/screen nvda, lmt, msft` | Ranked dashboard in seconds |
-| `/deep tsla` | The same, plus the Claude 10-K brief |
+| `NKE` | A ticker alone: buttons for the quick score or full research |
+| `/deep tsla` | Full research in one message, plus an HTML report |
+| `/screen nvda, lmt, msft` | Ranked scores in seconds |
+| `/recent` | Opens a saved report again |
 | `/explain 13d` | What a term in these reports means |
 
 → **[docs/TELEGRAM.md](docs/TELEGRAM.md)** for setup and the full command list.

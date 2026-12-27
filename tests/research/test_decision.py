@@ -13,7 +13,7 @@ from shortlist.backtest import calls as C
 from shortlist.bot.glossary import lookup
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.sections import Detail, _Calls, _Research, _Stock
-from shortlist.bot.report.viewmodel import _assessment_vm, call_one_liner
+from shortlist.bot.report.viewmodel import _assessment_vm
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.research import cachekey, decision, industry
 from shortlist.research.claude_cli import CliResult
@@ -251,7 +251,6 @@ def test_the_bot_report_leads_with_the_decision(tmp_path, monkeypatch):
     assert ">Buy<" not in strip
     text = "\n".join(_Research().render_text(vm, Detail.FULL))
     assert decision.HEADING in text and "Hold · Medium conviction" in text
-    assert call_one_liner(rec).startswith("Hold · ") and "filings-only call: Buy" in call_one_liner(rec)
     a = vm.leaders[0].assessment
     assert (a.lead_stance, a.lead_label) == ("HOLD", "Hold")
     assert lookup("decision")

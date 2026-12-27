@@ -386,26 +386,6 @@ def _assessment_vm(rec: dict) -> AssessmentVM:
     )
 
 
-def call_one_liner(rec: dict) -> str | None:
-    """Plain-text one-liner for the bot reply, or None if no call. Reuses _assessment_vm."""
-    from ...research.models import stance_label
-    vm = _assessment_vm(rec)
-    if not vm.call_stance:
-        return None
-    if vm.decision is not None and vm.decision.call is not None:
-        from ...research.decision import headline
-        return " — wrong if: ".join([headline(vm.decision), *vm.decision.exit_if[:1]])
-    line = vm.call_label
-    if vm.call_model_stance:
-        # A clamped call reads as a rule overriding a judgment, not as the model's view.
-        line += f" (gate override — model said {stance_label(vm.call_model_stance)})"
-    if vm.call_conviction:
-        line += f" · conviction {vm.call_conviction.title()}"
-    if vm.call_watch:
-        line += f" — but watch: {vm.call_watch}"
-    return line
-
-
 def _implied_growth(m, reverse_dcf_cfg) -> "ImpliedGrowth | None":
     """The /deep prompt's reverse-DCF result, from the same FCF column and config; None
     also when the latest finite FCF is not positive."""
