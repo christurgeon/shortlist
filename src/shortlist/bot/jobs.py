@@ -41,8 +41,8 @@ def _order(job: Job) -> tuple:
 
 
 class JobStore:
-    def __init__(self, path: "str | Path") -> None:
-        self.path = Path(path)
+    def __init__(self, path: "str | Path", timeout: float = 10) -> None:
+        self.path, self._timeout = Path(path), timeout
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.was_damaged = False
         try:
@@ -52,13 +52,10 @@ class JobStore:
         except sqlite3.DatabaseError:
             self.was_damaged = True
             self.path.rename(f"{self.path}.damaged")
-            journal = Path(f"{self.path}-journal")      # SQLite would apply it to the new file
-            if journal.exists():
-                journal.rename(f"{self.path}.damaged-journal")
             self._create()
 
     def _create(self) -> None:
-        with closing(sqlite3.connect(self.path, timeout=10)) as db:
+        with closing(sqlite3.connect(self.path, timeout=self._timeout)) as db:
             db.executescript(_SCHEMA)
             if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise sqlite3.DatabaseError("quick_check failed")
@@ -66,7 +63,7 @@ class JobStore:
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
         """One transaction. The write lock comes first, so two processes cannot take one job."""
-        with closing(sqlite3.connect(self.path, timeout=10, isolation_level=None)) as db:
+        with closing(sqlite3.connect(self.path, timeout=self._timeout, isolation_level=None)) as db:
             db.execute("BEGIN IMMEDIATE")
             try:
                 yield db
@@ -136,7 +133,8 @@ class JobStore:
     def answered(self, job_id: int, answer: str) -> None:
         """Save the answer before it is sent, so that a crash cannot repeat the paid work."""
         with self._db() as db:
-            db.execute("UPDATE jobs SET state = 'unsent', answer = ? WHERE id = ?", (answer, job_id))
+            db.execute("UPDATE jobs SET state = 'unsent', answer = ?, created = CURRENT_TIMESTAMP "
+                       "WHERE id = ?", (answer, job_id))
 
     def sent(self, job_id: int) -> None:
         with self._db() as db:

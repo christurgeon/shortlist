@@ -712,8 +712,7 @@ def _plan_html(h, ld) -> str:
         for c, label, cls in cases)
     over = price > plan.base.value
     if buy:
-        verdict = ("The price is above the “buy below” value, so the plan itself does not support a "
-                   "buy now." if over else "The price is not above the “buy below” value.")
+        verdict = plain.PLAN_AGAINST_BUY if over else "The price is not above the “buy below” value."
     else:
         verdict = ("The price is above the “as expected” value." if over else
                    "The price is not above the “as expected” value, but the call is not to buy.")
@@ -845,8 +844,10 @@ def _answer_html(h, vm, ld) -> str:
             parts.append(h.raw("div", h.tag("b", label) + h.tag("p", text), _class=f"callout {cls}"))
     parts.append(_watch_html(h, vm, ld))
     if lead.exits:
-        parts.append(_fold(h, "What would prove this call wrong" if lead.decided
-                           else "What would change the call",
+        # After a rule replaced the call, the exits still belong to the model's own call.
+        which = "the model's own call" if lead.rule else "this call" if lead.decided else "the call"
+        parts.append(_fold(h, f"What would prove {which} wrong" if lead.decided
+                           else f"What would change {which}",
                            h.raw("ul", "".join(h.tag("li", x) for x in lead.exits))))
     parts.append(_more_html(h, lead))
     if lead.decided and a.call_stance:

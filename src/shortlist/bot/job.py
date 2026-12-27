@@ -8,7 +8,7 @@ import argparse
 import sys
 
 from .jobs import Job, JobStore
-from .telegram import Command, TelegramBot, load_bot_config
+from .telegram import DAMAGED, Command, TelegramBot, load_bot_config
 
 
 def run_job(bot: TelegramBot, store: JobStore, job: Job) -> None:
@@ -28,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     from .notify import TelegramNotifier
     bot = TelegramBot(TelegramNotifier(), config, config_path=args.config)
+    if bot.store.was_damaged:           # the bot itself does not see it: this process moved the file
+        bot.notifier.send_message(DAMAGED)
     job = bot.store.get(args.id)
     if job is None or job.state != "running":
         print(f"shortlist-bot: job {args.id} is not running, nothing to do", file=sys.stderr)

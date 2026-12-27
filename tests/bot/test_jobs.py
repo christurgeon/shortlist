@@ -1,3 +1,6 @@
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import date
 
 import pytest
@@ -107,3 +110,41 @@ def test_damage_behind_a_good_first_page_is_found(tmp_path):
     path.write_bytes(data)
     store = JobStore(path)
     assert store.was_damaged and store.offset() is None and store.take() is None
+
+
+def _age(store, days):
+    with sqlite3.connect(store.path) as db:
+        db.execute("UPDATE jobs SET created = datetime('now', ?)", (f"-{days} days",))
+
+
+def test_an_answer_is_too_old_one_day_after_it_was_made(store):
+    _queued(store)
+    _age(store, 2)
+    store.answered(1, "[]")
+    assert [a for _, a in store.unsent()] == ["[]"]
+    _age(store, 2)
+    assert store.unsent() == []
+
+
+def test_old_ended_jobs_are_deleted_at_a_start(store):
+    store.done(_queued(store))
+    waiting = _queued(store, 2)
+    _age(store, 40)
+    store.recover()
+    assert store.get(1) is None and store.get(waiting) is not None
+
+
+def test_a_locked_file_is_not_damage(store):
+    with closing(sqlite3.connect(store.path, isolation_level=None)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        with pytest.raises(sqlite3.OperationalError):
+            JobStore(store.path, timeout=0.05)
+    assert not JobStore(store.path).was_damaged
+
+
+def test_two_threads_never_take_the_same_job(store):
+    for i in range(1, 21):
+        _queued(store, i)
+    with ThreadPoolExecutor(4) as pool:
+        ids = [j.id for j in pool.map(lambda _: store.take(), range(20)) if j]
+    assert sorted(ids) == list(range(1, 21))

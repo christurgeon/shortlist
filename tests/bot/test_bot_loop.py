@@ -117,7 +117,7 @@ def test_client_read_timeout_exceeds_poll_timeout():
     assert bot._client.timeout.read > bot.poll_timeout
 
 
-def test_worker_survives_handler_exception_and_replies_redacted():
+def test_worker_survives_handler_exception_and_replies_redacted(capsys):
     notifier = FakeNotifier()
     def boom_screen(tickers, sources, config, macro=None):
         raise RuntimeError("https://api.telegram.org/botSECRET123/getUpdates failed")
@@ -126,8 +126,9 @@ def test_worker_survives_handler_exception_and_replies_redacted():
     from shortlist.bot.telegram import Command
     notifier.send_rich = lambda html, buttons=None: None          # rich messages refused
     bot._handle_safely(Command("screen", ("X",), "/screen x"))
-    assert any("command failed" in m for m in notifier.messages)
-    assert not any("SECRET123" in m for m in notifier.messages)   # token redacted
+    assert any("I could not finish /screen for X." in m for m in notifier.messages)
+    assert not any("SECRET123" in m for m in notifier.messages)
+    assert "SECRET123" not in capsys.readouterr().err
 
 
 def test_main_returns_1_when_unconfigured(monkeypatch, tmp_path):
@@ -260,3 +261,19 @@ def test_a_tap_for_a_stock_in_a_longer_job_starts_nothing():
     assert _answers(notifier, 1) == [("q1", "LULU: already in progress. The answer will come in this chat.")]
     bot._dispatch(_tap("s:LULU", "q2"))
     assert _answers(notifier, 2)[1] == ("q2", "LULU is waiting")
+
+
+def test_a_start_recovers_the_jobs_and_reports_the_failed_ones():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}}, spawn_fn=lambda job_id: 1 / 0)
+    for uid, ticker in ((1, "NKE"), (2, "LULU")):
+        bot.store.ready(bot.store.accept(uid, "deep", (ticker,)), None)
+    for _ in range(2):
+        nke = bot.store.take()
+        bot.store.retry(nke.id) if nke.attempts == 1 else None
+    bot.store.was_damaged = True
+    bot._stop.set()
+    bot.run()
+    assert any("I could not finish /deep for NKE." in m for m in notifier.messages)
+    assert any("damaged" in m for m in notifier.messages)
+    assert bot.store.take().tickers == ("LULU",)

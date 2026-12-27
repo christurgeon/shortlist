@@ -1,11 +1,14 @@
 import re
+from datetime import date
+from types import SimpleNamespace
 
 from factories import leader_vm, report_vm
 from shortlist.bot import chat
 from shortlist.bot.report import plain
+from shortlist.bot.report.sections import render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, MetricsVM
 from shortlist.research.decision import DecisionSection, Point
-from shortlist.research.models import ScreeningCall
+from shortlist.research.models import ScreeningCall, stub_sections_note
 
 
 def _decided(stance="AVOID", *, reason="The multiple is high.", **call):
@@ -69,7 +72,9 @@ def test_an_unscored_stock_never_shows_a_score():
 def test_a_rule_that_replaced_the_call_is_visible():
     a = _decided("HOLD", stance_clamped=True, model_stance="BUY", clamp_note="value_trap")
     seen = _visible(chat.deep_message(report_vm([_nke(a)]), {}, None).html)
-    assert "A rule replaced the model's Buy: value_trap." in seen
+    assert "A rule replaced the model's Buy: “It looks cheap, but maybe for a good reason”." in seen
+    assert "The model's own call was wrong if: Margins recover." in re.sub(r"<[^>]+>", "", seen)
+    assert "Wrong if:" not in seen and "Also wrong if" not in seen
     assert plain.STANCE_MEANING["HOLD"] not in seen
 
 
@@ -199,3 +204,74 @@ def test_a_missing_price_ratio_says_no_data():
 def test_a_known_results_date_adds_a_reminder_button():
     m = chat.deep_message(report_vm([_nke(_decided(), metrics=MetricsVM(earnings_days_to_next=10))]), {}, None)
     assert m.buttons == [[("Run again", "d:NKE"), ("Remind me after earnings", "e:NKE:2026-06-14")]]
+
+
+def _filings_only(stance="BUY", **over):
+    return AssessmentVM(call_stance=stance, call_label=stance.title(), call_conviction="MEDIUM", **over)
+
+
+def test_a_buy_above_its_own_buy_below_value_says_so():
+    plan = SimpleNamespace(price=100.0, base=SimpleNamespace(value=70.0))
+    def seen(stance, price):
+        ld = _nke(_filings_only(stance, call_plan_values=plan), metrics=MetricsVM(price=price))
+        return _visible(chat.deep_message(report_vm([ld]), {}, None).html)
+    warning = "The price is above the “buy below” value"
+    assert warning in seen("BUY", 100.0)
+    assert warning not in seen("BUY", 60.0) and warning not in seen("AVOID", 100.0)
+    assert warning in seen("BUY", None)                    # the price at the call decides
+
+
+def test_only_a_changed_call_is_named():
+    def seen(change):
+        a = _filings_only(call_change=change)
+        return _visible(chat.deep_message(report_vm([_nke(a)]), {}, None).html)
+    assert "Changed: the report of 2026-05-01 said Avoid." in seen("Changed: the report of 2026-05-01 said Avoid.")
+    assert "Same call" not in seen("Same call as the report of 2026-05-01.")
+
+
+def test_a_brief_without_a_call_is_not_called_missing():
+    a = AssessmentVM(takeaway="Good.", stub_sections=["item1a"])
+    html = chat.deep_message(report_vm([_nke(a)]), {}, None).html
+    assert "The research gave no call. Read the report." in html and "not available" not in html
+    assert stub_sections_note(["item1a"]) in html.replace("&quot;", '"')
+
+
+def test_a_score_from_little_data_says_so():
+    vm = report_vm([_nke(None, thin=True)])
+    assert "little data" in _visible(chat.screen_message(vm).html)
+    assert "little data" in chat.deep_message(vm, {}, None).html
+    assert "little data" not in chat.screen_message(report_vm([_nke(None)])).html
+
+
+def test_a_missing_price_and_a_masked_row_are_named():
+    bare = chat.deep_message(report_vm([_nke(_decided(), metrics=MetricsVM())]), {}, None)
+    assert "no price" in _visible(bare.html)
+    masked = chat.deep_message(report_vm([_nke(_decided(), masked={"fcf_yield"})]), {}, None)
+    assert "Cash made, as a share of the price" in masked.html and "does not fit this type of company" in masked.html
+
+
+def test_a_fold_that_is_cut_says_so_and_is_never_empty():
+    flags = [FindingVM(claim=f"{i} " + "x" * 900, status="verified") for i in range(60)]
+    html = chat.deep_message(report_vm([_nke(_filings_only(red_flags=flags))]), {}, None).html
+    assert len(html) <= 32_000 and "More in the report." in html
+    one = [FindingVM(claim="y" * 33_000, status="verified")]
+    html = chat.deep_message(report_vm([_nke(_filings_only(red_flags=one))]), {}, None).html
+    assert len(html) <= 32_000 and "More in the report." in html
+
+
+def test_the_reminder_does_not_state_an_estimate_as_a_fact():
+    m = chat.reminder_message("NKE", date(2027, 3, 18))
+    assert "expected about 2027-03-18" in m.text and "planned" not in m.text
+
+
+def test_the_report_does_not_present_the_exits_of_a_replaced_call_as_its_own():
+    clamped = {"stance_clamped": True, "model_stance": "BUY", "clamp_note": "value_trap"}
+    def html(a):
+        return render_html_body(report_vm([_nke(a)])).replace("&#x27;", "'")
+    assert "What would prove the model's own call wrong" in html(_decided("HOLD", **clamped))
+    assert "What would prove this call wrong" not in html(_decided("HOLD", **clamped))
+    assert "What would prove this call wrong" in html(_decided())
+    brief = {"change_my_mind": ["Margins recover."]}
+    assert "What would change the model's own call" in html(_filings_only(
+        "HOLD", call_model_stance="BUY", call_rationale="A rule replaced the model's Buy.", **brief))
+    assert "What would change the call" in html(_filings_only("HOLD", **brief))
