@@ -1,4 +1,7 @@
-from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from factories import leader_vm, report_vm
 from shortlist.bot.telegram import Command, TelegramBot
 
 
@@ -7,13 +10,31 @@ class FakeNotifier:
         self.messages = []
         self.actions = []
         self.chat_id = "42"
+        self.rich = []          # each rich text the user saw, in order: sends and edits
+        self.buttons = []       # the buttons of the newest rich message
+        self.sent = self.edited = 0
+        self.edits_work = True
+        self.documents = []
     def configured(self): return True
     def send_message(self, text): self.messages.append(text); return True
     def send_chat_action(self, action="typing"): self.actions.append(action); return True
+    def send_rich(self, html, buttons=None):
+        self.sent += 1; self.rich.append(html); self.buttons = buttons; return self.sent
+    def edit_rich(self, message_id, html, buttons=None):
+        if not self.edits_work:
+            return False
+        self.edited += 1; self.rich.append(html); self.buttons = buttons; return True
+    def send_document(self, data, filename, caption=""):
+        self.documents.append((filename, data)); return True
+
+
+def _art(cards, *, png=b"P", html="", text=""):
+    vm = report_vm([leader_vm(ticker=c.ticker, composite=c.composite) for c in cards])
+    return SimpleNamespace(png=png, html=html, text=text, vm=vm)
 
 
 class FakeCard:
-    # Faithful to the fields rank_key/_caption read AND the sub-score/metrics
+    # Faithful to the fields rank_key reads AND the sub-score/metrics
     # fields no_data() reads. Defaults make a "present" (has-data) card; pass
     # empty=True for an unknown-symbol card (all sub-scores None, no market_cap).
     def __init__(self, ticker, composite=50.0, *, empty=False, flags=None):
@@ -41,23 +62,6 @@ def _bot(**kw):
 
 
 
-def test_caption_surfaces_discretionary_flags_not_routine():
-    from shortlist.bot.telegram import _caption
-    cards = [FakeCard("MRVL", 60, flags=["recent_8k", "social_hype"]),
-             FakeCard("AAPL", 70, flags=[])]
-    cap = _caption(date(2026, 6, 8), cards)
-    assert "🏷️ MRVL: social_hype" in cap     # discretionary flag surfaced in caption
-    assert "recent_8k" not in cap              # routine filing flag suppressed from caption
-    assert "AAPL:" not in cap                  # a flag-less leader gets no flag line
-    assert "Top:" in cap                              # base caption preserved
-
-
-def test_caption_no_flags_no_badge():
-    from shortlist.bot.telegram import _caption
-    cap = _caption(date(2026, 6, 8), [FakeCard("AAPL", 70)])
-    assert "🏷️" not in cap
-
-
 def test_screen_runs_harness_and_delivers_full_artifacts():
     calls = {}
     def screen_fn(tickers, sources, config, macro=None):
@@ -65,9 +69,9 @@ def test_screen_runs_harness_and_delivers_full_artifacts():
         return [FakeCard("NVDA", 78.0), FakeCard("LMT", 61.0)]
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
         calls["assessments"] = assessments
-        return type("A", (), {"png": b"PNG", "html": "<h>", "text": "txt"})()
-    def deliver_fn(notifier, *, png, html, text, caption, session):
-        calls.update(png=png, html=html, text=text, caption=caption, session=session)
+        return _art(cards, png=b"PNG", html="<h>", text="txt")
+    def deliver_fn(notifier, *, png, html, text, caption, name):
+        calls.update(png=png, html=html, text=text, caption=caption, name=name)
         return None
 
     bot = _bot(screen_fn=screen_fn, report_fn=report_fn, deliver_fn=deliver_fn)
@@ -78,14 +82,14 @@ def test_screen_runs_harness_and_delivers_full_artifacts():
     assert calls["assessments"] == {}
     assert calls["png"] == b"PNG" and calls["html"] == "<h>" and calls["text"] == "txt"
     assert "NVDA" in calls["caption"]
-    assert calls["session"]
-    assert "upload_photo" in bot.notifier.actions
+    assert calls["name"]
+    assert bot.notifier.sent == 1 and "<td>NVDA</td>" in bot.notifier.rich[-1]
 
 
 def test_screen_soft_cap_truncates_and_warns():
     def screen_fn(tickers, sources, config, macro=None): return [FakeCard(t) for t in tickers]
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
-        return type("A", (), {"png": None, "html": "", "text": ""})()
+        return _art(cards, png=None, html="", text="")
     def deliver_fn(notifier, **kw): return None
 
     bot = _bot(screen_fn=screen_fn, report_fn=report_fn, deliver_fn=deliver_fn)
@@ -93,7 +97,8 @@ def test_screen_soft_cap_truncates_and_warns():
     assert any("first 2" in m and "1" in m for m in bot.notifier.messages)
 
 
-def test_deep_researches_with_require_passed_false():
+def test_deep_researches_with_require_passed_false(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)            # the default report folder is relative
     seen = {}
     def screen_fn(tickers, sources, config, macro=None): return [FakeCard(t) for t in tickers]
     def research_fn(cards, config, scout_cfg, *, require_passed, top_n, macro=None):
@@ -101,7 +106,7 @@ def test_deep_researches_with_require_passed_false():
         return ({}, {"TSLA": {"synthesis": "ok"}}, ["TSLA"], None, {})
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
         seen["assessments"] = assessments
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): return None
 
     bot = _bot(screen_fn=screen_fn, research_fn=research_fn,
@@ -109,7 +114,7 @@ def test_deep_researches_with_require_passed_false():
     bot._handle(Command("deep", ("TSLA",), "/deep tsla"))
     assert seen["require_passed"] is False
     assert seen["assessments"] == {"TSLA": {"synthesis": "ok"}}
-    assert bot.notifier.actions or bot.notifier.messages   # acked the slow path
+    assert "Researching TSLA" in bot.notifier.rich[0]   # acked the slow path
 
 
 def test_help_and_unknown_reply_text():
@@ -126,7 +131,7 @@ def test_screen_rejects_all_malformed_without_screening():
     bot = _bot(screen_fn=screen_fn)
     bot._handle(Command("screen", ("HELLOWORLD", "123"), "/screen helloworld 123"))
     assert called["screen"] is False                 # quota provably saved
-    assert not bot.notifier.actions                  # no "uploading photo" tease
+    assert not bot.notifier.rich                     # no "scoring" tease
     assert any("Invalid ticker format" in m and "HELLOWORLD" in m and "123" in m
                for m in bot.notifier.messages)       # names the offenders
 
@@ -149,7 +154,7 @@ def test_screen_filters_malformed_and_notes_them():
         seen["tickers"] = tickers
         return [FakeCard(t) for t in tickers]
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): seen["delivered"] = True
     bot = _bot(screen_fn=screen_fn, report_fn=report_fn, deliver_fn=deliver_fn)
     bot._handle(Command("screen", ("NVDA", "HELLOWORLD"), "/screen nvda helloworld"))
@@ -165,8 +170,8 @@ def test_screen_some_no_data_delivers_present_and_notes_missing():
         return [FakeCard("NVDA"), FakeCard("ZZZZ", empty=True)]
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
         seen["report_cards"] = [c.ticker for c in cards]
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
-    def deliver_fn(notifier, *, png, html, text, caption, session):
+        return _art(cards, png=b"P", html="", text="")
+    def deliver_fn(notifier, *, png, html, text, caption, name):
         seen["delivered"] = True; seen["caption"] = caption
     bot = _bot(screen_fn=screen_fn, report_fn=report_fn, deliver_fn=deliver_fn)
     bot._handle(Command("screen", ("NVDA", "ZZZZ"), "/screen nvda zzzz"))
@@ -182,7 +187,7 @@ def test_screen_composed_notes_order():
     def screen_fn(tickers, sources, config, macro=None):
         return [FakeCard(t, empty=(t == "ZZZZ")) for t in tickers]
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): pass
     cfg = {"bot": {"max_screen": 3, "max_deep": 1, "deep_screen_sources": ["mock"]}}
     bot = TelegramBot(FakeNotifier(), cfg, screen_fn=screen_fn,
@@ -204,12 +209,12 @@ def test_screen_all_no_data_skips_report_entirely():
         return [FakeCard("ZZZZ", empty=True)]
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
         seen["report"] = True
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): seen["deliver"] = True
     bot = _bot(screen_fn=screen_fn, report_fn=report_fn, deliver_fn=deliver_fn)
     bot._handle(Command("screen", ("ZZZZ",), "/screen zzzz"))
     assert seen["report"] is False and seen["deliver"] is False
-    assert any("No data for" in m for m in bot.notifier.messages)
+    assert "No data for" in bot.notifier.rich[-1]       # the status message becomes the answer
 
 
 def _deep_bot(max_deep, **fns):
@@ -227,7 +232,7 @@ def test_deep_filters_malformed_and_researches_present_only():
         seen["research_cards"] = [c.ticker for c in cards]; seen["top_n"] = top_n
         return ({}, {}, [c.ticker for c in cards], None, {})
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): pass
     # max_deep=2 so HELLOWORLD would survive the soft-cap if it weren't filtered —
     # this is what makes the test FAIL against current code (which screens it).
@@ -237,9 +242,7 @@ def test_deep_filters_malformed_and_researches_present_only():
     assert seen["tickers"] == ["TSLA"]              # malformed dropped before screen
     assert seen["research_cards"] == ["TSLA"]
     assert seen["top_n"] == 1                       # len(present), not len(kept)
-    assert any(m.startswith("Researching TSLA") for m in bot.notifier.messages)
-    assert not any("HELLOWORLD" in m for m in bot.notifier.messages
-                   if m.startswith("Researching"))
+    assert "Researching TSLA" in bot.notifier.rich[0] and "HELLOWORLD" not in bot.notifier.rich[0]
 
 
 def test_deep_researching_message_names_capped_tickers():
@@ -249,13 +252,12 @@ def test_deep_researching_message_names_capped_tickers():
     def research_fn(cards, config, scout_cfg, *, require_passed, top_n, macro=None):
         return ({}, {}, [c.ticker for c in cards], None, {})
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): pass
     bot = _deep_bot(1, screen_fn=screen_fn, research_fn=research_fn,
                     report_fn=report_fn, deliver_fn=deliver_fn)
     bot._handle(Command("deep", ("AAPL", "MSFT"), "/deep aapl msft"))
-    researching = [m for m in bot.notifier.messages if m.startswith("Researching")]
-    assert researching and "AAPL" in researching[0] and "MSFT" not in researching[0]
+    assert "Researching AAPL" in bot.notifier.rich[0] and "MSFT" not in bot.notifier.rich[0]
 
 
 def test_deep_sends_skip_reason_when_assessment_missing():
@@ -266,13 +268,12 @@ def test_deep_sends_skip_reason_when_assessment_missing():
     def research_fn(cards, config, scout_cfg, *, require_passed, top_n, macro=None):
         return ({}, {}, [], None, {"NVDA": "assessment failed"})
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): pass
     bot = _deep_bot(1, screen_fn=screen_fn, research_fn=research_fn,
                     report_fn=report_fn, deliver_fn=deliver_fn)
     bot._handle(Command("deep", ("NVDA",), "/deep nvda"))
-    assert any("research unavailable" in m and "NVDA" in m and "assessment failed" in m
-               for m in bot.notifier.messages)
+    assert "Research not available: assessment failed" in bot.notifier.rich[-1]
 
 
 def test_deep_all_no_data_skips_research_and_report():
@@ -283,14 +284,14 @@ def test_deep_all_no_data_skips_research_and_report():
         seen["research"] = True; return ({}, {}, [], None, {})
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
         seen["report"] = True
-        return type("A", (), {"png": b"P", "html": "", "text": ""})()
+        return _art(cards, png=b"P", html="", text="")
     def deliver_fn(notifier, **kw): seen["deliver"] = True
     bot = _deep_bot(1, screen_fn=screen_fn, research_fn=research_fn,
                     report_fn=report_fn, deliver_fn=deliver_fn)
     bot._handle(Command("deep", ("ZZZZ",), "/deep zzzz"))
     assert seen["research"] is False and seen["report"] is False
     assert seen["deliver"] is False                 # spec: never deliver on all-no-data
-    assert any("No data for" in m for m in bot.notifier.messages)
+    assert "No data for" in bot.notifier.rich[-1]       # the status message becomes the answer
 
 
 def test_explain_no_arg_sends_index():
@@ -325,7 +326,7 @@ def _capturing_bot(cfg, calls):
     def research_fn(cards, config, scout_cfg, *, require_passed, top_n, macro=None):
         return ({}, {}, [], None, {})
     def report_fn(cards, session, *, assessments, macro=None, notes=None):
-        return type("A", (), {"png": None, "html": "", "text": ""})()
+        return _art(cards, png=None, html="", text="")
     return TelegramBot(FakeNotifier(), cfg, screen_fn=screen_fn, research_fn=research_fn,
                        report_fn=report_fn, deliver_fn=lambda notifier, **kw: None)
 
@@ -363,3 +364,109 @@ def test_real_config_deep_reads_harness_sources_screen_does_not(
     assert {"gov_contracts", "lobbying"} <= set(calls[0])
     assert calls[1] == cfg["bot"]["deep_screen_sources"]
     assert set(calls[0]) > set(calls[1])
+
+
+def _answering_bot(tmp_path, tickers=("NKE",), *, html="<REPORT>", researched=True, **kw):
+    """A bot whose screen and research return one card and one record for each ticker."""
+    cfg = {"bot": {"max_screen": 5, "max_deep": 3, "deep_screen_sources": ["mock"]},
+           "research": {"output_root": str(tmp_path)}}
+    seen = {"photos": 0, "screened": []}
+
+    def screen_fn(names, sources, config, macro=None):
+        seen["screened"].append(list(names))
+        return [FakeCard(t) for t in names]
+    def research_fn(cards, config, bot_cfg, *, require_passed, top_n, macro=None):
+        done = {c.ticker: {"synthesis": "ok"} for c in cards} if researched else {}
+        return ({}, done, list(done), None, {})
+    def report_fn(cards, session, *, assessments, macro=None, notes=None):
+        return _art(cards, html=html, text="full text")
+    def deliver_fn(notifier, *, png, html, text, caption, name):
+        seen["photos"] += png is not None
+        notifier.send_document(html.encode(), name, caption)
+    bot = TelegramBot(FakeNotifier(), cfg, screen_fn=screen_fn, research_fn=research_fn,
+                      report_fn=report_fn, deliver_fn=deliver_fn,
+                      names_fn=lambda: {"NKE": "NIKE, Inc.", "BRK-B": "BERKSHIRE HATHAWAY INC"}, **kw)
+    return bot, seen
+
+
+@pytest.mark.parametrize("name", ["deep", "screen"])
+def test_one_message_becomes_the_answer_and_the_report_follows(tmp_path, name):
+    bot, seen = _answering_bot(tmp_path)
+    bot._handle(Command(name, ("NKE",), f"/{name} nke"))
+    n = bot.notifier
+    assert n.sent == 1 and n.edited >= 1 and n.messages == []
+    assert "NKE" in n.rich[-1] and n.buttons[0][0][1] == "d:NKE"
+    assert [d for _, d in n.documents] == [b"<REPORT>"]
+    assert seen["photos"] == 0                       # one stock: no score image
+
+
+@pytest.mark.parametrize("name", ["deep", "screen"])
+def test_two_stocks_also_get_the_score_image(tmp_path, name):
+    bot, seen = _answering_bot(tmp_path)
+    bot._handle(Command(name, ("NKE", "AXON"), ""))
+    assert seen["photos"] == 1 and len(bot.notifier.documents) == 1
+
+
+def test_a_failed_edit_still_delivers_the_answer_and_the_report(tmp_path):
+    bot, _ = _answering_bot(tmp_path)
+    bot.notifier.edits_work = False
+    bot._handle(Command("deep", ("NKE",), ""))
+    assert any("NKE" in m and "Screening only" in m and "/deep NKE" in m and "<" not in m
+               for m in bot.notifier.messages)
+    assert len(bot.notifier.documents) == 1
+
+
+def test_a_command_that_fails_replaces_its_status_message(tmp_path):
+    bot, _ = _answering_bot(tmp_path)
+    bot._research = lambda *a, **k: 1 / 0
+    bot._handle_safely(Command("deep", ("NKE",), ""))
+    assert "command failed" in bot.notifier.rich[-1] and bot.notifier.messages == []
+    bot._handle_safely(Command("help", (), "/help"))
+    assert bot.notifier.messages                     # the next command starts clean
+
+
+def test_deep_saves_the_report_and_recent_sends_it_again(tmp_path):
+    bot, seen = _answering_bot(tmp_path)
+    bot._handle(Command("deep", ("NKE",), ""))
+    bot._handle(Command("recent", (), "/recent"))
+    assert bot.notifier.buttons[0][0][1] == "r:NKE"
+    bot._handle(Command("recent", ("NKE",), "/recent nke"))
+    assert [d for _, d in bot.notifier.documents] == [b"<REPORT>", b"<REPORT>"]
+    assert len(seen["screened"]) == 1                # no new work
+
+
+def test_a_run_without_research_is_not_saved(tmp_path):
+    bot, _ = _answering_bot(tmp_path, researched=False)
+    bot._handle(Command("deep", ("NKE",), ""))
+    bot._handle(Command("recent", (), "/recent"))
+    bot._handle(Command("recent", ("NKE",), "/recent nke"))
+    assert bot.notifier.messages == ["No saved reports yet. Run /deep first.",
+                                     "No saved report for NKE. Run /deep NKE first."]
+
+
+def test_a_failed_save_does_not_stop_the_answer(tmp_path, capsys):
+    (tmp_path / "file").write_text("")
+    bot, _ = _answering_bot(tmp_path / "file")
+    bot._handle(Command("deep", ("NKE",), ""))
+    assert len(bot.notifier.documents) == 1 and "not saved" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("ticker, name", [("NKE", "NIKE, Inc."), ("BRK.B", "BERKSHIRE")])
+def test_a_bare_ticker_shows_the_company_and_starts_nothing(tmp_path, ticker, name):
+    bot, seen = _answering_bot(tmp_path)
+    bot._handle(Command("choose", (ticker,), ticker))
+    assert name in bot.notifier.rich[0] and seen["screened"] == []
+    assert [d for _, d in bot.notifier.buttons[0]] == [f"s:{ticker}", f"d:{ticker}"]
+
+
+def test_a_word_that_is_not_a_ticker_says_so(tmp_path):
+    bot, _ = _answering_bot(tmp_path)
+    bot._handle(Command("choose", ("HELLO",), "hello"))
+    assert "do not find HELLO" in bot.notifier.rich[0]
+
+
+def test_a_bare_ticker_works_without_the_company_list(tmp_path):
+    bot, _ = _answering_bot(tmp_path)
+    bot._names = dict
+    bot._handle(Command("choose", ("NKE",), "nke"))
+    assert len(bot.notifier.buttons[0]) == 2

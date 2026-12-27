@@ -6,6 +6,7 @@ a single worker thread runs the existing run_harness -> build_report -> deliver 
 from __future__ import annotations
 
 import argparse
+import os
 import queue
 import re
 import signal
@@ -19,16 +20,25 @@ import httpx
 from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..env import load_env, redact_secrets
-from ..validation import no_data, partition_format
-from ._caption import _caption
+from ..validation import no_data, partition_format, valid_format
+from . import chat, saved_reports
 
-_KNOWN = {"screen", "deep", "help", "start", "explain"}
+# The command menu, in the order that Telegram shows it.
+_COMMANDS = [
+    ("deep", "Full research on 1 to 3 stocks: /deep NKE"),
+    ("screen", "Quick score in seconds: /screen NKE, LULU"),
+    ("recent", "Open a saved report again"),
+    ("explain", "What a term means: /explain 13d"),
+    ("help", "How to use this bot"),
+]
+_KNOWN = {name for name, _ in _COMMANDS} | {"start"}
+_TAPS = {"s": "screen", "d": "deep", "r": "recent"}     # callback data is "<letter>:<TICKER>"
 _SPLIT = re.compile(r"[,\s]+")
 
 
 @dataclass(frozen=True)
 class Command:
-    name: str                  # one of _KNOWN, or "unknown"
+    name: str                  # one of _KNOWN, "choose" (a bare ticker) or "unknown"
     tickers: tuple[str, ...]
     raw: str
 
@@ -49,6 +59,8 @@ def parse_command(text: str) -> Command:
     head = parts[0].lower().lstrip("/").split("@", 1)[0]   # strip leading / and @botname
     name = head if head in _KNOWN else "unknown"
     rest = parts[1] if len(parts) > 1 else ""
+    if name == "unknown" and not rest and valid_format(parts[0].upper()):
+        return Command("choose", (parts[0].upper(),), text)
     return Command(name, _tickers(rest), text)
 
 
@@ -84,13 +96,40 @@ def allowed_message(update: dict, chat_id: str | None) -> str | None:
     return text
 
 
+def allowed_tap(update: dict, chat_id: str | None) -> tuple[str, str] | None:
+    """(query id, callback data) of a button tap that passes the allowlist of
+    `allowed_message`; otherwise None."""
+    query = update.get("callback_query")
+    if not chat_id or not isinstance(query, dict):
+        return None
+    where = (query.get("message") or {}).get("chat") or {}
+    who = (query.get("from") or {}).get("id")
+    if where.get("type") != "private" or {str(where.get("id")), str(who)} != {str(chat_id)}:
+        return None
+    return str(query.get("id")), str(query.get("data") or "")
+
+
+def parse_tap(data: str) -> Command | None:
+    """The command behind a button, or None. A client can send any data, so check it again."""
+    kind, _, ticker = data.partition(":")
+    name = _TAPS.get(kind)
+    return Command(name, (ticker,), data) if name and valid_format(ticker) else None
+
+
 _HELP = (
-    "Shortlist bot. Commands:\n"
-    "/screen NVDA, LMT — score tickers (seconds), reply with the dashboard\n"
-    "/deep TSLA — score + Claude 10-K research brief (slower)\n"
+    "Shortlist bot. Send a ticker, for example NKE, and tap a button.\n\n"
+    "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
+    "/screen NKE, LULU — quick score in seconds\n"
+    "/recent — open a saved report again\n"
     "/explain 13d — what a term in these reports means\n"
     "/help — this message"
 )
+
+
+def _plain(msg: chat.ChatMessage) -> str:
+    """The text for a refused rich message, with a typed command for each lost button."""
+    lost = [f"/{_TAPS[data[0]]} {data[2:]}" for row in msg.buttons for _, data in row]
+    return "\n\n".join([msg.text, *(["\n".join(lost)] if lost else [])])
 
 
 def _soft_cap(tickers: tuple[str, ...], cap: int) -> tuple[list[str], int]:
@@ -104,23 +143,16 @@ def _no_data_note(missing) -> str:
             f"(FMP/Finnhub/EDGAR) failed. Check the symbol or retry.")
 
 
-def _call_summary(assessments: dict) -> str | None:
-    """Telegram message summarizing each researched name's screening call, or None
-    if none have one. Reuses the report view-model's one-liner."""
-    from .report.viewmodel import call_one_liner
-    lines = []
-    for ticker, rec in assessments.items():
-        one = call_one_liner(rec) if isinstance(rec, dict) else None
-        if one:
-            lines.append(f"• {ticker} — {one}")
-    if not lines:
-        return None
-    return "📊 Screening calls (screen only — not advice)\n" + "\n".join(lines)
+def _company_names() -> dict[str, str]:
+    """{TICKER: company name} from the SEC list (day-cached), or {} when it is not available."""
+    from ..edgar.cik_tickers import build_name_index, load_raw_company_tickers
+    identity = os.environ.get("SEC_IDENTITY", "")
+    return build_name_index(load_raw_company_tickers(identity)) if identity else {}
 
 
 class TelegramBot:
     def __init__(self, notifier, config, *, screen_fn=None, report_fn=None,
-                 research_fn=None, deliver_fn=None, client=None):
+                 research_fn=None, deliver_fn=None, names_fn=None, client=None):
         self.notifier = notifier
         self.config = config
         self.bot_cfg = config.get("bot", {})
@@ -135,6 +167,11 @@ class TelegramBot:
         self._report = report_fn
         self._research = research_fn
         self._deliver = deliver_fn
+        self._names = names_fn or _company_names
+        self.reports_root = (config.get("research") or {}).get("output_root", "research")
+        self._status_id: int | None = None      # the message that becomes the answer (worker only)
+        self._jobs: list[tuple] = []            # waiting and running, under _jobs_lock
+        self._jobs_lock = threading.Lock()
         self._client = client
         self._queue: "queue.Queue" = queue.Queue()
         self._stop = threading.Event()
@@ -185,12 +222,47 @@ class TelegramBot:
             self.notifier.send_message(
                 f"({verb} first {len(kept)}; {dropped} more not run — re-send them)")
 
+    def _start(self, text: str) -> None:
+        msg = chat.status_message(text)
+        self._status_id = self.notifier.send_rich(msg.html)
+        if self._status_id is None:
+            self.notifier.send_message(msg.text)
+
+    def _progress(self, text: str) -> None:
+        if self._status_id is not None:
+            self.notifier.edit_rich(self._status_id, chat.status_message(text).html)
+
+    def _finish(self, msg: chat.ChatMessage) -> None:
+        """Turn the status message into `msg`; send the plain text when that fails."""
+        status, self._status_id = self._status_id, None
+        if status is None or not self.notifier.edit_rich(status, msg.html, msg.buttons):
+            self.notifier.send_message(_plain(msg))
+
+    def _reply(self, msg: chat.ChatMessage) -> None:
+        if self.notifier.send_rich(msg.html, msg.buttons) is None:
+            self.notifier.send_message(_plain(msg))
+
+    def _send_report(self, art, tickers: list[str]) -> None:
+        self._deliver_fn()(self.notifier, png=art.png if len(tickers) > 1 else None, html=art.html,
+                           text=art.text, caption=f"{', '.join(tickers)} · {utc_today()}",
+                           name="-".join([*tickers[:3], utc_today().isoformat()]))
+
+    def _save_report(self, html: str, tickers: list[str]) -> None:
+        try:
+            saved_reports.save(html, tickers, utc_today(), self.reports_root)
+        except (OSError, ValueError) as e:
+            print(f"shortlist-bot: report not saved ({redact_secrets(e)})", file=sys.stderr)
+
     # --- handlers ---
     def _handle(self, cmd: Command) -> None:
         if cmd.name == "screen":
             self._do_screen(cmd.tickers)
         elif cmd.name == "deep":
             self._do_deep(cmd.tickers)
+        elif cmd.name == "choose":
+            self._do_choose(cmd.tickers[0])
+        elif cmd.name == "recent":
+            self._do_recent(cmd.tickers)
         elif cmd.name == "explain":
             self._do_explain(explain_term(cmd.raw))
         elif cmd.name in ("help", "start"):
@@ -219,19 +291,16 @@ class TelegramBot:
         if good is None:
             return
         kept, dropped = _soft_cap(tuple(good), self.max_screen)
-        # "Heard you" feedback. Runs on the WORKER thread (this handler), never the
-        # poll thread — a slow/flaky chat-action POST must not stall getUpdates.
-        self.notifier.send_chat_action("upload_photo")
+        self._start(f"Scoring {', '.join(kept)}…")
         macro = self._fetch_macro(self.config)
         cards = self._screen_fn()(kept, self.sources, self.config, macro=macro)
         present, missing = self._partition_present(cards)
         if present:
             art = self._report_fn()(present, utc_today(), assessments={}, macro=macro)
-            self._deliver_fn()(self.notifier, png=art.png, html=art.html, text=art.text,
-                               caption=_caption(utc_today(), present),
-                               session=utc_today().isoformat())
+            self._finish(chat.screen_message(art.vm))
+            self._send_report(art, [c.ticker for c in present])
         if missing:
-            self.notifier.send_message(_no_data_note(missing))
+            self._send_missing(missing, alone=not present)
         self._send_dropped_note("screened", kept, dropped)
         if fmt_note:
             self.notifier.send_message(fmt_note)
@@ -241,31 +310,53 @@ class TelegramBot:
         if good is None:
             return
         kept, dropped = _soft_cap(tuple(good), self.max_deep)
-        self.notifier.send_message(
-            f"Researching {', '.join(kept)} — this can take several minutes…")
+        names = ", ".join(kept)
+        self._start(f"Researching {names}: getting the data…")
         macro = self._fetch_macro(self.config)
         cards = self._screen_fn()(kept, self.deep_sources, self.config, macro=macro)
         present, missing = self._partition_present(cards)
         if present:
-            _briefs, assessments, researched, note, skipped = self._research_fn()(
+            self._progress(f"Researching {names}: reading the filings. This can take several minutes…")
+            _briefs, assessments, _researched, note, skipped = self._research_fn()(
                 present, self.config, self.bot_cfg,
                 require_passed=False, top_n=len(present), macro=macro)
             art = self._report_fn()(present, utc_today(), assessments=assessments, macro=macro,
                                     notes=[note] if note else None)
-            summary = _call_summary(assessments)
-            if summary:
-                self.notifier.send_message(summary)
-            self._deliver_fn()(self.notifier, png=art.png, html=art.html, text=art.text,
-                               caption=_caption(utc_today(), present),
-                               session=utc_today().isoformat())
-            if skipped:
-                lines = "\n".join(f"• {t}: {why}" for t, why in skipped.items())
-                self.notifier.send_message("⚠️ research unavailable —\n" + lines)
+            self._finish(chat.deep_message(art.vm, skipped, note))
+            self._save_report(art.html, list(assessments))
+            self._send_report(art, [c.ticker for c in present])
         if missing:
-            self.notifier.send_message(_no_data_note(missing))
+            self._send_missing(missing, alone=not present)
         self._send_dropped_note("researched", kept, dropped)
         if fmt_note:
             self.notifier.send_message(fmt_note)
+
+    def _send_missing(self, missing, *, alone: bool) -> None:
+        note = _no_data_note(missing)
+        if alone:
+            self._finish(chat.status_message(note))
+        else:
+            self.notifier.send_message(note)
+
+    def _do_choose(self, ticker: str) -> None:
+        names = self._names()
+        name = names.get(ticker.replace(".", "-"))      # the SEC writes BRK-B
+        self._reply(chat.choice_message(ticker, name, (name is not None) if names else None))
+
+    def _do_recent(self, tickers: tuple[str, ...]) -> None:
+        if not tickers:
+            items = saved_reports.recent(self.reports_root)
+            if items:
+                self._reply(chat.recent_message(items))
+            else:
+                self.notifier.send_message("No saved reports yet. Run /deep first.")
+        for ticker in tickers[:self.max_screen]:
+            path = saved_reports.latest(ticker, self.reports_root)
+            if path is None:
+                self.notifier.send_message(f"No saved report for {ticker}. Run /deep {ticker} first.")
+            else:
+                self.notifier.send_document(path.read_bytes(), f"shortlist-{ticker}-{path.name[:10]}.html",
+                                            f"{ticker} · {path.name[:10]}")
 
     def _do_explain(self, term: str) -> None:
         from .glossary import entry_text, index_text, lookup, suggest
@@ -286,7 +377,18 @@ class TelegramBot:
         try:
             self._handle(cmd)
         except Exception as e:  # noqa: BLE001 — one bad command must not kill the worker
-            self.notifier.send_message(f"⚠️ command failed: {redact_secrets(str(e))}")
+            self._finish_error(f"⚠️ command failed: {redact_secrets(str(e))}")
+
+    def _finish_error(self, text: str) -> None:
+        if self._status_id is None:
+            self.notifier.send_message(text)
+        else:
+            self._finish(chat.status_message(text))
+
+    def _enqueue(self, cmd: Command) -> None:
+        with self._jobs_lock:
+            self._jobs.append((cmd.name, cmd.tickers))
+        self._queue.put(cmd)
 
     def _worker(self) -> None:
         # Drains to the None sentinel ONLY, never short-circuiting on _stop, so commands
@@ -303,6 +405,8 @@ class TelegramBot:
                 self._handle_safely(cmd)
                 self._send_health_alerts()
             finally:
+                with self._jobs_lock:
+                    self._jobs.remove((cmd.name, cmd.tickers))
                 self._queue.task_done()
 
     def _send_health_alerts(self) -> None:
@@ -316,12 +420,28 @@ class TelegramBot:
             print(f"shortlist-bot: health alert failed ({redact_secrets(e)})", file=sys.stderr)
 
     def _dispatch(self, update: dict) -> None:
-        # Poll-thread only: validate + enqueue. NO network here (chat-action lives in the
-        # worker handler) so a slow Telegram never stalls getUpdates.
-        text = allowed_message(update, self.notifier.chat_id)
-        if text is None:
+        # Poll thread only: validate and enqueue. No blocking send here, or a slow Telegram
+        # stalls getUpdates.
+        tap = allowed_tap(update, self.notifier.chat_id)
+        if tap is not None:
+            threading.Thread(target=self.notifier.answer_callback,
+                             args=(tap[0], self._tapped(tap[1])), daemon=True).start()
             return
-        self._queue.put(parse_command(text))
+        text = allowed_message(update, self.notifier.chat_id)
+        if text is not None:
+            self._enqueue(parse_command(text))
+
+    def _tapped(self, data: str) -> str:
+        """Enqueue the job behind a button. Returns the short notice for the user."""
+        cmd = parse_tap(data)
+        if cmd is None:
+            return "This button does not work any more"
+        with self._jobs_lock:
+            if (cmd.name, cmd.tickers) in self._jobs:
+                return "Already running"
+            busy = bool(self._jobs)
+        self._enqueue(cmd)
+        return "Waiting for the current job" if busy else "Started"
 
     def run(self) -> int:
         if not self.notifier.configured():
@@ -337,6 +457,7 @@ class TelegramBot:
         # drop_pending_updates=True clears the server-side backlog in one call; the probe
         # below then just initializes the offset cursor (belt-and-suspenders).
         self.notifier.delete_webhook(drop_pending_updates=True)
+        self.notifier.set_commands(_COMMANDS)      # a failure is logged; the commands still work
         probe = self.notifier.get_updates(offset=-1, timeout=0, client=self._client)
         self._offset = max((u.get("update_id", -1) for u in probe.updates), default=-1) + 1
 

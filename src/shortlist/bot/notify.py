@@ -193,7 +193,7 @@ class DeliveryResult:
 
 
 def deliver(notifier, *, png: bytes | None, html: str | None, text: str, caption: str,
-            session: str) -> DeliveryResult:
+            name: str) -> DeliveryResult:
     """Policy: photo (if any) + document (if any); fall back to a text message on any
     failure, or when nothing else was attached."""
     if not notifier.configured():
@@ -206,7 +206,7 @@ def deliver(notifier, *, png: bytes | None, html: str | None, text: str, caption
             failures.append("photo")
     if html is not None:
         sent_any = True
-        if not notifier.send_document(html.encode("utf-8"), f"shortlist-{session}.html", caption):
+        if not notifier.send_document(html.encode("utf-8"), f"shortlist-{name}.html", caption):
             failures.append("document")
     if (failures or not sent_any) and not notifier.send_message(text):
         failures.append("message")

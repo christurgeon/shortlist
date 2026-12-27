@@ -1,3 +1,5 @@
+import time
+
 from shortlist.bot.telegram import TelegramBot
 from shortlist.bot.notify import PollResult
 
@@ -7,6 +9,7 @@ class FakeNotifier:
         self.chat_id = chat_id
         self.messages = []
         self.actions = []
+        self.answers = []
         self.deleted_webhook = False
         self.token = "T"
     def configured(self): return True
@@ -14,6 +17,8 @@ class FakeNotifier:
     def send_chat_action(self, action="typing"): self.actions.append(action); return True
     def delete_webhook(self, drop_pending_updates=True):
         self.deleted_webhook = True; return True
+    def set_commands(self, commands): self.commands = commands; return False
+    def answer_callback(self, query_id, text=""): self.answers.append((query_id, text)); return True
 
 
 def _upd(uid, text, chat_id=42):
@@ -42,6 +47,7 @@ def test_loop_discards_backlog_then_dispatches_and_stops():
     assert bot._offset == 102
     assert any(m.startswith("Shortlist bot") for m in notifier.messages)
     assert not any("Unknown command" in m for m in notifier.messages)
+    assert [c for c, _ in notifier.commands] == ["deep", "screen", "recent", "explain", "help"]
 
 
 def test_loop_ignores_foreign_chat_no_send():
@@ -116,6 +122,7 @@ def test_worker_survives_handler_exception_and_replies_redacted():
     bot = TelegramBot(notifier, {"bot": {}}, screen_fn=boom_screen,
                       report_fn=lambda *a, **k: None, deliver_fn=lambda *a, **k: None)
     from shortlist.bot.telegram import Command
+    notifier.send_rich = lambda html, buttons=None: None          # rich messages refused
     bot._handle_safely(Command("screen", ("X",), "/screen x"))
     assert any("command failed" in m for m in notifier.messages)
     assert not any("SECRET123" in m for m in notifier.messages)   # token redacted
@@ -155,3 +162,53 @@ def test_a_broken_ledger_never_breaks_the_worker(tmp_path, monkeypatch):
     bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}})
     bot._send_health_alerts()
     assert notifier.messages == []
+
+
+def _tap(data, qid="q1"):
+    return {"update_id": 1, "callback_query": {
+        "id": qid, "data": data, "from": {"id": 42},
+        "message": {"chat": {"id": 42, "type": "private"}}}}
+
+
+def _answers(notifier, n):
+    for _ in range(200):                     # the reply leaves on its own thread
+        if len(notifier.answers) >= n:
+            break
+        time.sleep(0.01)
+    return notifier.answers
+
+
+def test_a_second_tap_for_the_same_job_starts_nothing():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {}})
+    bot._dispatch(_tap("d:NKE", "q1"))
+    _answers(notifier, 1)
+    bot._dispatch(_tap("d:NKE", "q2"))
+    assert _answers(notifier, 2)[1] == ("q2", "Already running")
+    bot._dispatch(_upd(3, "/deep axon"))
+    bot._dispatch(_tap("d:AXON", "q4"))
+    assert _answers(notifier, 3)[2] == ("q4", "Already running")
+    assert bot._queue.qsize() == 2
+
+
+def test_a_job_can_run_again_after_it_ends(monkeypatch):
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {}})
+    ran = []
+    monkeypatch.setattr(bot, "_handle", lambda cmd: ran.append(cmd.name))
+    for _ in range(2):
+        bot._dispatch(_tap("d:NKE"))
+        bot._queue.put(None)
+        bot._worker()
+    assert ran == ["deep", "deep"]
+
+
+def test_a_foreign_or_bad_tap_starts_nothing():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {}})
+    foreign = _tap("d:NKE")
+    foreign["callback_query"]["from"]["id"] = 99
+    bot._dispatch(foreign)
+    bot._dispatch(_tap("d:../../x"))
+    assert _answers(notifier, 1) == [("q1", "This button does not work any more")]
+    assert bot._queue.empty()

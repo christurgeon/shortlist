@@ -72,25 +72,25 @@ class _Fake:
 
 def test_deliver_sequences_photo_then_document():
     f = _Fake()
-    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", session="2026-06-04")
+    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", name="2026-06-04")
     assert f.calls == ["photo", "doc"] and res.configured and res.all_ok
 
 
 def test_deliver_doc_failure_falls_back_to_message():
     f = _Fake(doc=False)
-    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", session="x")
+    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", name="x")
     assert "msg" in f.calls and not res.all_ok and "document" in " ".join(res.failures)
 
 
 def test_deliver_photo_failure_still_sends_doc_and_message():
     f = _Fake(photo=False)
-    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", session="x")
+    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", name="x")
     assert f.calls == ["photo", "doc", "msg"] and "photo" in res.failures
 
 
 def test_deliver_unconfigured_does_nothing():
     f = _Fake(configured=False)
-    res = deliver(f, png=None, html="<h>", text="t", caption="c", session="x")
+    res = deliver(f, png=None, html="<h>", text="t", caption="c", name="x")
     assert f.calls == [] and not res.configured and not res.all_ok
 
 
@@ -133,13 +133,13 @@ def test_429_exhausts_retries_and_returns_false(monkeypatch):
 
 def test_deliver_skips_document_when_html_none():
     f = _Fake()
-    res = deliver(f, png=b"x", html=None, text="t", caption="c", session="x")
+    res = deliver(f, png=b"x", html=None, text="t", caption="c", name="x")
     assert f.calls == ["photo"] and res.all_ok        # no doc, no fallback msg
 
 
 def test_deliver_sends_message_when_nothing_attached():
     f = _Fake()
-    res = deliver(f, png=None, html=None, text="t", caption="c", session="x")
+    res = deliver(f, png=None, html=None, text="t", caption="c", name="x")
     assert f.calls == ["msg"] and res.all_ok
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from shortlist.bot.telegram import parse_command, allowed_message
+from shortlist.bot.telegram import allowed_message, allowed_tap, parse_command, parse_tap
 
 
 def test_parse_screen_splits_comma_and_space_uppercases_dedupes():
@@ -64,3 +64,35 @@ def test_explain_term_preserves_multiword_and_case():
 @pytest.mark.parametrize("name", ["add", "thesis", "hold", "remove", "sold", "portfolio"])
 def test_the_holdings_commands_are_gone(name):
     assert parse_command(f"/{name} NVDA").name == "unknown"
+
+
+def test_a_single_ticker_without_a_command_asks_what_to_do():
+    c = parse_command(" nke ")
+    assert (c.name, c.tickers) == ("choose", ("NKE",))
+    assert parse_command("help").name == "help"
+    assert parse_command("/wat").name == "unknown"
+    assert parse_command("HELLOWORLD").name == "unknown"
+
+
+def _tap(data="d:NKE", *, user=42, chat=42, kind="private"):
+    return {"callback_query": {"id": "q1", "data": data, "from": {"id": user},
+                               "message": {"chat": {"id": chat, "type": kind}}}}
+
+
+def test_a_tap_passes_the_same_allowlist_as_a_message():
+    assert allowed_tap(_tap(), "42") == ("q1", "d:NKE")
+    for bad in (_tap(user=99), _tap(chat=99), _tap(kind="group"), {"callback_query": {}},
+                {"callback_query": "x"}, {"message": {}}):
+        assert allowed_tap(bad, "42") is None
+    assert allowed_tap(_tap(), None) is None
+
+
+@pytest.mark.parametrize("data, name", [("s:NKE", "screen"), ("d:BRK.B", "deep"), ("r:NKE", "recent")])
+def test_a_tap_becomes_a_command(data, name):
+    c = parse_tap(data)
+    assert (c.name, c.tickers) == (name, (data[2:],))
+
+
+@pytest.mark.parametrize("data", ["d:../../x", "x:NKE", "d:", "", "NKE", "d:nke", "d:NKE,AXON"])
+def test_bad_button_data_is_no_command(data):
+    assert parse_tap(data) is None
