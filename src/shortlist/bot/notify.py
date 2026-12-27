@@ -50,6 +50,12 @@ def _utf16_prefix(text: str, size: int) -> str:
     return next(_chunks(text, size), "")
 
 
+def _markup(buttons) -> dict:
+    """An inline keyboard from rows of (label, callback data)."""
+    return {"inline_keyboard": [[{"text": label, "callback_data": data} for label, data in row]
+                                for row in buttons or []]}
+
+
 class TelegramNotifier:
     """One-shot Telegram transport. configured() is the exit-code discriminator.
     Each send returns bool and redacts its own exceptions (the URL embeds the token)."""
@@ -65,8 +71,12 @@ class TelegramNotifier:
         return bool(self.token and self.chat_id)
 
     def _post(self, method: str, *, _client: httpx.Client | None = None, **kwargs) -> bool:
+        return self._call(method, _client=_client, **kwargs) is not None
+
+    def _call(self, method: str, *, _client: httpx.Client | None = None, **kwargs) -> dict | None:
+        """The parsed response body, or None when the call failed."""
         if not self.configured():
-            return False
+            return None
         c = _client or self._client or httpx.Client(timeout=30.0)
         owns = _client is None and self._client is None
         url = _API.format(token=self.token, method=method)
@@ -83,11 +93,16 @@ class TelegramNotifier:
                     # URL, which embeds the token.
                     print(f"telegram {method} failed: HTTP {resp.status_code} "
                           f"{redact_secrets(resp.text[:200])}", file=sys.stderr)
-                return resp.status_code == 200
-            return False
+                    return None
+                try:
+                    body = resp.json()
+                except ValueError:
+                    body = None
+                return body if isinstance(body, dict) else {}
+            return None
         except Exception as e:  # noqa: BLE001
             print(f"telegram {method} failed: {redact_secrets(str(e))}", file=sys.stderr)
-            return False
+            return None
         finally:
             if owns:
                 c.close()
@@ -118,6 +133,26 @@ class TelegramNotifier:
         return self._post("sendDocument",
                           data={"chat_id": self.chat_id, "caption": _utf16_prefix(caption, _CAPTION_CAP)},
                           files={"document": (filename, data, "text/html")})
+
+    def send_rich(self, html: str, buttons=None) -> int | None:
+        """The id of the new message, or None when Telegram refused it."""
+        body = self._call("sendRichMessage", json={
+            "chat_id": self.chat_id, "rich_message": {"html": html}, "reply_markup": _markup(buttons)})
+        result = (body or {}).get("result")
+        return result.get("message_id") if isinstance(result, dict) else None
+
+    def edit_rich(self, message_id: int, html: str, buttons=None) -> bool:
+        return self._post("editMessageText", json={
+            "chat_id": self.chat_id, "message_id": message_id, "rich_message": {"html": html},
+            "reply_markup": _markup(buttons)})
+
+    def answer_callback(self, query_id: str, text: str = "") -> bool:
+        """Stops the loading sign on a tapped button; `text` shows as a short notice."""
+        return self._post("answerCallbackQuery", json={"callback_query_id": query_id, "text": text})
+
+    def set_commands(self, commands: list[tuple[str, str]]) -> bool:
+        return self._post("setMyCommands", json={
+            "commands": [{"command": c, "description": d} for c, d in commands]})
 
     def get_updates(self, offset: int, timeout: int, client: httpx.Client) -> PollResult:
         """Long-poll getUpdates on a CALLER-OWNED client whose read timeout must

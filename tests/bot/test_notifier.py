@@ -1,3 +1,5 @@
+import json
+
 import httpx
 from shortlist.bot.notify import TelegramNotifier, deliver
 
@@ -242,3 +244,46 @@ def test_send_message_reuses_one_client_across_chunks(monkeypatch):
     n = TelegramNotifier("T", "42")                  # no injected client
     assert n.send_message("x" * 9000) is True        # 3 chunks
     assert len(created) == 1                         # one client for the whole message
+
+
+def _api(sent, *, status=200, result=None):
+    def handler(request):
+        sent.append((request.url.path.rsplit("/", 1)[1], json.loads(request.read())))
+        return httpx.Response(status, json={"ok": status == 200, "result": result})
+    return TelegramNotifier("SECRET", "42", max_retries=0,
+                            client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+_ROWS = [[("Full research", "d:NKE")]]
+_MARKUP = {"inline_keyboard": [[{"text": "Full research", "callback_data": "d:NKE"}]]}
+
+
+def test_send_rich_returns_the_message_id():
+    sent = []
+    assert _api(sent, result={"message_id": 7}).send_rich("<p>x</p>", _ROWS) == 7
+    assert sent == [("sendRichMessage", {"chat_id": "42", "rich_message": {"html": "<p>x</p>"},
+                                         "reply_markup": _MARKUP})]
+
+
+def test_edit_rich_replaces_the_text_and_the_buttons():
+    sent = []
+    assert _api(sent, result={"message_id": 7}).edit_rich(7, "<p>y</p>") is True
+    assert sent == [("editMessageText", {"chat_id": "42", "message_id": 7,
+                                         "rich_message": {"html": "<p>y</p>"},
+                                         "reply_markup": {"inline_keyboard": []}})]
+
+
+def test_a_refused_rich_message_is_reported_without_the_token(capsys):
+    n = _api([], status=400)
+    assert n.send_rich("<bad>") is None and n.edit_rich(7, "<bad>") is False
+    err = capsys.readouterr().err
+    assert "sendRichMessage failed: HTTP 400" in err and "SECRET" not in err
+
+
+def test_answer_callback_and_set_commands():
+    sent = []
+    n = _api(sent, result=True)
+    assert n.answer_callback("q1", "Already running") and n.set_commands([("deep", "Full research")])
+    assert sent == [
+        ("answerCallbackQuery", {"callback_query_id": "q1", "text": "Already running"}),
+        ("setMyCommands", {"commands": [{"command": "deep", "description": "Full research"}]})]
