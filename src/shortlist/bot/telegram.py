@@ -353,11 +353,12 @@ class TelegramBot:
             return
         kept, dropped = _soft_cap(tuple(good), self.max_screen)
         self._start(f"Scoring {', '.join(kept)}…")
+        day = utc_today()               # of the data, also when midnight passes
         macro = self._fetch_macro(self.config)
         cards = self._screen_fn()(kept, self.sources, self.config, macro=macro)
         present, missing = self._partition_present(cards)
         if present:
-            art = self._report_fn()(present, utc_today(), assessments={}, macro=macro)
+            art = self._report_fn()(present, day, assessments={}, macro=macro)
             self._finish(chat.screen_message(art.vm))
             self._send_report(art, [c.ticker for c in present])
         if missing:
@@ -373,6 +374,7 @@ class TelegramBot:
         kept, dropped = _soft_cap(tuple(good), self.max_deep)
         names = ", ".join(kept)
         self._start(f"Researching {names}: getting the data…")
+        day = utc_today()
         macro = self._fetch_macro(self.config)
         cards = self._screen_fn()(kept, self.deep_sources, self.config, macro=macro)
         present, missing = self._partition_present(cards)
@@ -381,7 +383,7 @@ class TelegramBot:
             _briefs, assessments, _researched, note, skipped = self._research_fn()(
                 present, self.config, self.bot_cfg,
                 require_passed=False, top_n=len(present), macro=macro)
-            art = self._report_fn()(present, utc_today(), assessments=assessments, macro=macro,
+            art = self._report_fn()(present, day, assessments=assessments, macro=macro,
                                     notes=[note] if note else None)
             self._save_report(art.html, list(assessments))
             try:
@@ -440,13 +442,12 @@ class TelegramBot:
         try:
             self._handle(cmd)
         except Exception as e:  # noqa: BLE001 — one bad command must not kill the worker
-            self._finish_error(f"⚠️ command failed: {redact_secrets(str(e))}")
-
-    def _finish_error(self, text: str) -> None:
-        if self._status_id is None:
-            self.notifier.send_message(text)
-        else:
-            self._finish(chat.status_message(text))
+            print(f"shortlist-bot: /{cmd.name} failed ({type(e).__name__}: {redact_secrets(e)})",
+                  file=sys.stderr)
+            if cmd.name in _JOBS:
+                self._finish(chat.failed_message(cmd.name, self._kept(cmd.name, cmd.tickers)))
+            else:
+                self.notifier.send_message(f"I could not finish /{cmd.name}. Try again.")
 
     def _worker(self) -> None:
         """Answers quick commands, and opens the status message of each saved job (an int)."""

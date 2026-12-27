@@ -79,8 +79,8 @@ each lost button, except the reminder.
 - An answer is saved before it is sent. If Telegram is not reachable, the bot sends it later, for one day,
   without new research. The HTML report is not sent again: use `/recent TICKER`.
 - Messages that arrive while the bot is off run at the next start. The first start with a new file drops them.
-- "Remind me after earnings" appears when the next results date is known. The day after that date the bot sends
-  one message with a "Full research" button. It never starts the research by itself.
+- "Remind me after earnings" appears when a data service gives an expected results date. Companies can move it.
+  The day after that date the bot sends one message with a "Full research" button. It never starts the research by itself.
 - A damaged file is moved to `<file>.damaged`, and the bot tells you that the waiting requests are lost. If the bot cannot use the
   file (for example, a full disk), it says so and tries again after 15 minutes.
 

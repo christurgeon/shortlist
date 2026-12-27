@@ -61,6 +61,10 @@ CODE_LABELS = {
 }
 
 
+PLAN_AGAINST_BUY = ("The price is above the “buy below” value, so the plan itself does not support a "
+                    "buy now.")
+
+
 def code_label(code: str) -> str:
     return CODE_LABELS.get(code, code)
 

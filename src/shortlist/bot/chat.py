@@ -2,6 +2,7 @@
 Telegram rich HTML and as the plain text that replaces it when the rich send fails."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html import escape as _escape
@@ -92,29 +93,51 @@ class _Fold:
 _Block = _Heading | _Para | _Table | _Fold
 
 
+_CUT = "More in the report."
+_THIN = "This score uses little data"
+_MODEL_WRONG = "The model's own call was wrong if"
+
+
 def _message(blocks: list[_Block], buttons: Buttons | None = None) -> ChatMessage:
     text = "\n\n".join(b.plain() for b in blocks)
     while len(html := "".join(b.html() for b in blocks)) > _HTML_CAP:
-        longest = max((b for b in blocks if isinstance(b, _Fold) and b.items),
+        longest = max((b for b in blocks if isinstance(b, _Fold) and b.items and b.items != [_CUT]),
                       key=lambda b: len(b.html()), default=None)
         if longest is None:
             break
-        longest.items.pop()
+        if longest.items[-1] == _CUT:
+            longest.items.pop()
+        longest.items[-1:] = [_CUT]
     return ChatMessage(html, text, buttons or [])
 
 
 def _warnings(ld: LeaderVM) -> list[str]:
     """Gates, warning flags and the red flags of the filing, as the report's Warnings card."""
     found = ld.assessment.red_flags if ld.assessment else []
-    return ([plain.code_label(c) for c in (*ld.gates, *ld.flags) if c not in plain.NEUTRAL_FLAGS]
+    return ([f"⛔ {plain.code_label(c)}" for c in ld.gates]
+            + [plain.code_label(c) for c in ld.flags if c not in plain.NEUTRAL_FLAGS]
+            + [_THIN] * ld.thin
             + [f"From the filing: {f.claim}{' (unverified)' if f.status == 'unverified' else ''}"
                for f in found])
 
 
-def _notices(a: AssessmentVM) -> list[str]:
+def _plain_codes(text: str) -> str:
+    """`text` with each gate or flag name as its plain label."""
+    return re.sub(r"\b[a-z0-9]+(?:_[a-z0-9]+)+\b",
+                  lambda m: f"“{plain.CODE_LABELS[m[0]]}”" if m[0] in plain.CODE_LABELS else m[0], text)
+
+
+def _notices(ld: LeaderVM, a: AssessmentVM) -> list[str]:
     """What limits the call. Open text: the reader must not need a tap to see it."""
     from ..research.models import stub_sections_note
     lead, out = a.lead, []
+    if lead.change.startswith("Changed"):
+        out.append(lead.change)
+    if lead.plan is not None and lead.stance in ("BUY", "STRONG_BUY"):
+        price = ld.metrics.price if is_finite_number(ld.metrics.price) else lead.plan.price
+        value = lead.plan.base.value
+        if price is not None and value is not None and price > value:
+            out.append(plain.PLAN_AGAINST_BUY)
     if lead.decided and a.call_stance and a.call_stance != lead.stance:
         out.append(f"The call from the filings only is {a.call_label}. The two calls differ.")
     if not lead.decided and a.decision is not None:
@@ -143,8 +166,11 @@ def _numbers(ld: LeaderVM) -> _Fold:
         from ..research.reverse_dcf import rate_text
         rate = rate_text(m.implied_growth.rate, decimals=0).replace("-", "−")
         rows.append(("Cash growth that the price needs", f"{rate} a year"))
-    if "fcf_yield" not in ld.masked:
-        add("Cash made, as a share of the price", m.fcf_yield, "pct")
+    cash = "Cash made, as a share of the price"
+    if "fcf_yield" in ld.masked:
+        rows.append((cash, "does not fit this type of company"))
+    else:
+        add(cash, m.fcf_yield, "pct")
     add("Years of earnings to repay debt", m.net_debt_to_ebitda, "num")
     return _Fold("The numbers", table=_Table(rows))
 
@@ -153,21 +179,24 @@ def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None
     a = ld.assessment
     lead = a.lead if a else None
     price = ld.metrics.price
-    facts = [f"${price:,.2f}"] if price is not None and is_finite_number(price) else []
+    facts = [f"${price:,.2f}"] if price is not None and is_finite_number(price) else ["no price"]
     facts.append(vm.session.isoformat())
     warnings = _warnings(ld)
     tail = [_Fold(f"Warnings ({len(warnings)})", warnings)] if warnings else []
     if a is None or lead is None or not lead.stance:
-        why = skipped.get(ld.ticker) or note or "the research gave no call"
-        return [_Heading(f"{ld.ticker}: no call"), _Para(" · ".join(facts)),
-                _Para(f"Research not available: {why}"), *tail, _numbers(ld)]
+        why = skipped.get(ld.ticker) or note
+        text = (f"Research not available: {why}" if why else
+                "The research gave no call." + " Read the report." * (a is not None))
+        return [_Heading(f"{ld.ticker}: no call"), _Para(" · ".join(facts)), _Para(text),
+                *[_Para(x) for x in (_notices(ld, a) if a else [])], *tail, _numbers(ld)]
     if lead.conviction:
         facts.insert(0, f"{lead.conviction.title()} confidence")
     out: list[_Block] = [_Heading(f"{ld.ticker}: {lead.label}"), _Para(" · ".join(facts)),
-                         _Para(lead.rule or plain.STANCE_MEANING.get(lead.stance, ""))]
+                         _Para(_plain_codes(lead.rule) or plain.STANCE_MEANING.get(lead.stance, ""))]
     if lead.exits:
-        out.append(_Para(lead.exits[0], label="Wrong if:"))
-    out += [_Para(x) for x in _notices(a)]
+        # After a rule replaced the call, the exits still belong to the model's own call.
+        out.append(_Para(lead.exits[0], label=f"{_MODEL_WRONG}:" if lead.rule else "Wrong if:"))
+    out += [_Para(x) for x in _notices(ld, a)]
     own = "The model's own reason: " if lead.rule and lead.reason else ""
     why = [own + lead.reason] if lead.reason else []
     why += [f"{'For' if d == 'supports' else 'Against'}: {text}" for d, text in lead.changes]
@@ -175,7 +204,8 @@ def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None
         out.append(_Fold("Why", why))
     out += tail
     out.append(_numbers(ld))
-    watch = list(lead.events) + [f"Also wrong if: {x}" for x in lead.exits[1:]]
+    watch = list(lead.events) + [f"{_MODEL_WRONG if lead.rule else 'Also wrong if'}: {x}"
+                                 for x in lead.exits[1:]]
     if watch:
         out.append(_Fold("What to watch next", watch))
     return out
@@ -244,8 +274,8 @@ def failed_message(name: str, tickers: list[str]) -> ChatMessage:
 
 
 def reminder_message(ticker: str, day: date) -> ChatMessage:
-    return _message([_Para(f"{ticker}: the company planned to report results on {day}. Your last "
-                           "research can be out of date.")], [[("Full research", f"d:{ticker}")]])
+    return _message([_Para(f"{ticker}: results were expected about {day}. Check that they are "
+                           "out before you start the research again.")], [[("Full research", f"d:{ticker}")]])
 
 
 def status_message(text: str) -> ChatMessage:

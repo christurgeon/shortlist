@@ -712,8 +712,7 @@ def _plan_html(h, ld) -> str:
         for c, label, cls in cases)
     over = price > plan.base.value
     if buy:
-        verdict = ("The price is above the “buy below” value, so the plan itself does not support a "
-                   "buy now." if over else "The price is not above the “buy below” value.")
+        verdict = plain.PLAN_AGAINST_BUY if over else "The price is not above the “buy below” value."
     else:
         verdict = ("The price is above the “as expected” value." if over else
                    "The price is not above the “as expected” value, but the call is not to buy.")

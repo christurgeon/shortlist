@@ -420,7 +420,7 @@ def test_a_command_that_fails_replaces_its_status_message(tmp_path):
     bot, _ = _answering_bot(tmp_path)
     bot._research = lambda *a, **k: 1 / 0
     bot._handle_safely(Command("deep", ("NKE",), ""))
-    assert "command failed" in bot.notifier.rich[-1] and bot.notifier.messages == []
+    assert "I could not finish /deep for NKE." in bot.notifier.rich[-1] and bot.notifier.messages == []
     bot._handle_safely(Command("help", (), "/help"))
     assert bot.notifier.messages                     # the next command starts clean
 
@@ -479,4 +479,19 @@ def test_a_chat_message_that_cannot_be_built_does_not_lose_the_report(tmp_path, 
     bot._handle_safely(Command("deep", ("NKE",), ""))
     assert [d for _, d in bot.notifier.documents] == [b"<REPORT>"]
     assert list(tmp_path.glob("NKE/*.report.html"))
-    assert "command failed" in bot.notifier.rich[-1]
+    assert "I could not finish /deep for NKE." in bot.notifier.rich[-1]
+
+
+def test_the_report_has_the_day_of_the_data_when_midnight_passes(tmp_path, monkeypatch):
+    from datetime import date
+    bot, _ = _answering_bot(tmp_path)
+    now, made = [date(2027, 1, 1)], []
+    monkeypatch.setattr("shortlist.bot.telegram.utc_today", lambda: now[0])
+    research, report = bot._research_fn(), bot._report_fn()
+    def past_midnight(*a, **k):
+        now[0] = date(2027, 1, 2)
+        return research(*a, **k)
+    bot._research = past_midnight
+    bot._report = lambda cards, day, **k: made.append(day) or report(cards, day, **k)
+    bot._handle(Command("deep", ("NKE",), ""))
+    assert made == [date(2027, 1, 1)]
