@@ -93,6 +93,6 @@ def test_a_tap_becomes_a_command(data, name):
     assert (c.name, c.tickers) == (name, (data[2:],))
 
 
-@pytest.mark.parametrize("data", ["d:../../x", "x:NKE", "d:", "", "NKE", "d:nke", "d:NKE,AXON"])
+@pytest.mark.parametrize("data", ["d:../../x", "x:NKE", "d:", "", "NKE", "d:nke", "d:NKE,AXON", "d:NKE\n"])
 def test_bad_button_data_is_no_command(data):
     assert parse_tap(data) is None

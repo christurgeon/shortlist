@@ -470,3 +470,13 @@ def test_a_bare_ticker_works_without_the_company_list(tmp_path):
     bot._names = dict
     bot._handle(Command("choose", ("NKE",), "nke"))
     assert len(bot.notifier.buttons[0]) == 2
+
+
+def test_a_chat_message_that_cannot_be_built_does_not_lose_the_report(tmp_path, monkeypatch):
+    from shortlist.bot import chat
+    bot, _ = _answering_bot(tmp_path)
+    monkeypatch.setattr(chat, "deep_message", lambda *a: 1 / 0)
+    bot._handle_safely(Command("deep", ("NKE",), ""))
+    assert [d for _, d in bot.notifier.documents] == [b"<REPORT>"]
+    assert list(tmp_path.glob("NKE/*.report.html"))
+    assert "command failed" in bot.notifier.rich[-1]

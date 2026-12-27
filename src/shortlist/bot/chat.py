@@ -8,7 +8,7 @@ from html import escape as _escape
 from .._util import is_finite_number
 from .report import plain
 from .report.sections import _VALUE_TEXT
-from .report.viewmodel import LeaderVM, ReportVM
+from .report.viewmodel import AssessmentVM, LeaderVM, ReportVM
 
 _HTML_CAP = 32000        # Telegram allows 32768 characters
 DISCLAIMER = "Screening only, not advice"
@@ -103,7 +103,27 @@ def _message(blocks: list[_Block], buttons: Buttons | None = None) -> ChatMessag
 
 
 def _warnings(ld: LeaderVM) -> list[str]:
-    return [plain.code_label(c) for c in (*ld.gates, *ld.flags) if c not in plain.NEUTRAL_FLAGS]
+    """Gates, warning flags and the red flags of the filing, as the report's Warnings card."""
+    found = ld.assessment.red_flags if ld.assessment else []
+    return ([plain.code_label(c) for c in (*ld.gates, *ld.flags) if c not in plain.NEUTRAL_FLAGS]
+            + [f"From the filing: {f.claim}{' (unverified)' if f.status == 'unverified' else ''}"
+               for f in found])
+
+
+def _notices(a: AssessmentVM) -> list[str]:
+    """What limits the call. Open text: the reader must not need a tap to see it."""
+    from ..research.models import stub_sections_note
+    lead, out = a.lead, []
+    if lead.decided and a.call_stance and a.call_stance != lead.stance:
+        out.append(f"The call from the filings only is {a.call_label}. The two calls differ.")
+    if not lead.decided and a.decision is not None:
+        out.append(f"{a.decision.text} This is the filings-only call.")
+    out += [x for label, xs in lead.more if label == "Gaps" for x in xs]
+    if not lead.decided and a.call_decided_without:
+        out.append(f"Decided without: {'; '.join(a.call_decided_without)}.")
+    if a.stub_sections:
+        out.append(stub_sections_note(a.stub_sections))
+    return out
 
 
 def _numbers(ld: LeaderVM) -> _Fold:
@@ -112,6 +132,7 @@ def _numbers(ld: LeaderVM) -> _Fold:
 
     def add(label: str, value: float | None, fmt: str) -> None:
         if value is None or not is_finite_number(value):
+            rows.append((label, "no data"))
             return
         lost = fmt in ("price", "num") and value < 0        # a loss is not a low price for profit
         rows.append((label, plain.NOT_USEFUL if lost else _VALUE_TEXT[fmt](value)))
@@ -145,10 +166,7 @@ def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None
                          _Para(lead.rule or plain.STANCE_MEANING.get(lead.stance, ""))]
     if lead.exits:
         out.append(_Para(lead.exits[0], label="Wrong if:"))
-    gaps = [x for label, xs in lead.more if label == "Gaps" for x in xs]
-    if not lead.decided and a.call_decided_without:
-        gaps.append(f"Decided without: {'; '.join(a.call_decided_without)}.")
-    out += [_Para(x) for x in gaps]
+    out += [_Para(x) for x in _notices(a)]
     own = "The model's own reason: " if lead.rule and lead.reason else ""
     why = [own + lead.reason] if lead.reason else []
     why += [f"{'For' if d == 'supports' else 'Against'}: {text}" for d, text in lead.changes]
@@ -164,9 +182,12 @@ def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None
 
 def deep_message(vm: ReportVM, skipped: dict[str, str], note: str | None) -> ChatMessage:
     """The /deep answer. `skipped` and `note` come from `research_phase`."""
+    called = any(ld.assessment and ld.assessment.lead.stance for ld in vm.leaders)
     blocks: list[_Block] = []
     for ld in vm.leaders:
-        blocks += _stock(vm, ld, skipped, note)
+        blocks += _stock(vm, ld, skipped, None if called else note)
+    if called and note:
+        blocks.append(_Para(note))
     blocks.append(_Para(DISCLAIMER, muted=True))
     one = len(vm.leaders) == 1
     return _message(blocks, [[("Run again" if one else f"Run again: {ld.ticker}", f"d:{ld.ticker}")]

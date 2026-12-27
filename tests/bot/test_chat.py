@@ -3,7 +3,7 @@ import re
 from factories import leader_vm, report_vm
 from shortlist.bot import chat
 from shortlist.bot.report import plain
-from shortlist.bot.report.viewmodel import AssessmentVM, MetricsVM
+from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, MetricsVM
 from shortlist.research.decision import DecisionSection, Point
 from shortlist.research.models import ScreeningCall
 
@@ -52,13 +52,13 @@ def test_the_plain_text_has_the_same_facts_and_no_tags():
     assert "<" not in m.text
 
 
-def test_the_numbers_table_is_short_and_omits_missing_values():
+def test_the_numbers_table_is_short_and_never_prints_none():
     full = MetricsVM(price=1.0, pe_ttm=27.0, pe_median_5y=30.0, fcf_yield=0.05,
                      net_debt_to_ebitda=1.5, revenue_cagr=0.1)
     m = chat.deep_message(report_vm([_nke(_decided(), metrics=full)]), {}, None)
     assert m.html.count("<tr>") <= 5 and "45 of 100" in m.html and "5%" in m.html
     bare = chat.deep_message(report_vm([_nke(_decided(), metrics=MetricsVM())]), {}, None)
-    assert bare.html.count("<tr>") == 1 and "None" not in bare.html
+    assert bare.html.count("<tr>") <= 5 and "None" not in bare.html
 
 
 def test_an_unscored_stock_never_shows_a_score():
@@ -148,3 +148,49 @@ def test_choice_without_the_list_offers_both():
 def test_recent_has_one_button_for_each_report():
     m = chat.recent_message([("NKE", "2026-12-26"), ("AXON", "2026-12-25")])
     assert m.buttons == [[("NKE · 2026-12-26", "r:NKE")], [("AXON · 2026-12-25", "r:AXON")]]
+
+
+def _filings_only(stance="BUY", **over):
+    return AssessmentVM(**{"call_stance": stance, "call_label": stance.title(),
+                           "call_conviction": "MEDIUM", "call_rationale": "Cheap.", **over})
+
+
+def _open_text(assessment, note=None):
+    return _visible(chat.deep_message(report_vm([_nke(assessment)]), {}, note).html)
+
+
+def test_a_failed_decision_step_is_visible():
+    a = _filings_only(decision=DecisionSection("unavailable", "The decision was unavailable."))
+    assert "The decision was unavailable. This is the filings-only call." in _open_text(a)
+
+
+def test_a_time_limit_is_visible_when_a_call_exists():
+    note = "research stopped: phase budget 2800s exceeded"
+    m = chat.deep_message(report_vm([_nke(_decided()), _nke(_decided(), ticker="AXON")]), {}, note)
+    assert _visible(m.html).count(note) == 1
+    assert _open_text(None, note).count(note) == 1
+
+
+def test_filing_text_that_the_model_never_saw_is_visible():
+    assert "Not extracted from the 10-K: Item 7" in _open_text(_filings_only(stub_sections=["Item 7"]))
+
+
+def test_red_flags_from_the_filing_are_warnings():
+    a = _filings_only(red_flags=[FindingVM(claim="Auditor resigned", status="verified"),
+                                 FindingVM(claim="Odd sales", status="unverified")])
+    m = chat.deep_message(report_vm([_nke(a, flags=["value_trap"])]), {}, None)
+    assert "<summary>Warnings (3)</summary>" in m.html
+    assert "From the filing: Auditor resigned</li>" in m.html
+    assert "From the filing: Odd sales (unverified)</li>" in m.html
+
+
+def test_two_calls_that_differ_are_visible():
+    a = _decided("HOLD")
+    a.call_stance, a.call_label = "BUY", "Buy"
+    assert "The call from the filings only is Buy. The two calls differ." in _open_text(a)
+    assert "filings only" not in _open_text(_decided())
+
+
+def test_a_missing_price_ratio_says_no_data():
+    m = chat.deep_message(report_vm([_nke(_decided(), metrics=MetricsVM())]), {}, None)
+    assert "<td>Price for $1 of yearly profit</td><td>no data</td>" in m.html

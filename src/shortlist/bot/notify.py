@@ -164,7 +164,9 @@ class TelegramNotifier:
             return PollResult(0, [])
         url = _API.format(token=self.token, method="getUpdates")
         try:
-            resp = client.post(url, json={"offset": offset, "timeout": timeout})
+            resp = client.post(url, json={
+                "offset": offset, "timeout": timeout,
+                "allowed_updates": ["message", "callback_query"]})
             if resp.status_code == 200:
                 return PollResult(200, resp.json().get("result", []))
             return PollResult(resp.status_code, [])

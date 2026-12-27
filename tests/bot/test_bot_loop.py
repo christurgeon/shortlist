@@ -212,3 +212,13 @@ def test_a_foreign_or_bad_tap_starts_nothing():
     bot._dispatch(_tap("d:../../x"))
     assert _answers(notifier, 1) == [("q1", "This button does not work any more")]
     assert bot._queue.empty()
+
+
+def test_a_tap_for_a_stock_in_a_longer_job_starts_nothing():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {}})
+    bot._dispatch(_upd(3, "/deep nke, lulu"))
+    bot._dispatch(_tap("d:LULU"))
+    assert _answers(notifier, 1) == [("q1", "Already running")]
+    bot._dispatch(_tap("s:LULU", "q2"))
+    assert _answers(notifier, 2)[1] == ("q2", "Waiting for the current job")

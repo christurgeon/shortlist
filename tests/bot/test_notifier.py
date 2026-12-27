@@ -287,3 +287,10 @@ def test_answer_callback_and_set_commands():
     assert sent == [
         ("answerCallbackQuery", {"callback_query_id": "q1", "text": "Already running"}),
         ("setMyCommands", {"commands": [{"command": "deep", "description": "Full research"}]})]
+
+
+def test_get_updates_asks_for_button_taps():
+    sent = []
+    n = _api(sent, result=[])
+    n.get_updates(offset=0, timeout=0, client=n._client)
+    assert sent[0][1]["allowed_updates"] == ["message", "callback_query"]

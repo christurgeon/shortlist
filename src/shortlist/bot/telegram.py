@@ -322,9 +322,11 @@ class TelegramBot:
                 require_passed=False, top_n=len(present), macro=macro)
             art = self._report_fn()(present, utc_today(), assessments=assessments, macro=macro,
                                     notes=[note] if note else None)
-            self._finish(chat.deep_message(art.vm, skipped, note))
             self._save_report(art.html, list(assessments))
-            self._send_report(art, [c.ticker for c in present])
+            try:
+                self._finish(chat.deep_message(art.vm, skipped, note))
+            finally:                        # the paid research reaches the user in each case
+                self._send_report(art, [c.ticker for c in present])
         if missing:
             self._send_missing(missing, alone=not present)
         self._send_dropped_note("researched", kept, dropped)
@@ -437,7 +439,7 @@ class TelegramBot:
         if cmd is None:
             return "This button does not work any more"
         with self._jobs_lock:
-            if (cmd.name, cmd.tickers) in self._jobs:
+            if any(name == cmd.name and set(cmd.tickers) <= set(tickers) for name, tickers in self._jobs):
                 return "Already running"
             busy = bool(self._jobs)
         self._enqueue(cmd)
