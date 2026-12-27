@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from factories import leader_vm, report_vm
 from shortlist.bot import chat
 from shortlist.bot.report import plain
+from shortlist.bot.report.sections import render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, MetricsVM
 from shortlist.research.decision import DecisionSection, Point
 from shortlist.research.models import ScreeningCall, stub_sections_note
@@ -261,3 +262,16 @@ def test_a_fold_that_is_cut_says_so_and_is_never_empty():
 def test_the_reminder_does_not_state_an_estimate_as_a_fact():
     m = chat.reminder_message("NKE", date(2027, 3, 18))
     assert "expected about 2027-03-18" in m.text and "planned" not in m.text
+
+
+def test_the_report_does_not_present_the_exits_of_a_replaced_call_as_its_own():
+    clamped = {"stance_clamped": True, "model_stance": "BUY", "clamp_note": "value_trap"}
+    def html(a):
+        return render_html_body(report_vm([_nke(a)])).replace("&#x27;", "'")
+    assert "What would prove the model's own call wrong" in html(_decided("HOLD", **clamped))
+    assert "What would prove this call wrong" not in html(_decided("HOLD", **clamped))
+    assert "What would prove this call wrong" in html(_decided())
+    brief = {"change_my_mind": ["Margins recover."]}
+    assert "What would change the model's own call" in html(_filings_only(
+        "HOLD", call_model_stance="BUY", call_rationale="A rule replaced the model's Buy.", **brief))
+    assert "What would change the call" in html(_filings_only("HOLD", **brief))
