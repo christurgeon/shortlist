@@ -1,7 +1,7 @@
 """The bot's saved jobs, reminders and Telegram offset, in one SQLite file.
 
-A job goes new -> queued -> running -> done | failed. "new" means that its status message is
-not sent yet. Each method opens its own connection, so any thread or process can call it."""
+A job goes new -> queued -> running -> unsent -> done, or to failed. "new" means that its status
+message is not sent yet, "unsent" that its answer is saved but not delivered. Each method opens its own connection, so any thread or process can call it."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ MAX_ATTEMPTS = 2
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY, update_id INTEGER UNIQUE, name TEXT NOT NULL, tickers TEXT NOT NULL,
-  status_id INTEGER, state TEXT NOT NULL DEFAULT 'new', attempts INTEGER NOT NULL DEFAULT 0,
+  status_id INTEGER, answer TEXT, state TEXT NOT NULL DEFAULT 'new', attempts INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS reminders (ticker TEXT PRIMARY KEY, day TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cursor (one INTEGER PRIMARY KEY CHECK (one = 1), next INTEGER NOT NULL);
@@ -36,6 +36,10 @@ class Job:
     attempts: int
 
 
+def _order(job: Job) -> tuple:
+    return job.state != "running", job.name == "deep", job.id
+
+
 class JobStore:
     def __init__(self, path: "str | Path") -> None:
         self.path = Path(path)
@@ -48,11 +52,16 @@ class JobStore:
         except sqlite3.DatabaseError:
             self.was_damaged = True
             self.path.rename(f"{self.path}.damaged")
+            journal = Path(f"{self.path}-journal")      # SQLite would apply it to the new file
+            if journal.exists():
+                journal.rename(f"{self.path}.damaged-journal")
             self._create()
 
     def _create(self) -> None:
         with closing(sqlite3.connect(self.path, timeout=10)) as db:
             db.executescript(_SCHEMA)
+            if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise sqlite3.DatabaseError("quick_check failed")
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -75,7 +84,7 @@ class JobStore:
     @staticmethod
     def _advance(db: sqlite3.Connection, update_id: int) -> None:
         db.execute("INSERT INTO cursor VALUES (1, ?) ON CONFLICT (one) DO UPDATE "
-                   "SET next = max(next, excluded.next)", (update_id + 1,))
+                   "SET next = excluded.next", (update_id + 1,))
 
     # --- Telegram updates ---
     def accept(self, update_id: int, name: str, tickers: tuple[str, ...]) -> int | None:
@@ -111,17 +120,35 @@ class JobStore:
             db.execute("UPDATE jobs SET status_id = ? WHERE id = ?", (status_id, job_id))
 
     def take(self) -> Job | None:
-        """The oldest queued job, now running."""
+        """The next queued job, now running. A quick score goes before research."""
         with self._db() as db:
-            job = next(iter(self._jobs(db, "state = 'queued'")), None)
+            job = min(self._jobs(db, "state = 'queued'"), key=_order, default=None)
             if job is None:
                 return None
             db.execute("UPDATE jobs SET state = 'running', attempts = attempts + 1 WHERE id = ?", (job.id,))
             return self._jobs(db, "id = ?", (job.id,))[0]
 
     def done(self, job_id: int) -> None:
+        """The job ended. An answer that was not delivered stays "unsent"."""
         with self._db() as db:
-            db.execute("UPDATE jobs SET state = 'done' WHERE id = ?", (job_id,))
+            db.execute("UPDATE jobs SET state = 'done' WHERE id = ? AND state != 'unsent'", (job_id,))
+
+    def answered(self, job_id: int, answer: str) -> None:
+        """Save the answer before it is sent, so that a crash cannot repeat the paid work."""
+        with self._db() as db:
+            db.execute("UPDATE jobs SET state = 'unsent', answer = ? WHERE id = ?", (answer, job_id))
+
+    def sent(self, job_id: int) -> None:
+        with self._db() as db:
+            db.execute("UPDATE jobs SET state = 'done', answer = NULL WHERE id = ?", (job_id,))
+
+    def unsent(self) -> list[tuple[Job, str]]:
+        """The answers to deliver again. After one day an answer is too old to send."""
+        with self._db() as db:
+            db.execute("UPDATE jobs SET state = 'failed' WHERE state = 'unsent' AND created < "
+                       "datetime('now', '-1 day')")
+            answers = dict(db.execute("SELECT id, answer FROM jobs WHERE state = 'unsent'").fetchall())
+            return [(j, answers[j.id]) for j in self._jobs(db, "state = 'unsent'")]
 
     def retry(self, job_id: int) -> bool | None:
         """After a crash: True when the job runs again, False when it failed for good, None when it
@@ -151,10 +178,10 @@ class JobStore:
             jobs = self._jobs(db, f"name = ? AND {_ACTIVE}", (name,))
         return any(set(tickers) <= set(j.tickers) for j in jobs)
 
-    def waits(self, job_id: int) -> bool:
-        """True when an older job must end first."""
+    def line(self) -> list[Job]:
+        """The running job and the waiting jobs, in the order in which they run."""
         with self._db() as db:
-            return bool(self._jobs(db, f"id < ? AND {_ACTIVE}", (job_id,)))
+            return sorted(self._jobs(db, _ACTIVE), key=_order)
 
     def busy(self) -> bool:
         with self._db() as db:

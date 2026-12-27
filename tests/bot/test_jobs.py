@@ -16,7 +16,7 @@ def _queued(store, uid=1, name="deep", tickers=("NKE",), status=7):
 
 
 def test_jobs_run_in_order_once(store):
-    a, b = _queued(store, 1), _queued(store, 2, "screen", ("NKE", "LULU"), None)
+    a, b = _queued(store, 1), _queued(store, 2, "deep", ("NKE", "LULU"), None)
     first = store.take()
     assert (first.id, first.name, first.tickers, first.status_id, first.attempts) == (a, "deep", ("NKE",), 7, 1)
     store.done(a)
@@ -28,12 +28,17 @@ def test_an_update_that_arrives_twice_is_one_job(store):
     assert store.accept(5, "deep", ("NKE",)) is None
 
 
-def test_the_offset_survives_and_never_goes_back(store, tmp_path):
+def test_the_offset_survives_a_restart(store, tmp_path):
     assert store.offset() is None
     store.accept(5, "deep", ("NKE",))
     store.skip(9)
-    store.skip(6)
     assert JobStore(tmp_path / "state" / "jobs.sqlite").offset() == 10
+
+
+def test_a_lower_id_after_a_long_silence_is_a_restart_of_the_numbers(store):
+    store.skip(900_000)
+    store.accept(500, "deep", ("NKE",))
+    assert store.offset() == 501
 
 
 def test_a_job_without_its_status_message_is_not_taken(store):
@@ -67,6 +72,14 @@ def test_a_finished_job_never_runs_again(store):
     assert store.retry(job_id) is None and store.recover() == [] and store.take() is None
 
 
+def test_a_quick_score_goes_before_waiting_research(store):
+    a = _queued(store, 1)
+    store.take()
+    b, c = _queued(store, 2, tickers=("LMT",)), _queued(store, 3, "screen")
+    assert [j.id for j in store.line()] == [a, c, b]
+    assert store.take().id == c
+
+
 def test_active_finds_a_stock_inside_a_longer_job(store):
     job_id = _queued(store, tickers=("NKE", "LULU"))
     assert store.active("deep", ("LULU",)) and not store.active("screen", ("LULU",))
@@ -91,3 +104,15 @@ def test_a_damaged_file_is_moved_away(tmp_path):
     store = JobStore(path)
     assert store.was_damaged and store.take() is None
     assert (tmp_path / "jobs.sqlite.damaged").exists()
+
+
+def test_damage_behind_a_good_first_page_is_found(tmp_path):
+    path = tmp_path / "jobs.sqlite"
+    good = JobStore(path)
+    for i in range(200):
+        good.accept(i, "deep", ("NKE",))
+    data = bytearray(path.read_bytes())
+    data[4096:] = b"x" * (len(data) - 4096)
+    path.write_bytes(data)
+    store = JobStore(path)
+    assert store.was_damaged and store.offset() is None and store.take() is None

@@ -88,6 +88,8 @@ class TelegramNotifier:
                 if wait is not None:
                     time.sleep(wait)
                     continue
+                if method == "editMessageText" and "message is not modified" in resp.text:
+                    return {}                   # the message already shows this text
                 if resp.status_code != 200:
                     # Fail loudly: a dropped chunk is invisible otherwise. Never print the
                     # URL, which embeds the token.

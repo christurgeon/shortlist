@@ -13,6 +13,8 @@ RestartSec=5
 # Graceful shutdown can take ~40s (blocked long-poll read); must exceed that or
 # systemd SIGKILLs mid-poll on every restart.
 TimeoutStopSec=50
+# When memory runs out, lose the running job and not the bot.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target

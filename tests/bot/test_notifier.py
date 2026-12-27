@@ -294,3 +294,11 @@ def test_get_updates_asks_for_button_taps():
     n = _api(sent, result=[])
     n.get_updates(offset=0, timeout=0, client=n._client)
     assert sent[0][1]["allowed_updates"] == ["message", "callback_query"]
+
+
+def test_an_edit_that_changes_nothing_is_a_success():
+    def handler(request):
+        return httpx.Response(400, json={"ok": False, "description":
+            "Bad Request: message is not modified: specified new message content is the same"})
+    n = TelegramNotifier("T", "42", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert n.edit_rich(7, "<p>x</p>") is True and n.send_rich("<p>x</p>") is None

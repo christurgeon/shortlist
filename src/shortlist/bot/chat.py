@@ -233,6 +233,16 @@ def recent_message(items: list[tuple[str, str]]) -> ChatMessage:
                     [[(f"{ticker} · {day}", f"r:{ticker}")] for ticker, day in items])
 
 
+def waiting_message(tickers: tuple[str, ...], before: int) -> ChatMessage:
+    count = "1 request is" if before == 1 else f"{before} requests are"
+    return status_message(f"Waiting: {', '.join(tickers)}. {count} before it.")
+
+
+def failed_message(name: str, tickers: tuple[str, ...]) -> ChatMessage:
+    return _message([_Para(f"I could not finish /{name} for {', '.join(tickers)}.")],
+                    [[(f"Try again: {t}", f"{name[0]}:{t}")] for t in tickers])
+
+
 def reminder_message(ticker: str, day: date) -> ChatMessage:
     return _message([_Para(f"{ticker}: the company planned to report results on {day}. Your last "
                            "research can be out of date.")], [[("Full research", f"d:{ticker}")]])
