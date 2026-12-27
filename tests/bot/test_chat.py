@@ -194,3 +194,8 @@ def test_two_calls_that_differ_are_visible():
 def test_a_missing_price_ratio_says_no_data():
     m = chat.deep_message(report_vm([_nke(_decided(), metrics=MetricsVM())]), {}, None)
     assert "<td>Price for $1 of yearly profit</td><td>no data</td>" in m.html
+
+
+def test_a_known_results_date_adds_a_reminder_button():
+    m = chat.deep_message(report_vm([_nke(_decided(), metrics=MetricsVM(earnings_days_to_next=10))]), {}, None)
+    assert m.buttons == [[("Run again", "d:NKE"), ("Remind me after earnings", "e:NKE:2026-06-14")]]

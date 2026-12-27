@@ -1,18 +1,24 @@
 """Interactive Telegram bot (long-poll side).
 
-The poll loop validates the allowlist, advances the offset, and enqueues commands;
-a single worker thread runs the existing run_harness -> build_report -> deliver chain.
+The poll loop checks the allowlist and saves each request. A worker thread answers the quick
+commands. A runner thread starts one child process (bot/job.py) for each /deep or /screen.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
 import queue
 import re
 import signal
+import sqlite3
+import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -21,7 +27,8 @@ from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..env import load_env, redact_secrets
 from ..validation import no_data, partition_format, valid_format
-from . import chat, saved_reports
+from . import chat, jobs, saved_reports
+from .jobs import Job, JobStore
 
 # The command menu, in the order that Telegram shows it.
 _COMMANDS = [
@@ -32,6 +39,12 @@ _COMMANDS = [
     ("help", "How to use this bot"),
 ]
 _KNOWN = {name for name, _ in _COMMANDS} | {"start"}
+_JOBS = ("deep", "screen")                              # saved, and run in a child process
+_JOB_LIMIT_S = 3600                                     # above bot.research_phase_budget_s
+_CHECK_S = 60                                           # for reminders and undelivered answers
+_MAX_JOBS = 5                                           # running and waiting
+_START_RETRY_S = 900
+_UNSAVED = "The bot could not save this request, so it did not start. Try again."
 _TAPS = {"s": "screen", "d": "deep", "r": "recent"}     # callback data is "<letter>:<TICKER>"
 _SPLIT = re.compile(r"[,\s]+")
 
@@ -116,6 +129,19 @@ def parse_tap(data: str) -> Command | None:
     return Command(name, (ticker,), data) if name and valid_format(ticker) else None
 
 
+def parse_reminder(data: str) -> tuple[str, date] | None:
+    """(ticker, results day) of a "Remind me" button, "e:<TICKER>:<YYYY-MM-DD>", or None."""
+    kind, _, rest = data.partition(":")
+    ticker, _, text = rest.partition(":")
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        return None
+    today = utc_today()
+    good = kind == "e" and valid_format(ticker) and today <= day <= today + timedelta(days=400)
+    return (ticker, day) if good else None
+
+
 _HELP = (
     "Shortlist bot. Send a ticker, for example NKE, and tap a button.\n\n"
     "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
@@ -128,7 +154,8 @@ _HELP = (
 
 def _plain(msg: chat.ChatMessage) -> str:
     """The text for a refused rich message, with a typed command for each lost button."""
-    lost = [f"/{_TAPS[data[0]]} {data[2:]}" for row in msg.buttons for _, data in row]
+    lost = [f"/{_TAPS[data[0]]} {data[2:]}" for row in msg.buttons for _, data in row
+            if data[0] in _TAPS]
     return "\n\n".join([msg.text, *(["\n".join(lost)] if lost else [])])
 
 
@@ -152,7 +179,9 @@ def _company_names() -> dict[str, str]:
 
 class TelegramBot:
     def __init__(self, notifier, config, *, screen_fn=None, report_fn=None,
-                 research_fn=None, deliver_fn=None, names_fn=None, client=None):
+                 research_fn=None, deliver_fn=None, names_fn=None, client=None,
+                 store: JobStore | None = None, spawn_fn=None,
+                 config_path: "str | Path | None" = None):
         self.notifier = notifier
         self.config = config
         self.bot_cfg = config.get("bot", {})
@@ -170,8 +199,13 @@ class TelegramBot:
         self._names = names_fn or _company_names
         self.reports_root = (config.get("research") or {}).get("output_root", "research")
         self._status_id: int | None = None      # the message that becomes the answer (worker only)
-        self._jobs: list[tuple] = []            # waiting and running, under _jobs_lock
-        self._jobs_lock = threading.Lock()
+        self._resumed: Job | None = None        # this and _job_id: only in the child process
+        self._job_id: int | None = None
+        self._unready: list[tuple[int, int | None]] = []
+        self.store = store or JobStore(self.bot_cfg.get("jobs_db", jobs.DEFAULT_PATH))
+        self._spawn = spawn_fn or self._spawn_child
+        self.config_path = config_path or _DEFAULT_CONFIG
+        self._wake = threading.Event()
         self._client = client
         self._queue: "queue.Queue" = queue.Queue()
         self._stop = threading.Event()
@@ -223,10 +257,21 @@ class TelegramBot:
                 f"({verb} first {len(kept)}; {dropped} more not run — re-send them)")
 
     def _start(self, text: str) -> None:
+        job, self._resumed = self._resumed, None
+        if job is not None and job.attempts > 1:
+            text = f"This takes longer than usual. {text}"
         msg = chat.status_message(text)
+        if self._status_id is not None and self.notifier.edit_rich(self._status_id, msg.html):
+            return
         self._status_id = self.notifier.send_rich(msg.html)
         if self._status_id is None:
             self.notifier.send_message(msg.text)
+        elif job is not None:
+            self.store.set_status(job.id, self._status_id)
+
+    def resume(self, job: Job) -> None:
+        """Continue the status message of a saved job (the child process)."""
+        self._resumed, self._job_id, self._status_id = job, job.id, job.status_id
 
     def _progress(self, text: str) -> None:
         if self._status_id is not None:
@@ -235,12 +280,26 @@ class TelegramBot:
     def _finish(self, msg: chat.ChatMessage) -> None:
         """Turn the status message into `msg`; send the plain text when that fails."""
         status, self._status_id = self._status_id, None
-        if status is None or not self.notifier.edit_rich(status, msg.html, msg.buttons):
-            self.notifier.send_message(_plain(msg))
+        if self._job_id is not None:
+            self._save(self.store.answered, self._job_id, json.dumps([msg.html, msg.text, msg.buttons]))
+        if self._send_answer(status, msg) and self._job_id is not None:
+            self._save(self.store.sent, self._job_id)
 
-    def _reply(self, msg: chat.ChatMessage) -> None:
-        if self.notifier.send_rich(msg.html, msg.buttons) is None:
-            self.notifier.send_message(_plain(msg))
+    def _send_answer(self, status: int | None, msg: chat.ChatMessage) -> bool:
+        return (status is not None and self.notifier.edit_rich(status, msg.html, msg.buttons)
+                or self.notifier.send_message(_plain(msg)))
+
+    @staticmethod
+    def _save(write, *args) -> None:
+        """A store error must not stop the answer."""
+        try:
+            write(*args)
+        except sqlite3.Error as e:
+            print(f"shortlist-bot: answer state not saved ({e})", file=sys.stderr)
+
+    def _reply(self, msg: chat.ChatMessage) -> bool:
+        return (self.notifier.send_rich(msg.html, msg.buttons) is not None
+                or self.notifier.send_message(_plain(msg)))
 
     def _send_report(self, art, tickers: list[str]) -> None:
         self._deliver_fn()(self.notifier, png=art.png if len(tickers) > 1 else None, html=art.html,
@@ -265,6 +324,8 @@ class TelegramBot:
             self._do_recent(cmd.tickers)
         elif cmd.name == "explain":
             self._do_explain(explain_term(cmd.raw))
+        elif cmd.name == "say":
+            self.notifier.send_message(cmd.raw)
         elif cmd.name in ("help", "start"):
             self.notifier.send_message(_HELP)
         else:
@@ -387,29 +448,120 @@ class TelegramBot:
         else:
             self._finish(chat.status_message(text))
 
-    def _enqueue(self, cmd: Command) -> None:
-        with self._jobs_lock:
-            self._jobs.append((cmd.name, cmd.tickers))
-        self._queue.put(cmd)
-
     def _worker(self) -> None:
-        # Drains to the None sentinel ONLY, never short-circuiting on _stop, so commands
-        # already queued at shutdown still run (run() enqueues None last, FIFO).
-        while True:
+        """Answers quick commands, and opens the status message of each saved job (an int)."""
+        while (item := self._queue.get()) is not None:
+            if isinstance(item, int):
+                self._open_job(item)
+            else:
+                self._handle_safely(item)
+
+    def _open_job(self, job_id: int) -> None:
+        status = None
+        try:
+            job = self.store.get(job_id)
+            if job is None:
+                return
+            kept = self._kept(job.name, job.tickers)
+            if not kept:
+                self._handle_safely(Command(job.name, job.tickers, ""))      # replies with the usage
+                self.store.done(job_id)
+                return
+            before = [j.id for j in self.store.line()].index(job_id)
+            verb = "Researching" if job.name == "deep" else "Scoring"
+            msg = (chat.waiting_message(kept, before) if before
+                   else chat.status_message(f"{verb} {', '.join(kept)}…"))
+            status = self.notifier.send_rich(msg.html)
+        except Exception as e:  # noqa: BLE001 — the job still runs, without this message
+            print(f"shortlist-bot: job {job_id} not announced ({redact_secrets(e)})", file=sys.stderr)
+        self._unready.append((job_id, status))
+        with contextlib.suppress(sqlite3.Error):        # the runner tries again
+            self._open_waiting()
+        self._wake.set()
+
+    def _open_waiting(self) -> None:
+        """Let the announced jobs run."""
+        for item in list(self._unready):
+            self.store.ready(*item)
+            with contextlib.suppress(ValueError):       # the other thread removed it
+                self._unready.remove(item)
+
+    # --- the job runner: one child process at a time ---
+    @staticmethod
+    def _mark(job_id: int) -> dict[str, str]:
+        """An environment variable that each process of a job inherits, so _kill_job can find it."""
+        return {"SHORTLIST_BOT_JOB": f"{os.getpid()}-{job_id}"}
+
+    def _spawn_child(self, job_id: int) -> "subprocess.Popen":
+        return subprocess.Popen([sys.executable, "-m", "shortlist.bot.job", str(job_id),
+                                 "--config", str(self.config_path)],
+                                env={**os.environ, **self._mark(job_id)}, start_new_session=True)
+
+    def _runner(self) -> None:
+        job, checked = None, float("-inf")
+        while not self._stop.is_set():
             try:
-                cmd = self._queue.get(timeout=0.5)
-            except queue.Empty:
-                continue
-            if cmd is None:
-                self._queue.task_done()
-                break
-            try:
-                self._handle_safely(cmd)
-                self._send_health_alerts()
-            finally:
-                with self._jobs_lock:
-                    self._jobs.remove((cmd.name, cmd.tickers))
-                self._queue.task_done()
+                if job is not None:             # it ended, or its process did not start
+                    self._settle(job)
+                    job = None
+                self._open_waiting()
+                if time.monotonic() - checked > _CHECK_S:
+                    checked = time.monotonic()
+                    self._send_unsent()
+                    self._send_reminders(utc_today())
+                job = self.store.take()
+                if job is not None:
+                    self._run_child(job)
+                    continue
+            except Exception as e:  # noqa: BLE001 — the runner must not die
+                print(f"shortlist-bot: job runner ({redact_secrets(e)})", file=sys.stderr)
+                self._stop.wait(5.0)
+            self._wake.wait(1.0)
+            self._wake.clear()
+
+    def _run_child(self, job: Job) -> None:
+        proc, end = self._spawn(job.id), time.monotonic() + _JOB_LIMIT_S
+        self._show_line()
+        while proc.poll() is None:
+            if self._stop.wait(0.2) or time.monotonic() > end:
+                proc.kill()
+                self._kill_job(job.id)
+                proc.wait(5)
+
+    def _kill_job(self, job_id: int) -> None:
+        """Kill all processes of a job. A process group is not enough: claude has its own session."""
+        mark = "=".join(*self._mark(job_id).items()).encode()
+        for environ in Path("/proc").glob("[0-9]*/environ"):
+            with contextlib.suppress(OSError):          # it ended, or it is not ours
+                if mark in environ.read_bytes().split(b"\0"):
+                    os.kill(int(environ.parent.name), signal.SIGKILL)
+
+    def _settle(self, job: Job) -> None:
+        """After the end of the child: run the job again when it did not finish."""
+        self._kill_job(job.id)
+        if self.store.retry(job.id) is False:
+            self._tell_failed(self.store.get(job.id) or job)
+
+    def _tell_failed(self, job: Job) -> None:
+        self._send_answer(job.status_id, chat.failed_message(job.name, self._kept(job.name, job.tickers)))
+
+    def _show_line(self) -> None:
+        """Correct the number of requests before each waiting job."""
+        for before, job in enumerate(self.store.line()):
+            if before and job.state == "queued" and job.status_id is not None:
+                self.notifier.edit_rich(job.status_id, chat.waiting_message(self._kept(job.name, job.tickers), before).html)
+
+    def _send_unsent(self) -> None:
+        for job, answer in self.store.unsent():
+            html, text, buttons = json.loads(answer)
+            if self._send_answer(job.status_id, chat.ChatMessage(html, text, buttons)):
+                self.store.sent(job.id)
+
+    def _send_reminders(self, today: date) -> None:
+        for ticker, day in self.store.due(today):
+            self.store.reminded(ticker)         # first, so that a store error cannot repeat it
+            if not self._reply(chat.reminder_message(ticker, day)):
+                self.store.remind(ticker, day)
 
     def _send_health_alerts(self) -> None:
         """Vendor-source failures recorded during the command (source_health). Never raises."""
@@ -422,28 +574,76 @@ class TelegramBot:
             print(f"shortlist-bot: health alert failed ({redact_secrets(e)})", file=sys.stderr)
 
     def _dispatch(self, update: dict) -> None:
-        # Poll thread only: validate and enqueue. No blocking send here, or a slow Telegram
+        # Poll thread only: validate and save. No blocking send here, or a slow Telegram
         # stalls getUpdates.
+        uid = int(update["update_id"])
         tap = allowed_tap(update, self.notifier.chat_id)
         if tap is not None:
             threading.Thread(target=self.notifier.answer_callback,
-                             args=(tap[0], self._tapped(tap[1])), daemon=True).start()
+                             args=(tap[0], self._tapped(uid, tap[1])), daemon=True).start()
             return
         text = allowed_message(update, self.notifier.chat_id)
-        if text is not None:
-            self._enqueue(parse_command(text))
+        if text is None:
+            self._skip(uid)
+        else:
+            cmd = parse_command(text)
+            ok, notice = self._accept(uid, cmd)
+            if not ok:
+                self._queue.put(Command("say", (), notice))
 
-    def _tapped(self, data: str) -> str:
-        """Enqueue the job behind a button. Returns the short notice for the user."""
-        cmd = parse_tap(data)
-        if cmd is None:
+    def _skip(self, uid: int) -> None:
+        try:
+            self.store.skip(uid)
+        except sqlite3.Error as e:      # the worst case is one more look at this update
+            print(f"shortlist-bot: offset not saved ({e})", file=sys.stderr)
+
+    def _kept(self, name: str, tickers: tuple[str, ...]) -> list[str]:
+        """The tickers of a job that really run: well formed, and within the limit."""
+        cap = self.max_deep if name == "deep" else self.max_screen
+        return _soft_cap(tuple(partition_format(tickers)[0]), cap)[0]
+
+    def _accept(self, uid: int, cmd: Command) -> tuple[bool, str]:
+        """Save a job, or pass a quick command to the worker. (accepted, a short notice)."""
+        if cmd.name not in _JOBS:
+            self._skip(uid)
+            self._queue.put(cmd)
+            return True, "Started"
+        kept = self._kept(cmd.name, cmd.tickers)
+        names = ", ".join(kept)
+        try:
+            refusal = None
+            line = self.store.line()
+            if kept and any(j.name == cmd.name and set(kept) <= set(self._kept(j.name, j.tickers))
+                            for j in line):
+                refusal = f"{names}: already in progress. The answer will come in this chat."
+            elif len(line) >= _MAX_JOBS:
+                refusal = f"Too many requests are waiting. Send /{cmd.name} {names} again later."
+            if refusal is not None:
+                self.store.skip(uid)
+                return False, refusal
+            job_id = self.store.accept(uid, cmd.name, cmd.tickers)
+        except sqlite3.Error as e:
+            print(f"shortlist-bot: job not saved ({e})", file=sys.stderr)
+            return False, _UNSAVED
+        if job_id is not None:
+            self._queue.put(job_id)
+        return True, f"{names} is waiting" if line else "Started"
+
+    def _tapped(self, uid: int, data: str) -> str:
+        """Do what a button asks. Returns the short notice for the user."""
+        cmd, reminder = parse_tap(data), parse_reminder(data)
+        if cmd is not None:
+            return self._accept(uid, cmd)[1]
+        if reminder is None:
+            self._skip(uid)
             return "This button does not work any more"
-        with self._jobs_lock:
-            if any(name == cmd.name and set(cmd.tickers) <= set(tickers) for name, tickers in self._jobs):
-                return "Already running"
-            busy = bool(self._jobs)
-        self._enqueue(cmd)
-        return "Waiting for the current job" if busy else "Started"
+        try:
+            self.store.remind(*reminder)
+        except sqlite3.Error as e:
+            print(f"shortlist-bot: reminder not saved ({e})", file=sys.stderr)
+            return "The bot could not save this reminder. Try again."
+        self._skip(uid)
+        return f"I will remind you on {reminder[1] + timedelta(days=1)}"
 
     def run(self) -> int:
         if not self.notifier.configured():
@@ -456,15 +656,30 @@ class TelegramBot:
             # so the unit's TimeoutStopSec must exceed poll_timeout + this slack + join.
             self._client = httpx.Client(
                 timeout=httpx.Timeout(10.0, read=self.poll_timeout + 10))
-        # drop_pending_updates=True clears the server-side backlog in one call; the probe
-        # below then just initializes the offset cursor (belt-and-suspenders).
-        self.notifier.delete_webhook(drop_pending_updates=True)
-        self.notifier.set_commands(_COMMANDS)      # a failure is logged; the commands still work
-        probe = self.notifier.get_updates(offset=-1, timeout=0, client=self._client)
-        self._offset = max((u.get("update_id", -1) for u in probe.updates), default=-1) + 1
+        # Messages sent while the bot was off are kept. Only the first start, without a saved
+        # offset, drops the backlog.
+        try:
+            saved = self.store.offset()
+            self.notifier.delete_webhook(drop_pending_updates=saved is None)
+            self.notifier.set_commands(_COMMANDS)      # a failure is logged; the commands still work
+            if saved is None:
+                probe = self.notifier.get_updates(offset=-1, timeout=0, client=self._client)
+                saved = max((u.get("update_id", -1) for u in probe.updates), default=-1) + 1
+                if saved:
+                    self.store.skip(saved - 1)
+            self._offset = saved
+            if self.store.was_damaged:
+                self.notifier.send_message("⚠️ The file with the saved requests was damaged. Requests "
+                                           "that waited and reminders are lost.")
+            for job in self.store.recover():
+                self._tell_failed(job)
+        except sqlite3.Error as e:
+            return _start_failed(self.notifier, e, self._stop)
 
         worker = threading.Thread(target=self._worker, daemon=True)
+        runner = threading.Thread(target=self._runner, daemon=True)
         worker.start()
+        runner.start()
         backoff = 1.0
         try:
             while not self._stop.is_set():
@@ -496,12 +711,35 @@ class TelegramBot:
         finally:
             self._stop.set()
             self._queue.put(None)
-            worker.join(timeout=5.0)   # mid-handler work is abandoned (idempotent; re-type)
+            worker.join(timeout=5.0)
+            runner.join(timeout=8.0)   # it kills the child; the job runs again at the next start
             self._client.close()
         return 0
 
 
 _DEFAULT_CONFIG = Path(__file__).parent.parent.parent.parent / "config.yaml"
+
+
+def load_bot_config(path: "str | Path") -> dict | None:
+    """The setup that the bot and its child process share. None after a config error."""
+    load_env()
+    try:
+        config = load_config(path)
+    except ConfigError as e:
+        print(f"shortlist-bot: {e}", file=sys.stderr)
+        return None
+    from ..cache import configure_from_config
+    configure_from_config(config)
+    return config
+
+
+def _start_failed(notifier, error: Exception, stop: threading.Event) -> int:
+    """Tell the user, then wait: systemd starts the bot again at once, and each start sends this."""
+    print(f"shortlist-bot: start failed ({error})", file=sys.stderr)
+    notifier.send_message(f"⚠️ The bot cannot read or write its saved requests ({error}). "
+                          "It tries again in 15 minutes.")
+    stop.wait(_START_RETRY_S)
+    return 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -511,21 +749,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=str(_DEFAULT_CONFIG))
     args = ap.parse_args(argv)
 
-    load_env()
-    try:
-        config = load_config(args.config)
-    except ConfigError as e:
-        print(f"shortlist-bot: {e}", file=sys.stderr)
+    config = load_bot_config(args.config)
+    if config is None:
         return 2
 
-    from ..cache import configure_from_config
-    configure_from_config(config)
-
     from .notify import TelegramNotifier
-    bot = TelegramBot(TelegramNotifier(), config)
+    notifier = TelegramNotifier()
+    try:
+        bot = TelegramBot(notifier, config, config_path=args.config)
+    except sqlite3.Error as e:
+        return _start_failed(notifier, e, threading.Event())
 
     # SIGTERM (systemd stop/restart) -> set the stop Event so the loop + worker
-    # wind down; an in-flight handler is abandoned (idempotent — re-type it).
+    # wind down; the running job starts again at the next start.
     signal.signal(signal.SIGTERM, lambda *_a: bot._stop.set())
     try:
         return bot.run()

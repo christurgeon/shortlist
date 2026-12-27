@@ -27,6 +27,7 @@ venv/
 # Scout artifacts (daily manifests, briefs, state)
 /scout/
 state/scout_state.json
+state/jobs.sqlite*
 
 # Prospect skill artifacts (weekly idea-hunt briefs)
 /prospect/

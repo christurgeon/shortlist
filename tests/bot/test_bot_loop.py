@@ -1,3 +1,5 @@
+import itertools
+import sqlite3
 import time
 
 from shortlist.bot.telegram import TelegramBot
@@ -16,7 +18,7 @@ class FakeNotifier:
     def send_message(self, text): self.messages.append(text); return True
     def send_chat_action(self, action="typing"): self.actions.append(action); return True
     def delete_webhook(self, drop_pending_updates=True):
-        self.deleted_webhook = True; return True
+        self.deleted_webhook = True; self.dropped = drop_pending_updates; return True
     def set_commands(self, commands): self.commands = commands; return False
     def answer_callback(self, query_id, text=""): self.answers.append((query_id, text)); return True
 
@@ -164,8 +166,11 @@ def test_a_broken_ledger_never_breaks_the_worker(tmp_path, monkeypatch):
     assert notifier.messages == []
 
 
+_ids = itertools.count(1000)
+
+
 def _tap(data, qid="q1"):
-    return {"update_id": 1, "callback_query": {
+    return {"update_id": next(_ids), "callback_query": {
         "id": qid, "data": data, "from": {"id": 42},
         "message": {"chat": {"id": 42, "type": "private"}}}}
 
@@ -184,23 +189,56 @@ def test_a_second_tap_for_the_same_job_starts_nothing():
     bot._dispatch(_tap("d:NKE", "q1"))
     _answers(notifier, 1)
     bot._dispatch(_tap("d:NKE", "q2"))
-    assert _answers(notifier, 2)[1] == ("q2", "Already running")
+    assert _answers(notifier, 2)[1] == ("q2", "NKE: already in progress. The answer will come in this chat.")
     bot._dispatch(_upd(3, "/deep axon"))
     bot._dispatch(_tap("d:AXON", "q4"))
-    assert _answers(notifier, 3)[2] == ("q4", "Already running")
+    assert _answers(notifier, 3)[2] == ("q4", "AXON: already in progress. The answer will come in this chat.")
     assert bot._queue.qsize() == 2
 
 
-def test_a_job_can_run_again_after_it_ends(monkeypatch):
-    notifier = FakeNotifier()
-    bot = TelegramBot(notifier, {"bot": {}})
-    ran = []
-    monkeypatch.setattr(bot, "_handle", lambda cmd: ran.append(cmd.name))
+def test_a_job_can_run_again_after_it_ends():
+    bot = TelegramBot(FakeNotifier(), {"bot": {}})
     for _ in range(2):
-        bot._dispatch(_tap("d:NKE"))
-        bot._queue.put(None)
-        bot._worker()
-    assert ran == ["deep", "deep"]
+        assert bot._tapped(next(_ids), "d:NKE") == "Started"
+        job_id = bot._queue.get()
+        bot.store.done(job_id)
+
+
+def test_the_first_start_saves_its_offset():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}})
+    def fake_get_updates(offset, timeout, client):
+        if offset != -1:
+            bot._stop.set()
+        return PollResult(200, [_upd(70, "/help")] if offset == -1 else [])
+    notifier.get_updates = fake_get_updates
+    bot.run()
+    assert bot.store.offset() == 71
+
+
+def test_a_start_error_is_told_before_the_exit():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}})
+    def full(): raise sqlite3.OperationalError("database or disk is full")
+    bot.store.offset = full
+    bot._stop.set()                 # do not wait for the next try
+    assert bot.run() == 1
+    assert "disk is full" in notifier.messages[-1]
+
+
+def test_messages_sent_while_the_bot_was_off_are_kept():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}})
+    bot.store.skip(100)
+    offsets = []
+    def fake_get_updates(offset, timeout, client):
+        offsets.append(offset)
+        bot._stop.set()
+        return PollResult(200, [_upd(101, "/help")])
+    notifier.get_updates = fake_get_updates
+    bot.run()
+    assert offsets == [101] and notifier.dropped is False
+    assert any(m.startswith("Shortlist bot") for m in notifier.messages)
 
 
 def test_a_foreign_or_bad_tap_starts_nothing():
@@ -219,6 +257,6 @@ def test_a_tap_for_a_stock_in_a_longer_job_starts_nothing():
     bot = TelegramBot(notifier, {"bot": {}})
     bot._dispatch(_upd(3, "/deep nke, lulu"))
     bot._dispatch(_tap("d:LULU"))
-    assert _answers(notifier, 1) == [("q1", "Already running")]
+    assert _answers(notifier, 1) == [("q1", "LULU: already in progress. The answer will come in this chat.")]
     bot._dispatch(_tap("s:LULU", "q2"))
-    assert _answers(notifier, 2)[1] == ("q2", "Waiting for the current job")
+    assert _answers(notifier, 2)[1] == ("q2", "LULU is waiting")

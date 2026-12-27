@@ -56,16 +56,33 @@ source (gov contracts, lobbying) whose research context line is enabled. `/scree
 
 `bot/chat.py` builds each message once and renders it twice: as a Telegram rich message, and as the
 plain text that replaces it when Telegram refuses the rich one. The plain text gives a typed command for
-each lost button.
+each lost button, except the reminder.
 
 - One message shows the progress and then becomes the answer. Open text: the call, the confidence, the
   price, the meaning of the call and the first "wrong if". A rule that replaced the model's call, missing
   evidence and skipped research are also open text. Folds: "Why", "Warnings", "The numbers", "What to watch next".
 - The score image comes only with two or more stocks.
 - A tap passes the same allowlist as a message, and its data is checked again. A tap for a job that waits or
-  runs starts nothing. One worker runs all jobs in order.
+  runs starts nothing.
 - `/deep` saves its HTML as `<research.output_root>/<TICKER>/<date>.report.html` for each researched stock.
   `/recent` lists the newest 10.
+
+### Saved jobs and reminders
+
+`/deep` and `/screen` are jobs in `bot.jobs_db` (`bot/jobs.py`). One job runs at a time, in a child process
+(`python -m shortlist.bot.job`), so quick commands answer while it runs and its memory returns to the server.
+
+- At most 5 jobs run or wait. A further one is refused and not saved. A `/screen` goes before a waiting
+  `/deep`. A stock that already waits or runs in a job of the same kind starts nothing.
+- A restart keeps the jobs that wait. A job that was interrupted or crashed runs again once, in the same chat
+  message. Saved briefs make the second run cheap. After two failures the message offers "Try again".
+- An answer is saved before it is sent. If Telegram is not reachable, the bot sends it later, for one day,
+  without new research. The HTML report is not sent again: use `/recent TICKER`.
+- Messages that arrive while the bot is off run at the next start. The first start with a new file drops them.
+- "Remind me after earnings" appears when the next results date is known. The day after that date the bot sends
+  one message with a "Full research" button. It never starts the research by itself.
+- A damaged file is moved to `<file>.damaged`, and the bot tells you that the waiting requests are lost. If the bot cannot use the
+  file (for example, a full disk), it says so and tries again after 15 minutes.
 
 ### How the HTML report is laid out
 
@@ -155,6 +172,7 @@ N and tells you which tickers were not run — never a silent drop.
 | `bot.max_screen` | 10 | Tickers accepted by one `/screen` |
 | `bot.max_deep` | 3 | Tickers accepted by one `/deep` (each is two or more Claude calls) |
 | `bot.research_phase_budget_s` | 2800 | Wall-clock ceiling for the whole research phase |
+| `bot.jobs_db` | `state/jobs.sqlite` | The file with saved jobs, reminders and the Telegram offset |
 | `bot.poll_timeout_s` | 25 | `getUpdates` long-poll seconds |
 
 The bot reuses the exact scorer and report pipeline as the CLI, and the HTTP cache makes warm
