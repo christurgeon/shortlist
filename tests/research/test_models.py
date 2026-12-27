@@ -120,6 +120,35 @@ def test_default_valid_signals_covers_axes_gates_flags():
     assert "gate:negativeFCF" not in s          # typos do not resolve
 
 
+def test_every_gate_and_flag_the_prompt_can_print_is_a_valid_signal():
+    from shortlist.research.models import default_valid_signals
+    from shortlist.scoring import KNOWN_FLAGS, KNOWN_GATES
+    tokens = {t for t in default_valid_signals() if ":" in t}
+    assert tokens == {f"flag:{f}" for f in KNOWN_FLAGS} | {f"gate:{g}" for g in KNOWN_GATES}
+
+
+def test_every_context_line_has_a_valid_signal():
+    from shortlist.research.models import _CONTEXT_SIGNALS
+    from shortlist.research.prompt import CONTEXT_LINES
+    assert set(_CONTEXT_SIGNALS) == {key for _, key in CONTEXT_LINES}
+
+
+@pytest.mark.parametrize("raw, kept", [
+    ("flag:beneish", "beneish"), ("flag:inventory", "inventory"), ("gate:earnings", "earnings"),
+    ("beneish", "beneish"), ("flag:shelf_offering", "flag:shelf_offering"),
+    ("flag:beneish_manipulation", "flag:beneish_manipulation")])
+def test_a_context_line_label_is_kept_without_the_flag_prefix(raw, kept, capsys):
+    a = _parse(reconciliation=[{**PAYLOAD["reconciliation"][0], "signal": raw}])
+    assert [c.signal for c in a.reconciliation] == [kept]
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("raw", ["flag:value", "flag:flag:beneish", "flag:", "", "flag:negative_fcf",
+                                 "gate:dilution", "Flag:beneish", None])
+def test_a_label_that_names_nothing_in_the_prompt_is_still_dropped(raw):
+    assert _parse(reconciliation=[{**PAYLOAD["reconciliation"][0], "signal": raw}]).reconciliation == []
+
+
 def test_assessment_synthesis_property_returns_takeaway():
     from shortlist.research.models import QualitativeAssessment, Thesis
     a = QualitativeAssessment(
@@ -409,13 +438,13 @@ def test_an_advisory_list_that_is_not_a_list_is_empty(key, bad):
 
 def test_each_dropped_reconciliation_entry_is_logged_and_redacted(capsys):
     keep = PAYLOAD["reconciliation"][0]
-    a = _parse(reconciliation=[{**keep, "signal": "flag:dilution"}, "text",
+    a = _parse(reconciliation=[{**keep, "signal": "flag:bogus"}, "text",
                                {**keep, "signal": "https://x.test/?apikey=SECRET123"}, keep])
     assert [c.signal for c in a.reconciliation] == ["value"]
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 3
     assert all(ln.startswith("research: reconciliation entry dropped for ACME:") for ln in lines)
-    assert "'flag:dilution'" in lines[0] and "not an object" in lines[1]
+    assert "'flag:bogus'" in lines[0] and "not an object" in lines[1]
     assert "SECRET123" not in lines[2]
 
 
