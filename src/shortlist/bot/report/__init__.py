@@ -32,9 +32,9 @@ def _render_png(vm):
 
 
 def build_report(cards, session, *, assessments: dict[str, dict], macro=None,
-                 portfolio=None, notes=None, reverse_dcf_cfg=None) -> ReportArtifacts:
+                 notes=None, reverse_dcf_cfg=None) -> ReportArtifacts:
     vm = build_view_model(cards, session, assessments=assessments, macro=macro,
-                          portfolio=portfolio, notes=notes, reverse_dcf_cfg=reverse_dcf_cfg)
+                          notes=notes, reverse_dcf_cfg=reverse_dcf_cfg)
     png = _render_png(vm)
     title = f"Shortlist — {vm.session.isoformat()}"
     html = document(title, render_html_body(vm))

@@ -147,7 +147,6 @@ uv run shortlist-bot
 |---|---|
 | `/screen nvda, lmt, msft` | Ranked dashboard in seconds |
 | `/deep tsla` | The same, plus the Claude 10-K brief |
-| `/portfolio` | Re-screens what you own: exposure, sector concentration, alerts |
 | `/explain 13d` | What a term in these reports means |
 
 → **[docs/TELEGRAM.md](docs/TELEGRAM.md)** for setup and the full command list.
@@ -185,7 +184,7 @@ Three optional [Claude Code](https://code.claude.com/docs) skills ship in
 | [docs/SCORING.md](docs/SCORING.md) | Sub-scores, weights, gates, flags, sector handling |
 | [HARNESS.md](HARNESS.md) | The data layer, source merge and snapshot format |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | The Claude 10-K brief (`--research N`, `/deep`) |
-| [docs/TELEGRAM.md](docs/TELEGRAM.md) | Bot setup, commands, holdings |
+| [docs/TELEGRAM.md](docs/TELEGRAM.md) | Bot setup, commands, report layout |
 | [docs/BACKTEST.md](docs/BACKTEST.md) | Backtesting, weight fitting, snapshot capture |
 | [docs/EDGAR_CLIENTS.md](docs/EDGAR_CLIENTS.md) | The standalone SEC EDGAR client library |
 | [deploy/README.md](deploy/README.md) | systemd units for an always-on install |

@@ -35,9 +35,5 @@ state/scout_state.json
 /docs/superpowers/specs/
 /docs/superpowers/plans/
 
-# Position monitor (user-owned holdings + decision log)
-positions.json
-decisions.jsonl
-
 # macOS Finder metadata
 .DS_Store

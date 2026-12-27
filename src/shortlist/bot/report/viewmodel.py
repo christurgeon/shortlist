@@ -237,7 +237,6 @@ class ReportVM:
     leaders: list[LeaderVM]
     notes: list[str] = field(default_factory=list)
     macro: "object | None" = None   # data.macro.MacroContext | None
-    portfolio: "object | None" = None   # shortlist.portfolio.PortfolioSummary | None
     deep_block: list[str] = field(default_factory=list)   # non-gated tickers for the /deep handoff
 
 
@@ -472,21 +471,19 @@ def _leader_vm(c: ScoreCard, assessments: dict[str, dict],
 
 
 def build_view_model(cards, session: date, *, assessments: dict[str, dict],
-                     macro=None, portfolio=None, notes=None,
+                     macro=None, notes=None,
                      reverse_dcf_cfg: dict | None = None) -> ReportVM:
     ordered = sorted(cards, key=rank_key, reverse=True)
     leaders = [_leader_vm(c, assessments, reverse_dcf_cfg) for c in ordered]
     # /deep handoff: non-gated, scored leaders only (a gated/not-scored name can't pass),
-    # in conviction (rank_key) order. Suppressed for /portfolio reports (held names).
+    # in conviction (rank_key) order.
     # Names that already have an assessment in this report are excluded too, so a brief
     # never suggests the `/deep` run that produced it.
-    deep_block = ([ld.ticker for ld in leaders
-                   if not ld.gates and ld.scored and ld.ticker not in (assessments or {})]
-                  if portfolio is None else [])
+    deep_block = [ld.ticker for ld in leaders
+                  if not ld.gates and ld.scored and ld.ticker not in (assessments or {})]
     return ReportVM(
         session=session,
         leaders=leaders,
         notes=list(notes or []),
         macro=macro,
-        portfolio=portfolio,
         deep_block=deep_block)

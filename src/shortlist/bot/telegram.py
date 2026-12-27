@@ -1,5 +1,4 @@
-"""Interactive Telegram bot: /screen, /deep, and the position-store commands
-(/add, /thesis, /hold, /remove, /sold, /portfolio) (long-poll side).
+"""Interactive Telegram bot (long-poll side).
 
 The poll loop validates the allowlist, advances the offset, and enqueues commands;
 a single worker thread runs the existing run_harness -> build_report -> deliver chain.
@@ -7,7 +6,6 @@ a single worker thread runs the existing run_harness -> build_report -> deliver 
 from __future__ import annotations
 
 import argparse
-import math
 import queue
 import re
 import signal
@@ -21,11 +19,10 @@ import httpx
 from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..env import load_env, redact_secrets
-from ..validation import no_data, partition_format, valid_format
+from ..validation import no_data, partition_format
 from ._caption import _caption
 
-_KNOWN = {"screen", "deep", "portfolio", "help", "start", "explain",
-          "add", "thesis", "hold", "remove", "sold"}
+_KNOWN = {"screen", "deep", "help", "start", "explain"}
 _SPLIT = re.compile(r"[,\s]+")
 
 
@@ -67,69 +64,6 @@ def explain_term(raw: str) -> str:
     return _strip_cmd(raw)
 
 
-def parse_add(raw: str) -> tuple[list[str], float | None, str | None]:
-    """(tickers, shares, error). Comma anywhere => bulk bare tickers. Else ticker + optional
-    NUMERIC shares. A non-numeric second token is rejected (it is almost certainly a thesis
-    typed in the wrong command)."""
-    args = _strip_cmd(raw)
-    if not args:
-        return [], None, "Usage: /add NVDA [shares]  or  /add NVDA, MSFT, LMT"
-    if "," in args:
-        seen: list[str] = []
-        for tok in args.split(","):
-            t = tok.strip().upper()
-            if not t:
-                continue
-            if not valid_format(t):
-                return [], None, f"Invalid ticker: {t}. Use US symbols like NVDA, BRK.B."
-            if t not in seen:
-                seen.append(t)
-        if not seen:
-            return [], None, "Usage: /add NVDA, MSFT, LMT"
-        return seen, None, None
-    toks = args.split()
-    ticker = toks[0].upper()
-    if not valid_format(ticker):
-        return [], None, f"Invalid ticker: {ticker}. Use US symbols like NVDA, BRK.B."
-    if len(toks) == 1:
-        return [ticker], None, None
-    try:
-        shares = float(toks[1])
-    except ValueError:
-        shares = math.nan
-    if not math.isfinite(shares):
-        return [], None, ("Usage: /add NVDA [shares]. Set a thesis separately with "
-                          "/thesis NVDA <why you own it>.")
-    return [ticker], shares, None
-
-
-def parse_thesis(raw: str) -> tuple[str | None, str | None, str | None]:
-    """(ticker, thesis_text, error). Ticker upper-cased; thesis prose keeps its case."""
-    args = _strip_cmd(raw)
-    parts = args.split(maxsplit=1)
-    if not parts:
-        return None, None, "Usage: /thesis NVDA <why you own it>"
-    ticker = parts[0].upper()
-    if not valid_format(ticker):
-        return None, None, f"Invalid ticker: {ticker}."
-    if len(parts) == 1:
-        return ticker, None, "Usage: /thesis NVDA <why you own it>"
-    return ticker, parts[1].strip(), None
-
-
-def parse_ticker_note(raw: str) -> tuple[str | None, str | None, str | None]:
-    """(ticker, note, error) for /hold and /remove. Note prose keeps its case."""
-    args = _strip_cmd(raw)
-    parts = args.split(maxsplit=1)
-    if not parts:
-        return None, None, "Usage: TICKER [reason]"
-    ticker = parts[0].upper()
-    if not valid_format(ticker):
-        return None, None, f"Invalid ticker: {ticker}."
-    note = parts[1].strip() if len(parts) > 1 else None
-    return ticker, note, None
-
-
 def allowed_message(update: dict, chat_id: str | None) -> str | None:
     """Return the message text iff this update is a private text message from the
     allowlisted chat_id; otherwise None (caller silently ignores). Defends against
@@ -152,16 +86,10 @@ def allowed_message(update: dict, chat_id: str | None) -> str | None:
 
 _HELP = (
     "Shortlist bot. Commands:\n"
-    "/add NVDA 12 — track a holding (shares optional; paste several: /add NVDA, MSFT)\n"
-    "/thesis NVDA <why you own it> — record your thesis for a holding\n"
-    "/portfolio — view your holdings: exposure, sectors, per-name scores\n"
-    "/hold NVDA <note> — after an alert, log that you looked and held\n"
-    "/remove NVDA <reason> — stop tracking (recoverable)\n"
     "/screen NVDA, LMT — score tickers (seconds), reply with the dashboard\n"
     "/deep TSLA — score + Claude 10-K research brief (slower)\n"
     "/explain 13d — what a term in these reports means\n"
-    "/help — this message\n"
-    "(type your note/reason right after the command)"
+    "/help — this message"
 )
 
 
@@ -203,9 +131,6 @@ class TelegramBot:
             "deep_screen_sources", ["yahoo", "fmp", "finnhub", "edgar", "finra"])
         from ..screen import research_chain
         self.deep_sources = research_chain(config.get("harness_sources") or self.sources, config)
-        pf_cfg = config.get("portfolio", {})
-        self.store_path = pf_cfg.get("store", "positions.json")
-        self.decisions_path = pf_cfg.get("decisions", "decisions.jsonl")
         self._screen = screen_fn
         self._report = report_fn
         self._research = research_fn
@@ -266,18 +191,8 @@ class TelegramBot:
             self._do_screen(cmd.tickers)
         elif cmd.name == "deep":
             self._do_deep(cmd.tickers)
-        elif cmd.name == "portfolio":
-            self._do_portfolio()
         elif cmd.name == "explain":
             self._do_explain(explain_term(cmd.raw))
-        elif cmd.name == "add":
-            self._do_add(cmd.raw)
-        elif cmd.name == "thesis":
-            self._do_thesis(cmd.raw)
-        elif cmd.name == "hold":
-            self._do_decision(cmd.raw, "hold")
-        elif cmd.name in ("remove", "sold"):
-            self._do_remove(cmd.raw)
         elif cmd.name in ("help", "start"):
             self.notifier.send_message(_HELP)
         else:
@@ -351,117 +266,6 @@ class TelegramBot:
         self._send_dropped_note("researched", kept, dropped)
         if fmt_note:
             self.notifier.send_message(fmt_note)
-
-    def _free_sources(self):
-        """The source chain minus FMP, which rations the metered provider for the
-        free-tier commands. Derives from `self.sources` so the default list exists once."""
-        return [s for s in self.sources if s != "fmp"]
-
-    def _do_add(self, raw: str) -> None:
-        from .. import positions as pos
-        tickers, shares, err = parse_add(raw)
-        if err:
-            self.notifier.send_message(err)
-            return
-        store = pos.load_store(self.store_path)
-        macro = self._fetch_macro(self.config)
-        entry_by_ticker = {}
-        cards = self._screen_fn()(tickers, self._free_sources(), self.config, macro=macro)
-        present, _missing = self._partition_present(cards)
-        session = utc_today().isoformat()
-        for c in present:
-            entry_by_ticker[c.ticker] = {
-                "composite": getattr(c, "composite", None),
-                "sources": list(self._free_sources()),
-                "as_of": session}
-        for t in tickers:
-            pos.add_or_update(store, t, shares=shares,
-                              entry_card=entry_by_ticker.get(t))
-        pos.save_store(self.store_path, store)
-        n = len(store["positions"])
-        nudge = ""
-        if len(tickers) == 1 and not store["positions"][tickers[0]].get("thesis"):
-            nudge = f"  ⚠ no thesis — /thesis {tickers[0]} <why you own it>"
-        self.notifier.send_message(
-            f"Tracking {', '.join(tickers)} — {n} holding(s). /portfolio to view.{nudge}")
-
-    def _do_thesis(self, raw: str) -> None:
-        from .. import positions as pos
-        ticker, text, err = parse_thesis(raw)
-        if err:
-            self.notifier.send_message(err)
-            return
-        store = pos.load_store(self.store_path)
-        if not pos.set_thesis(store, ticker, text):
-            self.notifier.send_message(f"{ticker} not tracked — /add {ticker} first.")
-            return
-        pos.save_store(self.store_path, store)
-        self.notifier.send_message(f"Thesis saved for {ticker}.")
-
-    def _do_decision(self, raw: str, action: str) -> None:
-        from .. import positions as pos
-        ticker, note, err = parse_ticker_note(raw)
-        if err:
-            self.notifier.send_message(err)
-            return
-        store = pos.load_store(self.store_path)
-        if ticker not in store.get("positions", {}):
-            self.notifier.send_message(f"{ticker} not tracked — /add {ticker} first.")
-            return
-        pos.append_decision(self.decisions_path,
-                            {"ts": utc_today().isoformat(),
-                             "ticker": ticker, "action": action, "note": note})
-        self.notifier.send_message(f"Logged: held {ticker}." if action == "hold"
-                                   else f"Logged {ticker}.")
-
-    def _do_remove(self, raw: str) -> None:
-        from .. import positions as pos
-        ticker, note, err = parse_ticker_note(raw)
-        if err:
-            self.notifier.send_message(err)
-            return
-        store = pos.load_store(self.store_path)
-        rec = pos.remove(store, ticker)
-        if rec is None:
-            self.notifier.send_message(f"{ticker} not tracked.")
-            return
-        pos.append_decision(self.decisions_path,
-                            {"ts": utc_today().isoformat(),
-                             "ticker": ticker, "action": "remove", "note": note,
-                             "position": rec})       # full record embedded => recoverable
-        pos.save_store(self.store_path, store)
-        self.notifier.send_message(f"Removed {ticker} (recoverable from the log).")
-
-    def _do_portfolio(self) -> None:
-        # lazy import: keep the always-on bot import path light
-        from .. import portfolio as pf
-        from .. import positions as pos
-        store = pos.load_store(self.store_path)
-        holdings = pos.holdings_view(store)
-        if not holdings:
-            self.notifier.send_message(
-                "No holdings yet. Add one with /add NVDA (shares optional), "
-                "or paste several: /add NVDA, MSFT, LMT.")
-            return
-        cap = int((self.config.get("portfolio") or {}).get("max_holdings", 50))
-        screened_holdings, dropped = holdings[:cap], [h.ticker for h in holdings[cap:]]
-        tickers = [h.ticker for h in screened_holdings]
-        # NO silent truncation — dropping an owned name hides its alerts. Screen the
-        # full list up to the safety cap; warn explicitly about any overflow.
-        self.notifier.send_chat_action("upload_photo")
-        macro = self._fetch_macro(self.config)
-        cards = self._screen_fn()(tickers, self.sources, self.config, macro=macro)
-        present, _missing = self._partition_present(cards)
-        summary = pf.summarize(screened_holdings, present)
-        art = self._report_fn()(present, utc_today(), assessments={}, macro=macro,
-                                portfolio=summary)
-        self._deliver_fn()(self.notifier, png=art.png, html=art.html, text=art.text,
-                           caption=_caption(utc_today(), present),
-                           session=utc_today().isoformat())
-        if dropped:
-            self.notifier.send_message(
-                f"⚠️ {len(dropped)} holdings NOT screened (cap {cap}): {', '.join(dropped)}. "
-                "Alerts for these are INCOMPLETE — raise portfolio.max_holdings or warm the cache.")
 
     def _do_explain(self, term: str) -> None:
         from .glossary import entry_text, index_text, lookup, suggest

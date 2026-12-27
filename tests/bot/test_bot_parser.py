@@ -1,3 +1,5 @@
+import pytest
+
 from shortlist.bot.telegram import parse_command, allowed_message
 
 
@@ -57,3 +59,8 @@ def test_explain_term_preserves_multiword_and_case():
     assert explain_term("/explain@MyBot SC 13-D") == "SC 13-D"
     assert explain_term("/explain") == ""
     assert explain_term("/explain   ") == ""
+
+
+@pytest.mark.parametrize("name", ["add", "thesis", "hold", "remove", "sold", "portfolio"])
+def test_the_holdings_commands_are_gone(name):
+    assert parse_command(f"/{name} NVDA").name == "unknown"

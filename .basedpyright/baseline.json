@@ -412,32 +412,6 @@
                 }
             }
         ],
-        "./src/shortlist/bot/telegram.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 37,
-                    "endColumn": 43,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 45,
-                    "endColumn": 49,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 32,
-                    "endColumn": 38,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/shortlist/data/bridge.py": [
             {
                 "code": "reportArgumentType",
@@ -1060,24 +1034,6 @@
                 "range": {
                     "startColumn": 27,
                     "endColumn": 38,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./src/shortlist/portfolio.py": [
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 21,
-                    "endColumn": 26,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 41,
-                    "endColumn": 46,
                     "lineCount": 1
                 }
             }

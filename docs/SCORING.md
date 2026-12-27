@@ -161,9 +161,5 @@ The composite ranks **business quality + value**, with momentum as a lighter til
 doubles an exposure you already hold. Use the ranking to surface candidates; use your own
 allocation judgment to decide what actually goes in.
 
-The bot's `/portfolio` closes part of that gap — it re-screens what you own and reports
-exposure and sector concentration alongside the same scores. See
-[`TELEGRAM.md`](TELEGRAM.md).
-
 A `coverage` diagnostic (`coverage.py`) annotates every card with per-source fetch status and
 null fields, so a low sub-score can always be distinguished from a missing one.

@@ -40,19 +40,13 @@ TELEGRAM_CHAT_ID=987654321            # your chat id (see below)
 |---------|-------|
 | `/screen nvda, lmt, msft` | Ranked dashboard (PNG chart + HTML deep-dive), in seconds. Comma- or space-separated, case-insensitive. |
 | `/deep tsla` | Same, plus the Claude 10-K research brief (slower — opt-in). |
-| `/portfolio` | Re-screens your tracked holdings: exposure weights, sector concentration, per-holding alerts. No arguments. |
 | `/explain 13d` | Plain-English definition of a term, gate or flag appearing in these reports. |
-| `/add NVDA 12` | Track a holding (shares optional; paste several: `/add NVDA, MSFT, LMT`). |
-| `/thesis NVDA <why you own it>` | Record why you own a holding — the only command taking free-text prose. |
-| `/hold NVDA <note>` | Log that you saw an alert and chose to keep the position. |
-| `/remove NVDA <reason>` | Stop tracking a holding (non-destructive; alias `/sold`). |
 | `/help` | Command list (alias `/start`). |
 
 Malformed tickers are dropped **before any API spend**, with a note naming what was ignored.
 
 `/deep` fetches the chain `shortlist --research` uses: `harness_sources` plus each research-only
-source (gov contracts, lobbying) whose research context line is enabled. `/screen`, `/portfolio` and `/add` fetch `bot.deep_screen_sources`
-(`/add` without FMP).
+source (gov contracts, lobbying) whose research context line is enabled. `/screen` fetches `bot.deep_screen_sources`.
 
 ### How the HTML report is laid out
 
@@ -145,31 +139,6 @@ N and tells you which tickers were not run — never a silent drop.
 
 The bot reuses the exact scorer and report pipeline as the CLI, and the HTTP cache makes warm
 re-screens effectively free.
-
-## Holdings and `/portfolio`
-
-Positions live in a **bot-owned `positions.json` store** (gitignored, atomic writes —
-`config.yaml: portfolio.store`), not a hand-edited CSV.
-
-- Track with `/add NVDA 12` — shares optional, bulk `/add NVDA, MSFT, LMT`.
-- Optionally record `/thesis NVDA <why you own it>`.
-- Drop one with `/remove NVDA <reason>` — non-destructive, alias `/sold`.
-- `/hold NVDA <note>` logs that you saw an alert and chose to keep the position.
-
-`/hold` and `/remove` append to a **`decisions.jsonl` ledger** (`config.yaml:
-portfolio.decisions`). `/remove` embeds the full position record first, so a removal is
-recoverable.
-
-`/portfolio` then screens your tracked names and replies with the usual report plus a
-**Portfolio** section: position weights, sector concentration, and alerts on any holding that
-trips a gate, fires a flag, isn't scored, or comes back as an unknown ticker. There is **no
-brokerage sync and no cost basis**.
-
-A portfolio larger than `portfolio.max_holdings` (default **50**) is screened up to the cap
-with an explicit "alerts incomplete" warning naming the un-screened tickers.
-
-> **Held-name alerting does not exist.** Nothing watches your holdings between `/portfolio`
-> runs: an alert needs a scheduler, and none is built.
 
 ## Research kill-switch
 
