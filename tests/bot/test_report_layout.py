@@ -83,15 +83,6 @@ def test_the_stylesheet_carries_no_control_characters():
     assert not [c for c in _CSS if ord(c) < 32 and c not in "\n\t"]
 
 
-def test_the_glossary_survives_when_only_a_holding_is_flagged():
-    from types import SimpleNamespace
-    holding = SimpleNamespace(card=SimpleNamespace(gates=[], flags=["value_trap"]))
-    vm = _vm(_leader("AAPL", 80))
-    vm.portfolio = SimpleNamespace(positions=[holding])
-    html = render_html_body(vm)
-    assert "Flags &amp; gates in this report" in html and "quality or growth is weak" in html
-
-
 def test_a_fold_summary_counts_the_evidence_marks_it_hides():
     from shortlist.bot.report.viewmodel import ReconciliationVM
     a = _call(reconciliation=[ReconciliationVM(signal="value", tension="t", status="unverified"),

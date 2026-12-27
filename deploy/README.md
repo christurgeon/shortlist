@@ -164,7 +164,7 @@ OnFailure=shortlist-alert-failure@%n.service
 `shortlist-bot` is an always-on Telegram bot (`Type=simple`, `Restart=on-failure`,
 long-polls `getUpdates` — no inbound port needed).
 
-Commands, request caps and holdings: [`../docs/TELEGRAM.md`](../docs/TELEGRAM.md).
+Commands and request caps: [`../docs/TELEGRAM.md`](../docs/TELEGRAM.md).
 
 **Guardrails:**
 

@@ -38,26 +38,40 @@ TELEGRAM_CHAT_ID=987654321            # your chat id (see below)
 
 | Command | Reply |
 |---------|-------|
-| `/screen nvda, lmt, msft` | Ranked dashboard (PNG chart + HTML deep-dive), in seconds. Comma- or space-separated, case-insensitive. |
-| `/deep tsla` | Same, plus the Claude 10-K research brief (slower — opt-in). |
-| `/portfolio` | Re-screens your tracked holdings: exposure weights, sector concentration, per-holding alerts. No arguments. |
+| `NKE` (a ticker alone) | The company name and two buttons: "Quick score" and "Full research". Nothing runs before a tap. |
+| `/deep tsla` | Full research, up to 3 stocks (several minutes): one chat message, then the HTML report. |
+| `/screen nvda, lmt, msft` | Quick score in seconds: a score table, then the HTML report. |
+| `/recent`, `/recent nke` | Opens a saved `/deep` report again, with no new work. |
 | `/explain 13d` | Plain-English definition of a term, gate or flag appearing in these reports. |
-| `/add NVDA 12` | Track a holding (shares optional; paste several: `/add NVDA, MSFT, LMT`). |
-| `/thesis NVDA <why you own it>` | Record why you own a holding — the only command taking free-text prose. |
-| `/hold NVDA <note>` | Log that you saw an alert and chose to keep the position. |
-| `/remove NVDA <reason>` | Stop tracking a holding (non-destructive; alias `/sold`). |
 | `/help` | Command list (alias `/start`). |
+
+Lists are comma- or space-separated, and case does not matter. The bot registers this menu with Telegram at startup.
 
 Malformed tickers are dropped **before any API spend**, with a note naming what was ignored.
 
 `/deep` fetches the chain `shortlist --research` uses: `harness_sources` plus each research-only
-source (gov contracts, lobbying) whose research context line is enabled. `/screen`, `/portfolio` and `/add` fetch `bot.deep_screen_sources`
-(`/add` without FMP).
+source (gov contracts, lobbying) whose research context line is enabled. `/screen` fetches `bot.deep_screen_sources`.
+
+### How the chat answer works
+
+`bot/chat.py` builds each message once and renders it twice: as a Telegram rich message, and as the
+plain text that replaces it when Telegram refuses the rich one. The plain text gives a typed command for
+each lost button.
+
+- One message shows the progress and then becomes the answer. Open text: the call, the confidence, the
+  price, the meaning of the call and the first "wrong if". A rule that replaced the model's call, missing
+  evidence and skipped research are also open text. Folds: "Why", "Warnings", "The numbers", "What to watch next".
+- The score image comes only with two or more stocks.
+- A tap passes the same allowlist as a message, and its data is checked again. A tap for a job that waits or
+  runs starts nothing. One worker runs all jobs in order.
+- `/deep` saves its HTML as `<research.output_root>/<TICKER>/<date>.report.html` for each researched stock.
+  `/recent` lists the newest 10.
 
 ### How the HTML report is laid out
 
 The reader can be new to finance, so the report gives the answer first and the depth behind taps.
-Plain words are in `bot/report/plain.py`; the chat text keeps the short technical labels. A report on
+Plain words are in `bot/report/plain.py`. Below, "chat text" is `render_text`, which the bot sends only when a
+file fails; it keeps the short technical labels. A report on
 two or more stocks opens with **The calls** and a score table. Then each stock stays together
 (`_Stock` in `bot/report/sections.py`), in this order:
 
@@ -81,7 +95,7 @@ The change since the last report compares the call with the newest earlier brief
 (`research/phase.py`). When the call changed, it says if the prompt changed too. It never shows a return.
 
 When a brief has a **decision** (`docs/RESEARCH.md` → The decision section), it leads: on the calls strip, in
-the PNG pill, in the chat summary and in the first card of the stock. The reason, the dates, the price line and
+the PNG pill, in the chat answer and in the first card of the stock. The reason, the dates, the price line and
 the comparison with the last report then all come from the decision (`viewmodel.py:LeadVM`), so the page never
 mixes the two calls. One line gives the "filings-only call" and says if the two differ. Its full text and its
 trade plan are behind a tap.
@@ -145,31 +159,6 @@ N and tells you which tickers were not run — never a silent drop.
 
 The bot reuses the exact scorer and report pipeline as the CLI, and the HTTP cache makes warm
 re-screens effectively free.
-
-## Holdings and `/portfolio`
-
-Positions live in a **bot-owned `positions.json` store** (gitignored, atomic writes —
-`config.yaml: portfolio.store`), not a hand-edited CSV.
-
-- Track with `/add NVDA 12` — shares optional, bulk `/add NVDA, MSFT, LMT`.
-- Optionally record `/thesis NVDA <why you own it>`.
-- Drop one with `/remove NVDA <reason>` — non-destructive, alias `/sold`.
-- `/hold NVDA <note>` logs that you saw an alert and chose to keep the position.
-
-`/hold` and `/remove` append to a **`decisions.jsonl` ledger** (`config.yaml:
-portfolio.decisions`). `/remove` embeds the full position record first, so a removal is
-recoverable.
-
-`/portfolio` then screens your tracked names and replies with the usual report plus a
-**Portfolio** section: position weights, sector concentration, and alerts on any holding that
-trips a gate, fires a flag, isn't scored, or comes back as an unknown ticker. There is **no
-brokerage sync and no cost basis**.
-
-A portfolio larger than `portfolio.max_holdings` (default **50**) is screened up to the cap
-with an explicit "alerts incomplete" warning naming the un-screened tickers.
-
-> **Held-name alerting does not exist.** Nothing watches your holdings between `/portfolio`
-> runs: an alert needs a scheduler, and none is built.
 
 ## Research kill-switch
 

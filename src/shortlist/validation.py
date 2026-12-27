@@ -16,7 +16,7 @@ _TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,5}$")
 def valid_format(t: str) -> bool:
     """True if t is a plausible US ticker. Expects t pre-uppercased (the bot's
     _tickers() upper-cases before calling); lowercase input returns False."""
-    return bool(_TICKER_RE.match(t))
+    return bool(_TICKER_RE.fullmatch(t))
 
 
 def partition_format(tickers: Iterable[str]) -> tuple[list[str], list[str]]:

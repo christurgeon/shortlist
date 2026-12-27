@@ -1040,81 +1040,6 @@ class _MacroHeader:
         return ["", self._line(vm.macro)]
 
 
-# ---- owned-holdings exposure + monitoring (bot /portfolio) ----
-class _Portfolio:
-    id, title = "portfolio", "Portfolio"
-
-    def applies(self, vm):
-        p = vm.portfolio
-        return p is not None and hasattr(p, "alerts")
-
-    @staticmethod
-    def _chips(pos):
-        if pos.no_data or pos.card is None:
-            return ["no data"]
-        c = list(pos.card.gates) + list(pos.card.flags)
-        if not pos.card.scored:
-            c.append("not scored")
-        return c
-
-    @staticmethod
-    def _pos_weight(pos):
-        return "·" if pos.weight is None else f"{pos.weight*100:.0f}%"
-
-    @staticmethod
-    def _pos_comp(pos):
-        return "·" if pos.card is None else f"{pos.card.composite:.0f}"
-
-    @staticmethod
-    def _sector_line(sector_weights):
-        return " · ".join(f"{b} {w*100:.0f}%" for b, w in sector_weights)
-
-    @staticmethod
-    def _book_line(p):
-        wc = f" · wtd comp {p.weighted_composite:.0f}" if p.weighted_composite is not None else ""
-        return f"Book ${p.total_value/1e3:.0f}k{wc}"
-
-    def render_html(self, vm, h):
-        p = vm.portfolio
-        parts = []
-        if p.alerts:
-            items = "".join(
-                h.tag("li", f"{pos.ticker} — {', '.join(self._chips(pos)) or 'flagged'}")
-                for pos in p.alerts)
-            parts.append(h.raw("div", h.raw("b", "Alerts") + h.raw("ul", items), _class="pf-alerts"))
-        rows = []
-        for pos in p.positions:
-            w = self._pos_weight(pos)
-            comp = self._pos_comp(pos)
-            chips = self._chips(pos)
-            tags = ", ".join(chips) if chips else "·"
-            cells = (h.tag("td", pos.ticker) + h.tag("td", w) + h.tag("td", comp) + h.tag("td", tags))
-            rows.append(h.raw("tr", cells))
-        head = h.raw("tr", "".join(h.tag("th", c) for c in ("Ticker", "Weight", "Comp", "Gates/Flags")))
-        parts.append(h.raw("table", h.raw("thead", head) + h.raw("tbody", "".join(rows)), _class="pf"))
-        if p.sector_weights:
-            parts.append(h.tag("div", "Sectors: " + self._sector_line(p.sector_weights), _class="pf-sectors"))
-        if p.total_value is not None:
-            parts.append(h.tag("div", self._book_line(p), _class="pf-tot"))
-        return "".join(parts)
-
-    def render_text(self, vm, detail):
-        p = vm.portfolio
-        out = [""]
-        if p.alerts:
-            out.append("⚠️ Alerts:")
-            out += [f"  {pos.ticker} — {', '.join(self._chips(pos)) or 'flagged'}" for pos in p.alerts]
-        for pos in p.positions:
-            w = self._pos_weight(pos)
-            comp = self._pos_comp(pos)
-            out.append(f"  {pos.ticker}  {w}  comp {comp}")
-        if p.sector_weights:
-            out.append("  Sectors: " + self._sector_line(p.sector_weights))
-        if p.total_value is not None:
-            out.append("  " + self._book_line(p))
-        return out
-
-
 # ---- flag/gate glossary (conditional: only what appears in this report) ----
 def _order_codes(encountered: list[str], reference: dict) -> list[str]:
     """Dedupe order-preservingly; known ids first in `reference`'s defined order,
@@ -1126,21 +1051,12 @@ def _order_codes(encountered: list[str], reference: dict) -> list[str]:
 
 
 def _present_codes(vm) -> tuple[list[str], list[str]]:
-    """(gate ids, flag ids) actually present across the leaderboard and any
-    portfolio holdings. Reads `card.gates`/`card.flags` directly — NOT
-    `_Portfolio._chips`, which injects synthetic non-codes ('not scored'/'no data')."""
+    """(gate ids, flag ids) actually present across the leaderboard."""
     gates: list[str] = []
     flags: list[str] = []
     for ld in vm.leaders:
         gates += ld.gates
         flags += ld.flags
-    p = vm.portfolio
-    if p is not None:
-        for pos in getattr(p, "positions", []):
-            card = getattr(pos, "card", None)
-            if card is not None:
-                gates += list(card.gates)
-                flags += list(getattr(card, "flags", []))
     return _order_codes(gates, GATE_DESCRIPTIONS), _order_codes(flags, FLAG_DESCRIPTIONS)
 
 
@@ -1155,32 +1071,6 @@ class _Glossary:
     def applies(self, vm):
         gates, flags = _present_codes(vm)
         return bool(gates or flags)
-
-    def html_applies(self, vm):
-        """Each stock explains its own codes in _Stock; a holdings table shows bare codes."""
-        return vm.portfolio is not None and self.applies(vm)
-
-    @staticmethod
-    def _items_html(h, codes, cls):
-        out = []
-        for c in codes:
-            chip = h.raw("span", h.esc(c), _class=f"tag {cls}")
-            out.append(h.raw("div", chip + h.tag("span", describe_code(c), _class="gloss-desc"),
-                             _class="gloss-item"))
-        return "".join(out)
-
-    def _group_html(self, h, head, codes, cls):
-        return h.raw("div", h.tag("div", head, _class="gloss-head") + self._items_html(h, codes, cls),
-                     _class="gloss-group")
-
-    def render_html(self, vm, h):
-        gates, flags = _present_codes(vm)
-        parts = []
-        if gates:
-            parts.append(self._group_html(h, "Gates (hard filters)", gates, "tag-gate"))
-        if flags:
-            parts.append(self._group_html(h, "Flags (advisory)", flags, "tag-flag"))
-        return h.raw("div", "".join(parts), _class="glossary")
 
     def render_text(self, vm, detail):
         gates, flags = _present_codes(vm)
@@ -1225,10 +1115,10 @@ class _DeepBlock:
         return out
 
 
-HTML_SECTIONS: list[HtmlSection] = [_Calls(), _Portfolio(), _Leaderboard(), _Stock(), _DeepBlock(),
-                                    _Glossary(), _MacroHeader(), _Footer()]
+HTML_SECTIONS: list[HtmlSection] = [_Calls(), _Leaderboard(), _Stock(), _DeepBlock(),
+                                    _MacroHeader(), _Footer()]
 TEXT_SECTIONS: list[TextSection] = [_MacroHeader(), _Leaderboard(), _Fundamentals(), _Research(),
-                                    _DeepBlock(), _Portfolio(), _Glossary(), _Footer()]
+                                    _DeepBlock(), _Glossary(), _Footer()]
 
 
 def render_html_body(vm: ReportVM) -> str:

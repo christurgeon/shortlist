@@ -5,7 +5,7 @@ import json
 
 from shortlist.research import report
 from shortlist.research.models import QualitativeAssessment, ScreeningCall, Thesis
-from shortlist.bot.report.viewmodel import _assessment_vm, call_one_liner
+from shortlist.bot.report.viewmodel import _assessment_vm
 
 
 def _assessment(call):
@@ -31,7 +31,6 @@ def test_clean_call_roundtrips_through_viewmodel(tmp_path):
     assert vm.call_rationale == "Durable moat."
     assert vm.call_watch == "margins compress"
     assert vm.call_decided_without == ["value axis — FMP gated this symbol (402)"]
-    assert call_one_liner(rec) == "Buy · conviction Medium — but watch: margins compress"
     # accountability snapshot persisted for a future retrospective hit-rate
     assert rec["screening_call"]["as_of_price"] == 42.0
 

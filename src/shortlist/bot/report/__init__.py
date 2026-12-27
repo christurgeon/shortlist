@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .html import document
 from .sections import Detail, render_html_body, render_text
-from .viewmodel import build_view_model
+from .viewmodel import ReportVM, build_view_model
 
 __all__ = ["build_report", "ReportArtifacts", "render_message"]
 
@@ -16,6 +16,7 @@ class ReportArtifacts:
     png: bytes | None
     html: str
     text: str       # FULL detail (on-disk .txt + journal fallback body)
+    vm: ReportVM
 
 
 def _render_png(vm):
@@ -32,14 +33,14 @@ def _render_png(vm):
 
 
 def build_report(cards, session, *, assessments: dict[str, dict], macro=None,
-                 portfolio=None, notes=None, reverse_dcf_cfg=None) -> ReportArtifacts:
+                 notes=None, reverse_dcf_cfg=None) -> ReportArtifacts:
     vm = build_view_model(cards, session, assessments=assessments, macro=macro,
-                          portfolio=portfolio, notes=notes, reverse_dcf_cfg=reverse_dcf_cfg)
+                          notes=notes, reverse_dcf_cfg=reverse_dcf_cfg)
     png = _render_png(vm)
     title = f"Shortlist — {vm.session.isoformat()}"
     html = document(title, render_html_body(vm))
     text = render_text(vm, Detail.FULL)
-    return ReportArtifacts(png=png, html=html, text=text)
+    return ReportArtifacts(png=png, html=html, text=text, vm=vm)
 
 
 def render_message(cards, session, briefs: dict[str, str] | None = None) -> str:

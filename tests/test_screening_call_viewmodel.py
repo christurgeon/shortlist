@@ -1,4 +1,4 @@
-from shortlist.bot.report.viewmodel import _assessment_vm, call_one_liner
+from shortlist.bot.report.viewmodel import _assessment_vm
 
 
 _REC = {
@@ -19,14 +19,12 @@ def test_no_call_all_fields_empty():
     assert vm.call_stance == "" and vm.call_label == ""
     assert vm.call_conviction == "" and vm.call_rationale == ""
     assert vm.call_watch == "" and vm.call_decided_without == []
-    assert call_one_liner(rec) is None
 
 
 def test_non_dict_screening_call_is_ignored():
     rec = {**_REC, "screening_call": "bad-value"}
     vm = _assessment_vm(rec)
     assert vm.call_stance == ""
-    assert call_one_liner(rec) is None
 
 
 def test_null_conviction_is_safe():
@@ -36,26 +34,3 @@ def test_null_conviction_is_safe():
     assert vm.call_conviction == ""          # no crash, empty not None
     assert vm.call_conviction.title() == ""  # downstream .title() is safe
 
-
-# --- pre-clamp stance (PLAN_INVENTORY_DECOMPOSITION §2) ---------------------------
-
-def test_one_liner_marks_a_gate_override():
-    """The bot reply is often the ONLY surface a user sees. "Avoid · conviction Low"
-    hid that a gate had overruled the model."""
-    from shortlist.bot.report.viewmodel import call_one_liner
-    rec = {"thesis": {"what_would_change_my_mind": ["margins compress"]},
-           "screening_call": {"stance": "AVOID", "conviction": "LOW",
-                              "stance_clamped": True, "model_stance": "HOLD",
-                              "clamp_note": "tripped negative_fcf gate"}}
-    line = call_one_liner(rec)
-    assert "gate override — model said Hold" in line
-    assert "conviction Low" in line
-
-
-def test_one_liner_unchanged_when_nothing_was_clamped():
-    """Back-compat: a clean call, and any brief written before model_stance existed,
-    must render exactly as before."""
-    from shortlist.bot.report.viewmodel import call_one_liner
-    rec = {"thesis": {"what_would_change_my_mind": ["margins compress"]},
-           "screening_call": {"stance": "BUY", "conviction": "MEDIUM"}}
-    assert call_one_liner(rec) == "Buy · conviction Medium — but watch: margins compress"
