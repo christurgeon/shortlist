@@ -166,6 +166,25 @@ code change, and always verify the result.
 Keys load from the environment or the root `.env` (gitignored; see `.env.example` and
 `env.py:load_env()`). Run from inside the repo, or `.env` is not found.
 
+## Finance language in messages to the user
+
+The user is a software engineer, not a finance expert. Assume that they know no finance,
+statistics or modeling terms. For messages that the user reads, this section overrides any
+writing rule about background information and technical terms.
+
+- **Length:** at most 200 words to explain a plan or a result, unless the user asks for more.
+- Say what a thing means before you name it. Name it only if the user will see it again.
+- Spell out each finance or statistics acronym, and explain it in one short sentence. Do this once
+  per conversation, also for common ones such as FCF (free cash flow) and EBITDA (earnings before
+  interest, taxes, depreciation and amortization).
+- For each number, say if it is good or bad, and compared with what. If you do not know, say so.
+- Say what the result changes for the user. Explain the method only if they ask.
+- State each risk, failure and doubt in the same simple words.
+
+Use full technical depth in analysis, code, specs, reviews, and subagent prompts and reports. If
+you are a subagent, your report is not a message to the user. `/plain` gives the user a simpler
+explanation on request.
+
 ## Writing style
 
 Write responses, comments, commit messages and documents in ASD-STE100 Simplified Technical
