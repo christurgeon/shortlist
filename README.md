@@ -168,12 +168,13 @@ uv run shortlist --tickers GEV,LMT,GOOGL --research 3
 
 ## Claude Code skills
 
-Two optional [Claude Code](https://code.claude.com/docs) skills ship in
+Three optional [Claude Code](https://code.claude.com/docs) skills ship in
 `.claude/skills/`. They are not part of the Python package.
 
 - **`/run`** — screen a list: run the CLI, then explain the scores, gates and data gaps.
 - **`/prospect`** — web research that finds 5–8 new candidates to feed into the screener.
   The package itself has no market-wide scan; you bring the tickers.
+- **`/plain`** — explain a plan, a result or a finance term without finance knowledge.
 
 ## Docs
 
