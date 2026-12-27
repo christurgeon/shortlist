@@ -198,10 +198,9 @@ class TelegramBot:
         self._deliver = deliver_fn
         self._names = names_fn or _company_names
         self.reports_root = (config.get("research") or {}).get("output_root", "research")
-        self._status_id: int | None = None      # the message that becomes the answer (worker only)
-        self._resumed: Job | None = None        # this and _job_id: only in the child process
-        self._job_id: int | None = None
-        self._unready: list[tuple[int, int | None]] = []
+        self._status_id: int | None = None      # the message that becomes the answer (child process only)
+        self._job: Job | None = None            # set only in the child process
+        self._announced: list[tuple[int, int | None]] = []
         self.store = store or JobStore(self.bot_cfg.get("jobs_db", jobs.DEFAULT_PATH))
         self._spawn = spawn_fn or self._spawn_child
         self.config_path = config_path or _DEFAULT_CONFIG
@@ -257,7 +256,7 @@ class TelegramBot:
                 f"({verb} first {len(kept)}; {dropped} more not run — re-send them)")
 
     def _start(self, text: str) -> None:
-        job, self._resumed = self._resumed, None
+        job = self._job
         if job is not None and job.attempts > 1:
             text = f"This takes longer than usual. {text}"
         msg = chat.status_message(text)
@@ -271,7 +270,7 @@ class TelegramBot:
 
     def resume(self, job: Job) -> None:
         """Continue the status message of a saved job (the child process)."""
-        self._resumed, self._job_id, self._status_id = job, job.id, job.status_id
+        self._job, self._status_id = job, job.status_id
 
     def _progress(self, text: str) -> None:
         if self._status_id is not None:
@@ -280,10 +279,10 @@ class TelegramBot:
     def _finish(self, msg: chat.ChatMessage) -> None:
         """Turn the status message into `msg`; send the plain text when that fails."""
         status, self._status_id = self._status_id, None
-        if self._job_id is not None:
-            self._save(self.store.answered, self._job_id, json.dumps([msg.html, msg.text, msg.buttons]))
-        if self._send_answer(status, msg) and self._job_id is not None:
-            self._save(self.store.sent, self._job_id)
+        if self._job is not None:
+            self._save(self.store.answered, self._job.id, json.dumps([msg.html, msg.text, msg.buttons]))
+        if self._send_answer(status, msg) and self._job is not None:
+            self._save(self.store.sent, self._job.id)
 
     def _send_answer(self, status: int | None, msg: chat.ChatMessage) -> bool:
         return (status is not None and self.notifier.edit_rich(status, msg.html, msg.buttons)
@@ -475,17 +474,17 @@ class TelegramBot:
             status = self.notifier.send_rich(msg.html)
         except Exception as e:  # noqa: BLE001 — the job still runs, without this message
             print(f"shortlist-bot: job {job_id} not announced ({redact_secrets(e)})", file=sys.stderr)
-        self._unready.append((job_id, status))
+        self._announced.append((job_id, status))
         with contextlib.suppress(sqlite3.Error):        # the runner tries again
             self._open_waiting()
         self._wake.set()
 
     def _open_waiting(self) -> None:
         """Let the announced jobs run."""
-        for item in list(self._unready):
+        for item in list(self._announced):
             self.store.ready(*item)
             with contextlib.suppress(ValueError):       # the other thread removed it
-                self._unready.remove(item)
+                self._announced.remove(item)
 
     # --- the job runner: one child process at a time ---
     @staticmethod
@@ -711,6 +710,7 @@ class TelegramBot:
                     backoff = min(backoff * 2, 30.0)
         finally:
             self._stop.set()
+            self._wake.set()
             self._queue.put(None)
             worker.join(timeout=5.0)
             runner.join(timeout=8.0)   # it kills the child; the job runs again at the next start
