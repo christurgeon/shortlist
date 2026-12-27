@@ -1,0 +1,178 @@
+"""The bot's saved jobs, reminders and Telegram offset, in one SQLite file.
+
+A job goes new -> queued -> running -> done | failed. "new" means that its status message is
+not sent yet. Each method opens its own connection, so any thread or process can call it."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+DEFAULT_PATH = "state/jobs.sqlite"
+MAX_ATTEMPTS = 2
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY, update_id INTEGER UNIQUE, name TEXT NOT NULL, tickers TEXT NOT NULL,
+  status_id INTEGER, state TEXT NOT NULL DEFAULT 'new', attempts INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS reminders (ticker TEXT PRIMARY KEY, day TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cursor (one INTEGER PRIMARY KEY CHECK (one = 1), next INTEGER NOT NULL);
+"""
+_ACTIVE = "state IN ('new', 'queued', 'running')"
+
+
+@dataclass(frozen=True)
+class Job:
+    id: int
+    name: str
+    tickers: tuple[str, ...]
+    status_id: int | None
+    state: str
+    attempts: int
+
+
+class JobStore:
+    def __init__(self, path: "str | Path") -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.was_damaged = False
+        try:
+            self._create()
+        except sqlite3.OperationalError:
+            raise                       # locked or not writable: the file itself can be good
+        except sqlite3.DatabaseError:
+            self.was_damaged = True
+            os.replace(self.path, f"{self.path}.damaged")
+            self._create()
+
+    def _create(self) -> None:
+        with closing(sqlite3.connect(self.path, timeout=10)) as db:
+            db.executescript(_SCHEMA)
+
+    @contextmanager
+    def _db(self) -> Iterator[sqlite3.Connection]:
+        """One transaction. The write lock comes first, so two processes cannot take one job."""
+        with closing(sqlite3.connect(self.path, timeout=10, isolation_level=None)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield db
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")
+
+    @staticmethod
+    def _jobs(db: sqlite3.Connection, where: str, args: tuple = ()) -> list[Job]:
+        rows = db.execute("SELECT id, name, tickers, status_id, state, attempts FROM jobs "
+                          f"WHERE {where} ORDER BY id", args)
+        return [Job(i, n, tuple(json.loads(t)), s, st, a) for i, n, t, s, st, a in rows]
+
+    @staticmethod
+    def _advance(db: sqlite3.Connection, update_id: int) -> None:
+        db.execute("INSERT INTO cursor VALUES (1, ?) ON CONFLICT (one) DO UPDATE "
+                   "SET next = max(next, excluded.next)", (update_id + 1,))
+
+    # --- Telegram updates ---
+    def accept(self, update_id: int, name: str, tickers: tuple[str, ...]) -> int | None:
+        """Save a job together with the offset. None when this update was seen before."""
+        with self._db() as db:
+            self._advance(db, update_id)
+            cur = db.execute("INSERT OR IGNORE INTO jobs (update_id, name, tickers) VALUES (?, ?, ?)",
+                             (update_id, name, json.dumps(tickers)))
+            return cur.lastrowid if cur.rowcount else None
+
+    def skip(self, update_id: int) -> None:
+        with self._db() as db:
+            self._advance(db, update_id)
+
+    def offset(self) -> int | None:
+        """The next update to ask for; None on the first start."""
+        with self._db() as db:
+            row = db.execute("SELECT next FROM cursor").fetchone()
+        return row[0] if row else None
+
+    # --- jobs ---
+    def get(self, job_id: int) -> Job | None:
+        with self._db() as db:
+            return next(iter(self._jobs(db, "id = ?", (job_id,))), None)
+
+    def ready(self, job_id: int, status_id: int | None) -> None:
+        with self._db() as db:
+            db.execute("UPDATE jobs SET state = 'queued', status_id = ? WHERE id = ? AND state = 'new'",
+                       (status_id, job_id))
+
+    def set_status(self, job_id: int, status_id: int | None) -> None:
+        with self._db() as db:
+            db.execute("UPDATE jobs SET status_id = ? WHERE id = ?", (status_id, job_id))
+
+    def take(self) -> Job | None:
+        """The oldest queued job, now running."""
+        with self._db() as db:
+            job = next(iter(self._jobs(db, "state = 'queued'")), None)
+            if job is None:
+                return None
+            db.execute("UPDATE jobs SET state = 'running', attempts = attempts + 1 WHERE id = ?", (job.id,))
+            return self._jobs(db, "id = ?", (job.id,))[0]
+
+    def done(self, job_id: int) -> None:
+        with self._db() as db:
+            db.execute("UPDATE jobs SET state = 'done' WHERE id = ?", (job_id,))
+
+    def retry(self, job_id: int) -> bool | None:
+        """After a crash: True when the job runs again, False when it failed for good, None when it
+        was not running (it finished before the crash)."""
+        with self._db() as db:
+            job = next(iter(self._jobs(db, "id = ? AND state = 'running'", (job_id,))), None)
+            if job is None:
+                return None
+            again = job.attempts < MAX_ATTEMPTS
+            db.execute("UPDATE jobs SET state = ? WHERE id = ?", ("queued" if again else "failed", job_id))
+            return again
+
+    def recover(self) -> list[Job]:
+        """At the start of the bot, before any job runs. Returns the jobs that failed for good."""
+        with self._db() as db:
+            failed = self._jobs(db, "state = 'running' AND attempts >= ?", (MAX_ATTEMPTS,))
+            db.execute("UPDATE jobs SET state = 'failed' WHERE state = 'running' AND attempts >= ?",
+                       (MAX_ATTEMPTS,))
+            db.execute("UPDATE jobs SET state = 'queued' WHERE state IN ('new', 'running')")
+            db.execute("DELETE FROM jobs WHERE state IN ('done', 'failed') AND created < "
+                       "datetime('now', '-30 days')")
+        return failed
+
+    def active(self, name: str, tickers: tuple[str, ...]) -> bool:
+        """True when a waiting or running job of this kind covers all `tickers`."""
+        with self._db() as db:
+            jobs = self._jobs(db, f"name = ? AND {_ACTIVE}", (name,))
+        return any(set(tickers) <= set(j.tickers) for j in jobs)
+
+    def waits(self, job_id: int) -> bool:
+        """True when an older job must end first."""
+        with self._db() as db:
+            return bool(self._jobs(db, f"id < ? AND {_ACTIVE}", (job_id,)))
+
+    def busy(self) -> bool:
+        with self._db() as db:
+            return bool(self._jobs(db, _ACTIVE))
+
+    # --- reminders ---
+    def remind(self, ticker: str, day: date) -> None:
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO reminders VALUES (?, ?)", (ticker, day.isoformat()))
+
+    def due(self, today: date) -> list[tuple[str, date]]:
+        """The reminders whose results day is before `today`."""
+        with self._db() as db:
+            rows = db.execute("SELECT ticker, day FROM reminders WHERE day < ? ORDER BY day, ticker",
+                              (today.isoformat(),)).fetchall()
+        return [(t, date.fromisoformat(d)) for t, d in rows]
+
+    def reminded(self, ticker: str) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM reminders WHERE ticker = ?", (ticker,))

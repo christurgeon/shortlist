@@ -63,9 +63,21 @@ each lost button.
   evidence and skipped research are also open text. Folds: "Why", "Warnings", "The numbers", "What to watch next".
 - The score image comes only with two or more stocks.
 - A tap passes the same allowlist as a message, and its data is checked again. A tap for a job that waits or
-  runs starts nothing. One worker runs all jobs in order.
+  runs starts nothing.
 - `/deep` saves its HTML as `<research.output_root>/<TICKER>/<date>.report.html` for each researched stock.
   `/recent` lists the newest 10.
+
+### Saved jobs and reminders
+
+`/deep` and `/screen` are jobs in `bot.jobs_db` (`bot/jobs.py`). One job runs at a time, in a child process
+(`python -m shortlist.bot.job`), so quick commands answer while it runs and its memory returns to the server.
+
+- A restart keeps the jobs that wait. A job that was interrupted or crashed runs again once, in the same chat
+  message. Saved briefs make the second run cheap. After two failures the message says so.
+- Messages that arrive while the bot is off run at the next start. The first start with a new file drops them.
+- "Remind me after earnings" appears when the next results date is known. The day after that date the bot sends
+  one message with a "Full research" button. It never starts the research by itself.
+- A damaged file is moved to `<file>.damaged`, and the bot tells you that the waiting jobs are lost.
 
 ### How the HTML report is laid out
 
@@ -155,6 +167,7 @@ N and tells you which tickers were not run — never a silent drop.
 | `bot.max_screen` | 10 | Tickers accepted by one `/screen` |
 | `bot.max_deep` | 3 | Tickers accepted by one `/deep` (each is two or more Claude calls) |
 | `bot.research_phase_budget_s` | 2800 | Wall-clock ceiling for the whole research phase |
+| `bot.jobs_db` | `state/jobs.sqlite` | The file with saved jobs, reminders and the Telegram offset |
 | `bot.poll_timeout_s` | 25 | `getUpdates` long-poll seconds |
 
 The bot reuses the exact scorer and report pipeline as the CLI, and the HTTP cache makes warm

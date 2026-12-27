@@ -3,6 +3,7 @@ Telegram rich HTML and as the plain text that replaces it when the rich send fai
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from html import escape as _escape
 
 from .._util import is_finite_number
@@ -190,8 +191,16 @@ def deep_message(vm: ReportVM, skipped: dict[str, str], note: str | None) -> Cha
         blocks.append(_Para(note))
     blocks.append(_Para(DISCLAIMER, muted=True))
     one = len(vm.leaders) == 1
-    return _message(blocks, [[("Run again" if one else f"Run again: {ld.ticker}", f"d:{ld.ticker}")]
+    return _message(blocks, [_deep_buttons(vm, ld, "" if one else f": {ld.ticker}")
                              for ld in vm.leaders])
+
+
+def _deep_buttons(vm: ReportVM, ld: LeaderVM, suffix: str) -> list[tuple[str, str]]:
+    row, days = [(f"Run again{suffix}", f"d:{ld.ticker}")], ld.metrics.earnings_days_to_next
+    if days is not None and days >= 0:
+        day = vm.session + timedelta(days=days)
+        row.append((f"Remind me after earnings{suffix}", f"e:{ld.ticker}:{day}"))
+    return row
 
 
 def screen_message(vm: ReportVM) -> ChatMessage:
@@ -222,6 +231,11 @@ def choice_message(ticker: str, name: str | None, listed: bool | None) -> ChatMe
 def recent_message(items: list[tuple[str, str]]) -> ChatMessage:
     return _message([_Para("Tap a report to open it again.")],
                     [[(f"{ticker} · {day}", f"r:{ticker}")] for ticker, day in items])
+
+
+def reminder_message(ticker: str, day: date) -> ChatMessage:
+    return _message([_Para(f"{ticker}: the company planned to report results on {day}. Your last "
+                           "research can be out of date.")], [[("Full research", f"d:{ticker}")]])
 
 
 def status_message(text: str) -> ChatMessage:

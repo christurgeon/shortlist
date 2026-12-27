@@ -176,9 +176,9 @@ Commands and request caps: [`../docs/TELEGRAM.md`](../docs/TELEGRAM.md).
 
 **Run exactly one instance** — two concurrent `getUpdates` pollers on the same token 409.
 
-**Graceful shutdown takes ~40s**: `SIGTERM` only takes effect once the in-flight long-poll
-returns (poll timeout ~25s) plus a 5s worker join. The unit's `TimeoutStopSec=50` covers
-this — don't lower it, or systemd `SIGKILL`s mid-poll on every restart.
+**Graceful shutdown takes up to ~40s**: the poll loop sees `SIGTERM` only when the in-flight
+long-poll returns (~25s), and then joins its threads. The unit's `TimeoutStopSec=50` covers this. Do not
+lower it. A running `/deep` stops at once and runs again after the start (`../docs/TELEGRAM.md` → Saved jobs).
 
 ---
 
