@@ -2,8 +2,8 @@
 
 Systemd units for shortlist's background jobs, plus the installer that wires them up.
 
-- **`shortlist-bot.service`** — the always-on Telegram bot. Static and real; the only
-  unit the installer reads from disk (see [Manual install](#manual-install)).
+- **`shortlist-bot.service`** — the always-on Telegram bot. The installer only
+  restarts it; the unit itself is a [manual install](#manual-install).
 - **`shortlist-accumulate.{service,timer}`** — optional daily snapshot capture for the
   backtest. Samples only, **disabled by default**; the installer generates its own units
   when enabled (see [Snapshot accumulation](#snapshot-accumulation-disabled-by-default)).
@@ -70,7 +70,7 @@ for a symbol that you just added. `tests/test_deploy_units.py` pins the installe
 | Python source | rsync only — editable install is live immediately |
 | `pyproject.toml` / `uv.lock` | re-run installer (`uv sync`) |
 | `config.yaml` | rsync (re-run installer) |
-| systemd unit edits | re-run installer (rewrites + `daemon-reload`s) |
+| systemd unit edits | re-run installer (rewrites + `daemon-reload`s); `shortlist-bot.service`: manual, see Manual install |
 | API keys / `claude` CLI availability | `systemctl restart shortlist-bot.service` |
 
 Caveats:
@@ -100,8 +100,8 @@ sudo systemctl enable --now shortlist-bot.service
 journalctl -u shortlist-bot.service -f
 ```
 
-This is the only unit the turnkey installer reads from disk — every other unit it
-generates inline, so a `[Service]` change made here must also go there, or they drift.
+The installer generates every other unit inline, and does not install this one. For one changed
+setting on a host with its own `User` or `PATH`, use `sudo systemctl edit shortlist-bot.service`.
 
 To enable `/deep`'s research brief under a manual unit, run it as a normal login user (not
 `oracle`) with that user's `HOME`/`PATH`, matching what the installer sets up:

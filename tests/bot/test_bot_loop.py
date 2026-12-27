@@ -261,3 +261,19 @@ def test_a_tap_for_a_stock_in_a_longer_job_starts_nothing():
     assert _answers(notifier, 1) == [("q1", "LULU: already in progress. The answer will come in this chat.")]
     bot._dispatch(_tap("s:LULU", "q2"))
     assert _answers(notifier, 2)[1] == ("q2", "LULU is waiting")
+
+
+def test_a_start_recovers_the_jobs_and_reports_the_failed_ones():
+    notifier = FakeNotifier()
+    bot = TelegramBot(notifier, {"bot": {"poll_timeout_s": 0}}, spawn_fn=lambda job_id: 1 / 0)
+    for uid, ticker in ((1, "NKE"), (2, "LULU")):
+        bot.store.ready(bot.store.accept(uid, "deep", (ticker,)), None)
+    for _ in range(2):
+        nke = bot.store.take()
+        bot.store.retry(nke.id) if nke.attempts == 1 else None
+    bot.store.was_damaged = True
+    bot._stop.set()
+    bot.run()
+    assert any("I could not finish /deep for NKE." in m for m in notifier.messages)
+    assert any("damaged" in m for m in notifier.messages)
+    assert bot.store.take().tickers == ("LULU",)

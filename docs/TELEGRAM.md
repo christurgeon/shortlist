@@ -76,7 +76,7 @@ each lost button, except the reminder.
   `/deep`. A stock that already waits or runs in a job of the same kind starts nothing.
 - A restart keeps the jobs that wait. A job that was interrupted or crashed runs again once, in the same chat
   message. Saved briefs make the second run cheap. After two failures the message offers "Try again".
-- An answer is saved before it is sent. If Telegram is not reachable, the bot sends it later, for one day,
+- An answer is saved before it is sent. If Telegram is not reachable, the bot sends it after the current job, for one day,
   without new research. The HTML report is not sent again: use `/recent TICKER`.
 - Messages that arrive while the bot is off run at the next start. The first start with a new file drops them.
 - "Remind me after earnings" appears when a data service gives an expected results date. Companies can move it.

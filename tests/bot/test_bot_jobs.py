@@ -1,11 +1,14 @@
 import contextlib
+import json
 import os
 import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from datetime import date, timedelta
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -334,3 +337,168 @@ def test_a_stock_that_the_limit_dropped_is_not_in_progress(store):
     _work(bot)
     assert "LMT" not in bot.notifier.log[-1][2]
     assert "already" not in bot._tapped(2, "d:LMT") and "already" in bot._tapped(3, "d:AXON")
+
+
+def _run_loop(bot, until):
+    """Run the real runner thread until `until()` is true."""
+    t = threading.Thread(target=bot._runner, daemon=True)
+    t.start()
+    end = time.monotonic() + 10
+    while not until() and time.monotonic() < end:
+        time.sleep(0.01)
+    bot._stop.set()
+    bot._wake.set()
+    t.join(5)
+    assert until() and not t.is_alive()
+
+
+def test_the_runner_retries_a_crash_and_then_runs_the_next_job(store):
+    ran = []
+    def spawn(job_id):
+        ran.append(job_id)
+        if len(ran) > 1:
+            store.done(job_id)
+        return Proc(1 if len(ran) == 1 else 0)
+    bot = _bot(store, spawn)
+    bot._dispatch(_text(1, "/deep nke"))
+    bot._dispatch(_text(2, "/deep lulu"))
+    _work(bot)
+    _run_loop(bot, lambda: not store.busy())
+    assert ran == [1, 1, 2]
+
+
+def test_the_runner_continues_after_a_store_error_when_a_job_ends(store, monkeypatch):
+    bot = _bot(store, lambda job_id: Proc(1))
+    real, calls = store.retry, []
+    def retry(job_id):
+        calls.append(job_id)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(job_id)
+    monkeypatch.setattr(store, "retry", retry)
+    monkeypatch.setattr("shortlist.bot.telegram._ERROR_WAIT_S", 0.01)
+    bot._dispatch(_text(1, "/deep nke"))
+    _work(bot)
+    _run_loop(bot, lambda: not store.busy())
+    assert "could not finish" in bot.notifier.text()
+
+
+def test_the_runner_sends_what_waits_and_opens_announced_jobs(store):
+    store.accept(1, "deep", ("NKE",))
+    store.answered(1, json.dumps(["<p>late</p>", "late", []]))
+    store.remind("LMT", date.today() - timedelta(days=3))
+    job_id = store.accept(2, "deep", ("LULU",))
+    bot = _bot(store, lambda job_id: store.done(job_id) or Proc(0))
+    bot._announced.append((job_id, None))
+    _run_loop(bot, lambda: not store.busy() and "LMT" in bot.notifier.text())
+    assert "late" in bot.notifier.text() and store.unsent() == []
+
+
+def test_a_job_over_the_time_limit_is_killed(store, monkeypatch):
+    monkeypatch.setattr("shortlist.bot.telegram._JOB_LIMIT_S", 0)
+    procs = []
+    def spawn(job_id):
+        procs.append(subprocess.Popen(["sleep", "60"]))
+        return procs[0]
+    bot = _bot(store, spawn)
+    bot._dispatch(_text(1, "/deep nke"))
+    _work(bot)
+    bot._run_child(store.take())
+    assert procs[0].poll() == -signal.SIGKILL
+
+
+def test_a_store_error_while_the_line_is_shown_does_not_end_the_child(store, monkeypatch):
+    bot = _bot(store, lambda job_id: Proc(0))
+    bot._dispatch(_text(1, "/deep nke"))
+    _work(bot)
+    job = store.take()
+    def locked(): raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(store, "line", locked)
+    bot._run_child(job)
+
+
+def test_the_end_of_a_job_kills_what_it_left_and_the_line_is_shown(store, monkeypatch):
+    bot, killed = _bot(store, lambda job_id: Proc(1)), []
+    monkeypatch.setattr(bot, "_kill_job", killed.append)
+    for i, t in enumerate(("NKE", "LULU", "AXON"), 1):
+        bot._dispatch(_text(i, f"/deep {t}"))
+    _work(bot)
+    store.done(store.take().id)
+    job = store.take()
+    bot._run_child(job)
+    assert "Waiting: AXON. 1 request is before it." in bot.notifier.log[-1][2]
+    bot._settle(job)
+    assert killed == [job.id]
+
+
+def test_the_child_command_names_the_job_and_carries_the_mark(store, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **k: seen.update(args=args, **k))
+    bot = _bot(store)
+    bot._spawn_child(7)
+    assert seen["args"] == [sys.executable, "-m", "shortlist.bot.job", "7", "--config", str(bot.config_path)]
+    assert bot._mark(7).items() <= seen["env"].items() and "PATH" in seen["env"]
+    assert find_spec("shortlist.bot.job") is not None
+
+
+@pytest.fixture
+def child_main(store, monkeypatch):
+    """job.main with a fake Telegram and the store of the test. Returns (run, notifier, handled)."""
+    notifier, handled = Notifier(), []
+    monkeypatch.setattr("shortlist.bot.notify.TelegramNotifier", lambda: notifier)
+    monkeypatch.setattr(child, "load_bot_config", lambda path: {"bot": {"jobs_db": str(store.path)}})
+    monkeypatch.setattr(TelegramBot, "_handle", lambda self, cmd: handled.append(cmd.tickers))
+    monkeypatch.setattr(TelegramBot, "_send_health_alerts", lambda self: None)
+    return lambda job_id: child.main([str(job_id), "--config", "x"]), notifier, handled
+
+
+def test_the_child_runs_only_a_running_job(store, child_main):
+    run, _, handled = child_main
+    job_id = store.accept(1, "deep", ("NKE",))
+    store.ready(job_id, 5)
+    assert run(job_id) == 0 and handled == []
+    store.take()
+    assert run(job_id) == 0 and handled == [("NKE",)] and not store.busy()
+    assert run(job_id) == 0 and len(handled) == 1
+
+
+def test_a_child_that_finds_a_damaged_file_says_so(store, child_main):
+    run, notifier, _ = child_main
+    store.path.write_bytes(b"not a database" * 100)
+    run(1)
+    assert "damaged" in notifier.text()
+
+
+def test_the_answer_is_saved_before_it_is_sent(store):
+    bot = _bot(store)
+    bot._dispatch(_text(1, "/deep nke"))
+    _work(bot)
+    bot.resume(store.take())
+    seen = []
+    bot.notifier.edit_rich = lambda *a: seen.append(len(store.unsent())) or True
+    bot._finish(ChatMessage("<p>x</p>", "x", []))
+    assert seen == [1] and store.unsent() == []
+
+
+def test_a_failure_message_that_did_not_arrive_is_sent_later(store):
+    bot = _bot(store, lambda job_id: Proc(1))
+    bot._dispatch(_text(1, "/deep nke"))
+    _work(bot)
+    edit = bot.notifier.edit_rich
+    bot.notifier.edit_rich = lambda *a: False
+    bot.notifier.send_message = lambda text: False
+    _run_all(bot, store)
+    bot.notifier.edit_rich = edit
+    bot._send_unsent()
+    assert "could not finish" in bot.notifier.log[-1][2] and store.unsent() == []
+
+
+def test_a_late_answer_is_not_repeated_when_the_store_fails(store, monkeypatch):
+    bot = _bot(store)
+    store.accept(1, "deep", ("NKE",))
+    store.answered(1, json.dumps(["<p>late</p>", "late", []]))
+    def locked(*a): raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(store, "sent", locked)
+    for _ in range(3):
+        bot._send_unsent()
+    assert bot.notifier.text().count("late") == 1

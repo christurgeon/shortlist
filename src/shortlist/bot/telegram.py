@@ -44,7 +44,10 @@ _JOB_LIMIT_S = 3600                                     # above bot.research_pha
 _CHECK_S = 60                                           # for reminders and undelivered answers
 _MAX_JOBS = 5                                           # running and waiting
 _START_RETRY_S = 900
+_ERROR_WAIT_S = 5
 _UNSAVED = "The bot could not save this request, so it did not start. Try again."
+DAMAGED = ("⚠️ The file with the saved requests was damaged. Requests that waited and reminders "
+           "are lost.")
 _TAPS = {"s": "screen", "d": "deep", "r": "recent"}     # callback data is "<letter>:<TICKER>"
 _SPLIT = re.compile(r"[,\s]+")
 
@@ -200,6 +203,7 @@ class TelegramBot:
         self.reports_root = (config.get("research") or {}).get("output_root", "research")
         self._status_id: int | None = None      # the message that becomes the answer (child process only)
         self._job: Job | None = None            # set only in the child process
+        self._delivered: set[int] = set()
         self._announced: list[tuple[int, int | None]] = []
         self.store = store or JobStore(self.bot_cfg.get("jobs_db", jobs.DEFAULT_PATH))
         self._spawn = spawn_fn or self._spawn_child
@@ -279,10 +283,16 @@ class TelegramBot:
     def _finish(self, msg: chat.ChatMessage) -> None:
         """Turn the status message into `msg`; send the plain text when that fails."""
         status, self._status_id = self._status_id, None
-        if self._job is not None:
-            self._save(self.store.answered, self._job.id, json.dumps([msg.html, msg.text, msg.buttons]))
-        if self._send_answer(status, msg) and self._job is not None:
-            self._save(self.store.sent, self._job.id)
+        if self._job is None:
+            self._send_answer(status, msg)
+        else:
+            self._deliver_answer(self._job.id, status, msg)
+
+    def _deliver_answer(self, job_id: int, status: int | None, msg: chat.ChatMessage) -> None:
+        """Save first: _send_unsent sends the message again when this send fails."""
+        self._save(self.store.answered, job_id, json.dumps([msg.html, msg.text, msg.buttons]))
+        if self._send_answer(status, msg):
+            self._save(self.store.sent, job_id)
 
     def _send_answer(self, status: int | None, msg: chat.ChatMessage) -> bool:
         return (status is not None and self.notifier.edit_rich(status, msg.html, msg.buttons)
@@ -515,13 +525,14 @@ class TelegramBot:
                     continue
             except Exception as e:  # noqa: BLE001 — the runner must not die
                 print(f"shortlist-bot: job runner ({redact_secrets(e)})", file=sys.stderr)
-                self._stop.wait(5.0)
+                self._stop.wait(_ERROR_WAIT_S)
             self._wake.wait(1.0)
             self._wake.clear()
 
     def _run_child(self, job: Job) -> None:
         proc, end = self._spawn(job.id), time.monotonic() + _JOB_LIMIT_S
-        self._show_line()
+        with contextlib.suppress(sqlite3.Error):        # only display: the child must go on
+            self._show_line()
         while proc.poll() is None:
             if self._stop.wait(0.2) or time.monotonic() > end:
                 proc.kill()
@@ -540,10 +551,12 @@ class TelegramBot:
         """After the end of the child: run the job again when it did not finish."""
         self._kill_job(job.id)
         if self.store.retry(job.id) is False:
-            self._tell_failed(self.store.get(job.id) or job)
+            with contextlib.suppress(sqlite3.Error):    # the child can have a newer status message
+                job = self.store.get(job.id) or job
+            self._tell_failed(job)
 
     def _tell_failed(self, job: Job) -> None:
-        self._send_answer(job.status_id, chat.failed_message(job.name, self._kept(job.name, job.tickers)))
+        self._deliver_answer(job.id, job.status_id, chat.failed_message(job.name, self._kept(job.name, job.tickers)))
 
     def _show_line(self) -> None:
         """Correct the number of requests before each waiting job."""
@@ -553,9 +566,10 @@ class TelegramBot:
 
     def _send_unsent(self) -> None:
         for job, answer in self.store.unsent():
-            html, text, buttons = json.loads(answer)
-            if self._send_answer(job.status_id, chat.ChatMessage(html, text, buttons)):
-                self.store.sent(job.id)
+            msg = chat.ChatMessage(*json.loads(answer))
+            if job.id in self._delivered or self._send_answer(job.status_id, msg):
+                self._delivered.add(job.id)     # when the store fails, do not send it again
+                self._save(self.store.sent, job.id)
 
     def _send_reminders(self, today: date) -> None:
         for ticker, day in self.store.due(today):
@@ -669,8 +683,7 @@ class TelegramBot:
                     self.store.skip(saved - 1)
             self._offset = saved
             if self.store.was_damaged:
-                self.notifier.send_message("⚠️ The file with the saved requests was damaged. Requests "
-                                           "that waited and reminders are lost.")
+                self.notifier.send_message(DAMAGED)
             for job in self.store.recover():
                 self._tell_failed(job)
         except sqlite3.Error as e:
