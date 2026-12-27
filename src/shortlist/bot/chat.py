@@ -1,0 +1,207 @@
+"""Chat messages of the bot. Each message is one list of blocks that renders twice: as
+Telegram rich HTML and as the plain text that replaces it when the rich send fails."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from html import escape as _escape
+
+from .._util import is_finite_number
+from .report import plain
+from .report.sections import _VALUE_TEXT
+from .report.viewmodel import LeaderVM, ReportVM
+
+_HTML_CAP = 32000        # Telegram allows 32768 characters
+DISCLAIMER = "Screening only, not advice"
+_SCREEN_SCORES = ("quality", "growth", "value", "momentum")
+
+def escape(text: str) -> str:
+    return _escape(text, quote=False)       # text nodes only; no value goes into an attribute
+
+
+Buttons = list[list[tuple[str, str]]]       # rows of (label, callback data)
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    html: str
+    text: str
+    buttons: Buttons = field(default_factory=list)
+
+
+@dataclass
+class _Heading:
+    text: str
+
+    def html(self) -> str:
+        return f"<h2>{escape(self.text)}</h2>"
+
+    def plain(self) -> str:
+        return self.text
+
+
+@dataclass
+class _Para:
+    text: str
+    label: str = ""
+    muted: bool = False
+
+    def html(self) -> str:
+        body = (f"<b>{escape(self.label)}</b> " if self.label else "") + escape(self.text)
+        return f"<p><i>{body}</i></p>" if self.muted else f"<p>{body}</p>"
+
+    def plain(self) -> str:
+        return f"{self.label} {self.text}".strip()
+
+
+@dataclass
+class _Table:
+    rows: list[tuple[str, ...]]
+    head: tuple[str, ...] = ()
+
+    def html(self) -> str:
+        def row(cells, tag):
+            return "<tr>" + "".join(f"<{tag}>{escape(c)}</{tag}>" for c in cells) + "</tr>"
+        head = row(self.head, "th") if self.head else ""
+        return ("<table bordered striped>" + head + "".join(row(r, "td") for r in self.rows)
+                + "</table>")
+
+    def plain(self) -> str:
+        if not self.head:
+            return "\n".join(": ".join(r) for r in self.rows)
+        return "\n".join(f"{r[0]}: " + ", ".join(f"{h} {c}" for h, c in zip(self.head[1:], r[1:], strict=True))
+                         for r in self.rows)
+
+
+@dataclass
+class _Fold:
+    title: str
+    items: list[str] = field(default_factory=list)
+    table: _Table | None = None
+
+    def html(self) -> str:
+        body = self.table.html() if self.table else (
+            "<ul>" + "".join(f"<li>{escape(x)}</li>" for x in self.items) + "</ul>")
+        return f"<details><summary>{escape(self.title)}</summary>{body}</details>"
+
+    def plain(self) -> str:
+        body = self.table.plain() if self.table else "\n".join(f"• {x}" for x in self.items)
+        return f"{self.title}\n{body}"
+
+
+_Block = _Heading | _Para | _Table | _Fold
+
+
+def _message(blocks: list[_Block], buttons: Buttons | None = None) -> ChatMessage:
+    text = "\n\n".join(b.plain() for b in blocks)
+    while len(html := "".join(b.html() for b in blocks)) > _HTML_CAP:
+        longest = max((b for b in blocks if isinstance(b, _Fold) and b.items),
+                      key=lambda b: len(b.html()), default=None)
+        if longest is None:
+            break
+        longest.items.pop()
+    return ChatMessage(html, text, buttons or [])
+
+
+def _warnings(ld: LeaderVM) -> list[str]:
+    return [plain.code_label(c) for c in (*ld.gates, *ld.flags) if c not in plain.NEUTRAL_FLAGS]
+
+
+def _numbers(ld: LeaderVM) -> _Fold:
+    m = ld.metrics
+    rows = [("Total score", f"{ld.composite:.0f} of 100" if ld.scored else "not scored")]
+
+    def add(label: str, value: float | None, fmt: str) -> None:
+        if value is None or not is_finite_number(value):
+            return
+        lost = fmt in ("price", "num") and value < 0        # a loss is not a low price for profit
+        rows.append((label, plain.NOT_USEFUL if lost else _VALUE_TEXT[fmt](value)))
+
+    add("Price for $1 of yearly profit", m.pe_ttm, "price")
+    if m.implied_growth is not None:
+        from ..research.reverse_dcf import rate_text
+        rate = rate_text(m.implied_growth.rate, decimals=0).replace("-", "−")
+        rows.append(("Cash growth that the price needs", f"{rate} a year"))
+    if "fcf_yield" not in ld.masked:
+        add("Cash made, as a share of the price", m.fcf_yield, "pct")
+    add("Years of earnings to repay debt", m.net_debt_to_ebitda, "num")
+    return _Fold("The numbers", table=_Table(rows))
+
+
+def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None) -> list[_Block]:
+    a = ld.assessment
+    lead = a.lead if a else None
+    price = ld.metrics.price
+    facts = [f"${price:,.2f}"] if price is not None and is_finite_number(price) else []
+    facts.append(vm.session.isoformat())
+    warnings = _warnings(ld)
+    tail = [_Fold(f"Warnings ({len(warnings)})", warnings)] if warnings else []
+    if a is None or lead is None or not lead.stance:
+        why = skipped.get(ld.ticker) or note or "the research gave no call"
+        return [_Heading(f"{ld.ticker}: no call"), _Para(" · ".join(facts)),
+                _Para(f"Research not available: {why}"), *tail, _numbers(ld)]
+    if lead.conviction:
+        facts.insert(0, f"{lead.conviction.title()} confidence")
+    out: list[_Block] = [_Heading(f"{ld.ticker}: {lead.label}"), _Para(" · ".join(facts)),
+                         _Para(lead.rule or plain.STANCE_MEANING.get(lead.stance, ""))]
+    if lead.exits:
+        out.append(_Para(lead.exits[0], label="Wrong if:"))
+    gaps = [x for label, xs in lead.more if label == "Gaps" for x in xs]
+    if not lead.decided and a.call_decided_without:
+        gaps.append(f"Decided without: {'; '.join(a.call_decided_without)}.")
+    out += [_Para(x) for x in gaps]
+    own = "The model's own reason: " if lead.rule and lead.reason else ""
+    why = [own + lead.reason] if lead.reason else []
+    why += [f"{'For' if d == 'supports' else 'Against'}: {text}" for d, text in lead.changes]
+    if why:
+        out.append(_Fold("Why", why))
+    out += tail
+    out.append(_numbers(ld))
+    watch = list(lead.events) + [f"Also wrong if: {x}" for x in lead.exits[1:]]
+    if watch:
+        out.append(_Fold("What to watch next", watch))
+    return out
+
+
+def deep_message(vm: ReportVM, skipped: dict[str, str], note: str | None) -> ChatMessage:
+    """The /deep answer. `skipped` and `note` come from `research_phase`."""
+    blocks: list[_Block] = []
+    for ld in vm.leaders:
+        blocks += _stock(vm, ld, skipped, note)
+    blocks.append(_Para(DISCLAIMER, muted=True))
+    one = len(vm.leaders) == 1
+    return _message(blocks, [[("Run again" if one else f"Run again: {ld.ticker}", f"d:{ld.ticker}")]
+                             for ld in vm.leaders])
+
+
+def screen_message(vm: ReportVM) -> ChatMessage:
+    def cell(v: float | None) -> str:
+        return "–" if v is None else f"{v:.0f}"
+    table = _Table(
+        [(ld.ticker, cell(ld.composite if ld.scored else None),
+          *(cell(ld.subscores.get(s)) for s in _SCREEN_SCORES)) for ld in vm.leaders],
+        head=("Stock", "Score", *(plain.SCORE_NAMES[s] for s in _SCREEN_SCORES)))
+    blocks: list[_Block] = [_Heading("Quick score"), table]
+    for ld in vm.leaders:
+        if warnings := _warnings(ld):
+            blocks.append(_Para("; ".join(warnings) + ".", label=f"{ld.ticker}:"))
+    blocks.append(_Para(f"0 to 100, higher is better. {DISCLAIMER}", muted=True))
+    return _message(blocks, [[(f"Full research: {ld.ticker}", f"d:{ld.ticker}")]
+                             for ld in vm.leaders])
+
+
+def choice_message(ticker: str, name: str | None, listed: bool | None) -> ChatMessage:
+    """The reply to a bare ticker. `listed` is None when the SEC company list is not available."""
+    if listed is False:
+        return _message([_Para(f"I do not find {ticker} in the SEC company list.")],
+                        [[("Try a quick score", f"s:{ticker}")]])
+    return _message([_Para(f"{name} ({ticker})" if name else ticker)],
+                    [[("Quick score", f"s:{ticker}"), ("Full research", f"d:{ticker}")]])
+
+
+def recent_message(items: list[tuple[str, str]]) -> ChatMessage:
+    return _message([_Para("Tap a report to open it again.")],
+                    [[(f"{ticker} · {day}", f"r:{ticker}")] for ticker, day in items])
+
+
+def status_message(text: str) -> ChatMessage:
+    return _message([_Para(text)])
