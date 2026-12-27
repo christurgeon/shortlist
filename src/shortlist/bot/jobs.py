@@ -5,7 +5,6 @@ not sent yet. Each method opens its own connection, so any thread or process can
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -48,7 +47,7 @@ class JobStore:
             raise                       # locked or not writable: the file itself can be good
         except sqlite3.DatabaseError:
             self.was_damaged = True
-            os.replace(self.path, f"{self.path}.damaged")
+            self.path.rename(f"{self.path}.damaged")
             self._create()
 
     def _create(self) -> None:
