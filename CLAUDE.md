@@ -168,8 +168,8 @@ Keys load from the environment or the root `.env` (gitignored; see `.env.example
 
 ## Finance language in messages to the user
 
-The user is a software engineer, not a finance expert. Assume that they know no finance,
-statistics or modeling terms. For messages that the user reads, this section overrides any
+Assume that the user does not work in finance, and knows no finance, statistics or modeling
+terms. For messages that the user reads, this section overrides any
 writing rule about background information and technical terms.
 
 - **Length:** at most 200 words to explain a plan or a result, unless the user asks for more.
