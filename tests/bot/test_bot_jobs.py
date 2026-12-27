@@ -326,3 +326,11 @@ def test_a_reminder_is_not_sent_twice_when_the_store_fails(store, monkeypatch):
         with pytest.raises(sqlite3.OperationalError):
             bot._send_reminders(_soon(31))
     assert bot.notifier.log == []
+
+
+def test_a_stock_that_the_limit_dropped_is_not_in_progress(store):
+    bot = _bot(store)
+    bot._dispatch(_text(1, "/deep nke lulu axon lmt"))      # only the first 3 run
+    _work(bot)
+    assert "LMT" not in bot.notifier.log[-1][2]
+    assert "already" not in bot._tapped(2, "d:LMT") and "already" in bot._tapped(3, "d:AXON")

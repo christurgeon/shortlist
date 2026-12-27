@@ -172,12 +172,6 @@ class JobStore:
                        "datetime('now', '-30 days')")
         return failed
 
-    def active(self, name: str, tickers: tuple[str, ...]) -> bool:
-        """True when a waiting or running job of this kind covers all `tickers`."""
-        with self._db() as db:
-            jobs = self._jobs(db, f"name = ? AND {_ACTIVE}", (name,))
-        return any(set(tickers) <= set(j.tickers) for j in jobs)
-
     def line(self) -> list[Job]:
         """The running job and the waiting jobs, in the order in which they run."""
         with self._db() as db:

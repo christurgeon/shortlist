@@ -462,14 +462,15 @@ class TelegramBot:
             job = self.store.get(job_id)
             if job is None:
                 return
-            if not partition_format(job.tickers)[0]:
+            kept = self._kept(job.name, job.tickers)
+            if not kept:
                 self._handle_safely(Command(job.name, job.tickers, ""))      # replies with the usage
                 self.store.done(job_id)
                 return
             before = [j.id for j in self.store.line()].index(job_id)
             verb = "Researching" if job.name == "deep" else "Scoring"
-            msg = (chat.waiting_message(job.tickers, before) if before
-                   else chat.status_message(f"{verb} {', '.join(job.tickers)}…"))
+            msg = (chat.waiting_message(kept, before) if before
+                   else chat.status_message(f"{verb} {', '.join(kept)}…"))
             status = self.notifier.send_rich(msg.html)
         except Exception as e:  # noqa: BLE001 — the job still runs, without this message
             print(f"shortlist-bot: job {job_id} not announced ({redact_secrets(e)})", file=sys.stderr)
@@ -542,13 +543,13 @@ class TelegramBot:
             self._tell_failed(self.store.get(job.id) or job)
 
     def _tell_failed(self, job: Job) -> None:
-        self._send_answer(job.status_id, chat.failed_message(job.name, job.tickers))
+        self._send_answer(job.status_id, chat.failed_message(job.name, self._kept(job.name, job.tickers)))
 
     def _show_line(self) -> None:
         """Correct the number of requests before each waiting job."""
         for before, job in enumerate(self.store.line()):
             if before and job.state == "queued" and job.status_id is not None:
-                self.notifier.edit_rich(job.status_id, chat.waiting_message(job.tickers, before).html)
+                self.notifier.edit_rich(job.status_id, chat.waiting_message(self._kept(job.name, job.tickers), before).html)
 
     def _send_unsent(self) -> None:
         for job, answer in self.store.unsent():
@@ -596,17 +597,24 @@ class TelegramBot:
         except sqlite3.Error as e:      # the worst case is one more look at this update
             print(f"shortlist-bot: offset not saved ({e})", file=sys.stderr)
 
+    def _kept(self, name: str, tickers: tuple[str, ...]) -> list[str]:
+        """The tickers of a job that really run: well formed, and within the limit."""
+        cap = self.max_deep if name == "deep" else self.max_screen
+        return _soft_cap(tuple(partition_format(tickers)[0]), cap)[0]
+
     def _accept(self, uid: int, cmd: Command) -> tuple[bool, str]:
         """Save a job, or pass a quick command to the worker. (accepted, a short notice)."""
         if cmd.name not in _JOBS:
             self._skip(uid)
             self._queue.put(cmd)
             return True, "Started"
-        names = ", ".join(cmd.tickers)
+        kept = self._kept(cmd.name, cmd.tickers)
+        names = ", ".join(kept)
         try:
             refusal = None
             line = self.store.line()
-            if cmd.tickers and self.store.active(cmd.name, cmd.tickers):
+            if kept and any(j.name == cmd.name and set(kept) <= set(self._kept(j.name, j.tickers))
+                            for j in line):
                 refusal = f"{names}: already in progress. The answer will come in this chat."
             elif len(line) >= _MAX_JOBS:
                 refusal = f"Too many requests are waiting. Send /{cmd.name} {names} again later."

@@ -80,15 +80,6 @@ def test_a_quick_score_goes_before_waiting_research(store):
     assert store.take().id == c
 
 
-def test_active_finds_a_stock_inside_a_longer_job(store):
-    job_id = _queued(store, tickers=("NKE", "LULU"))
-    assert store.active("deep", ("LULU",)) and not store.active("screen", ("LULU",))
-    store.take()
-    assert store.active("deep", ("NKE",))
-    store.done(job_id)
-    assert not store.active("deep", ("NKE",))
-
-
 def test_a_reminder_is_due_the_day_after_and_only_once(store):
     store.remind("NKE", date(2027, 3, 18))
     store.remind("NKE", date(2027, 3, 20))       # a newer date replaces the old one
