@@ -83,6 +83,20 @@ backtest panel, so it needs a new measurement of the affected legs.
 
 ---
 
+# 9. Server and dependency decisions (2026-12-28)
+
+- **Snapshot backup.** `/opt/shortlist/state/snapshots` exists only on the production server. It is 827 MB
+  and grows about 110 MB a month, too large for the `vps-backups` repo. Suggested: object storage, an
+  alert when a backup fails, and a restore test. The owner has not decided.
+- **edgartools 6.** `pyproject.toml` holds it at `<6`. Before you raise the limit, run the live test in
+  `HARNESS.md` → EDGAR source, and compare real filings with SEC companyfacts:
+  `docs/audits/scripts/probe_edgar_statements_vs_companyfacts.py`. The offline fixtures passed in two
+  earlier updates that broke production values.
+
+**Status:** open. The first item needs the owner's decision.
+
+---
+
 # 5. Discoverability (2026-10-19)
 
 - **Add a screenshot** of the Telegram PNG dashboard to the README, and set it as the GitHub

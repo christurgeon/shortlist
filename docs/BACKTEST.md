@@ -67,7 +67,8 @@ This universe includes names that later stopped trading. Archived SEC ticker fil
 date, and Alpaca gives the bars. `backtest/pit_universe.py` holds the membership and exit rules. The
 stages are `fetch`, `universe`, `check` and `run`. It measured `risk` and `momentum` once, and the rules
 permit no second run (`docs/audits/2026-12-25-pit-price-universe-verdict.md`). The cache is `.cache/alpaca/`. Never
-commit it: the Alpaca terms do not allow redistribution.
+commit it: the Alpaca terms do not allow redistribution. Do not delete it or `.cache/symbology/` (the SEC ticker
+files) in a disk cleanup: a new download takes about 4 hours.
 
 ## XBRL source: fundamental-axis IC without waiting (`--source xbrl`)
 
