@@ -26,6 +26,7 @@ import httpx
 from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..env import load_env, redact_secrets
+from ..research import claude_cli
 from ..validation import no_data, partition_format, valid_format
 from . import chat, jobs, saved_reports
 from .jobs import Job, JobStore
@@ -398,7 +399,11 @@ class TelegramBot:
                                     notes=[note] if note else None)
             self._save_report(art.html, list(assessments))
             try:
-                self._finish(chat.deep_message(art.vm, skipped, note, self._unchanged(assessments, start)))
+                blocked = claude_cli.blocked()      # then an old result does not mean "nothing new"
+                if blocked == claude_cli.LIMIT and assessments:
+                    note = " ".join(filter(None, [note, chat.limit_note(claude_cli.retry_at())]))
+                self._finish(chat.deep_message(art.vm, skipped, note,
+                                               {} if blocked else self._unchanged(assessments, start)))
             finally:                        # the paid research reaches the user in each case
                 self._send_report(art, [c.ticker for c in present])
         self._send_notes("researched", kept, dropped, missing, not present, fmt_note)
@@ -419,7 +424,6 @@ class TelegramBot:
     def _held(self, researched: bool) -> bool:
         """At the limit of the AI service: pause the research, and let this job wait when it has
         no result. True when the job has nothing to deliver now."""
-        from ..research import claude_cli
         if self._job is None or claude_cli.blocked() != claude_cli.LIMIT:
             return False
         self.store.pause(claude_cli.retry_at())

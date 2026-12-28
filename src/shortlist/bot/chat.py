@@ -288,6 +288,11 @@ def clock(at: datetime) -> str:
     return f"{at:%H:%M} UTC" if today else f"{at:%Y-%m-%d %H:%M} UTC"
 
 
+def limit_note(until: datetime) -> str:
+    return ("The AI service reached its limit, so a part of this research can be missing. "
+            f"Run it again after {clock(until)}.")
+
+
 def paused_message(tickers: list[str], until: datetime) -> ChatMessage:
     return status_message(f"Waiting: {', '.join(tickers)}. The AI service has reached its limit. Your "
                           f"request is saved. The bot tries again at {clock(until)}.")
@@ -307,7 +312,7 @@ def bot_status_message(line: list[tuple[str, list[str], bool]], until: datetime 
     if no_analyst_data:
         blocks.append(_Para("The data service for analyst estimates and earnings calls has reached its "
                             "limit. New reports do not have these parts until it resets."))
-    blocks.append(_Para(f"Full research requests today: {today}", muted=True))
+    blocks.append(_Para(f"Full research today: {today}", muted=True))
     return _message(blocks)
 
 

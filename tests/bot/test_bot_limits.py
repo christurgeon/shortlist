@@ -118,6 +118,7 @@ def test_a_finished_stock_is_delivered_and_the_other_one_is_named(tmp_path, stor
     bot = _research_bot(tmp_path, store, done=("NKE",))
     bot.resume(store.take())
     bot._handle(Command("deep", ("NKE", "LULU"), ""))
+    assert f"Run it again after {AT}" in bot.notifier.rich[-1]
     assert claude_cli.LIMIT in bot.notifier.rich[-1] and len(bot.notifier.documents) == 1
     assert store.paused_until() is not None and not store.busy()
 
@@ -207,6 +208,15 @@ def test_a_bare_ticker_offers_its_saved_report(tmp_path):
     saved_reports.save("<x>", ["NKE"], SOON.date(), tmp_path)
     bot._handle(Command("choose", ("NKE",), "NKE"))
     assert bot.notifier.buttons[1] == [(f"Open report of {SOON.date()}", "r:NKE")]
+
+
+def test_an_old_result_at_the_limit_is_not_called_unchanged(tmp_path, store, limited):
+    _ready(store, 1)
+    bot = _research_bot(tmp_path, store)
+    bot._research = lambda *a, **k: ({}, {"NKE": {"as_of": "2020-01-01T09:00:00Z"}}, ["NKE"], None, {})
+    bot.resume(store.take())
+    bot._handle(Command("deep", ("NKE",), ""))
+    assert "Nothing new" not in bot.notifier.rich[-1] and "reached its limit" in bot.notifier.rich[-1]
 
 
 @pytest.mark.parametrize("decided, same", [("2020-01-01T10:00:00Z", True), ("2999-01-01T10:00:00Z", False)])
