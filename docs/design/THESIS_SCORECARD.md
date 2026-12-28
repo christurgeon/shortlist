@@ -1,36 +1,38 @@
 # Thesis check: design
 
-Status: **draft for the owner's approval. Not built.** Dated 2026-12-27. Three independent reviews (statistics,
-investor, SEC data) changed the first draft.
+Status: **saved for later. Not built.** Dated 2026-12-28. Three independent reviews (statistics, investor, SEC data) changed
+the first draft. The work item is `TODO.md` §12.
 
 ## Goal
 
-After a `/deep` decision, tell the owner when new results can prove the reason wrong. Nothing does this now:
-`shortlist-calls` measures only the return. The feature does not change the decision, its prompt, its guards or its
-pre-registered test (`docs/audits/2026-12-25-deep-decision-prereg.md`).
+After a `/deep` decision, help the owner see when new results prove the reason wrong. `shortlist-calls` measures only the
+return. The feature does not change the decision, its prompt, its guards or its pre-registered test
+(`docs/audits/2026-12-25-deep-decision-prereg.md`).
 
-## Part 1: a message on the release day (build this)
+## Part 1: a better earnings reminder (build this first)
 
-1. A job on a timer reads the SEC filing index of each open name. An open name has a shown decision in the last 12 months, or is
-   a holding of the owner. Only the newest decision of a name counts.
-2. A new 8-K with item 2.02 (earnings results), filed after the decision, starts one message. If none comes, the 10-Q or
-   10-K starts it. A foreign filer without these forms gets no message, and `/checks` says so.
-3. The message has the stance, the reason, the `exit_if` items, the price change since the decision and the link to the release.
-4. The owner answers for each item: `/check UBER 1 yes`, `no` or `unclear`. "Yes" means that the exit event happened.
-5. A "yes" gets the reply "The thesis has a break. Run /deep UBER to review it." It never says "sell".
-6. `/checks` lists the names with no answer.
+The bot has a "Remind me after earnings" button (`docs/TELEGRAM.md`, Saved jobs and reminders). Its message comes the day after
+an expected date, which companies can move, and it does not show the old decision. Make two edits:
 
-**Cost.** One SEC index request for each name and run. No AI call, and no FMP, Finnhub or Alpha Vantage request.
+1. **Show the decision.** Add the stance, its date and the `exit_if` items of the newest shown decision. With no shown
+   decision, send the present text.
+2. **Check that the results are out.** Before the message, read the SEC filing index for an 8-K with item 2.02 (earnings
+   results), or a 10-Q or 10-K, filed after the owner set the reminder. If there is none, wait and check again each day. After
+   a few days, send a message that says that no results were found. The reminder must therefore also save the day that it was set.
 
-**Records.** One append-only file: accession, date, item text, answer. A message is sent once for each accession.
+The message never says "sell". It keeps the "Full research" button.
 
-**No score.** The owner's answers are not evidence of skill, because the owner knows the price. Do not print a "percent
-right". A list of past breaks is permitted.
+**Cost.** One SEC index request for each due reminder and day. No AI call, and no FMP, Finnhub or Alpha Vantage request.
 
-**Facts:** 13 names have a shown decision, with three `exit_if` items each. About 5 of the 39 items have a part that SEC data can
-check. The others need guidance, consensus, a company KPI or an event, so a person must read them.
+**Why a person reads the items:** in the 13 names with a shown decision, SEC data can check a part of about 5 of the 39
+`exit_if` items. The others need guidance, consensus, a company KPI (key performance indicator) or an event.
 
-**Reuse:** the filing index and the item 2.02 rule in `forecast/target.py`, and `bot/notify.py`.
+**Reuse:** the filing index and the item 2.02 rule in `forecast/target.py`, `from_record` in `research/decision.py`, and
+`reminder_message` in `bot/chat.py`.
+
+**Not now:** saved answers (`/check UBER 1 yes`) and automatic reminders for every researched name. Add them only if the owner
+uses the better reminder and asks for more. Saved answers are not evidence of skill, because the owner knows the price. Do not
+print a "percent right".
 
 ## Part 2: automatic claims with a score (do not build now)
 
@@ -52,5 +54,6 @@ takes about two years at an assumed 100 decisions a year. Start only if the owne
 
 ## Tests for Part 1
 
-One message for each accession. No message for a release before the decision. The newest decision wins. A failed SEC request sends
-nothing and tries again on the next run. An unknown ticker or item number gives a usage reply.
+The newest shown decision wins. A name with no shown decision gets the present text. A release from before the reminder was set
+does not count. With no new filing, the bot waits, then says that it found none. A failed SEC request is not "no filing": the
+bot tries again and does not lose the reminder. Each reminder sends one message.

@@ -83,6 +83,19 @@ backtest panel, so it needs a new measurement of the affected legs.
 
 ---
 
+# 12. Show the old decision in the earnings reminder (2026-12-28)
+
+The bot's "Remind me after earnings" message does not say why the owner liked or disliked the stock, and it
+can come before the results are out. Make two edits:
+
+1. Add the stance and the `exit_if` items of the newest shown `/deep` decision.
+2. Check the SEC filing index first. If there are no new results, wait, and say so after a few days.
+
+No AI call and no FMP, Finnhub or Alpha Vantage request. The design, the tests and the reasons not to build an
+automatic thesis score are in `docs/design/THESIS_SCORECARD.md`.
+
+---
+
 # 5. Discoverability (2026-10-19)
 
 - **Add a screenshot** of the Telegram PNG dashboard to the README, and set it as the GitHub
