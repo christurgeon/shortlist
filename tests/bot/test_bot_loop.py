@@ -22,7 +22,7 @@ class FakeNotifier:
 
 
 def _upd(uid, text, chat_id=42):
-    return {"update_id": uid, "message": {"text": text,
+    return {"update_id": uid, "message": {"text": text, "from": {"id": chat_id},
             "chat": {"id": chat_id, "type": "private"}}}
 
 

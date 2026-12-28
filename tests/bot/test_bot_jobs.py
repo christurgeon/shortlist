@@ -171,7 +171,7 @@ def test_a_reminder_that_cannot_be_sent_stays(store):
     bot.notifier.send_rich = lambda *a: None
     bot.notifier.send_message = lambda text: False
     bot._send_reminders(_soon(31))
-    assert store.due(_soon(31)) == [("NKE", _soon())]
+    assert store.due(_soon(31)) == [("NKE", _soon(), "")]
 
 
 def test_a_spawn_that_fails_is_tried_again_then_reported(store):

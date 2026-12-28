@@ -288,6 +288,24 @@ def clock(at: datetime) -> str:
     return f"{at:%H:%M} UTC" if today else f"{at:%Y-%m-%d %H:%M} UTC"
 
 
+def allowed_text(user: dict[str, int], group: dict[str, int]) -> str:
+    """The reply to /allow in a group."""
+    def caps(limits: dict[str, int]) -> str:
+        return " and ".join(f"{_WORK[name]} of {n} stocks" for name, n in limits.items() if name in _WORK)
+    out = "This group can now use the bot. Send /help for the commands."
+    if user:
+        out += f" Each person can ask for {caps(user)} each day."
+    if group:
+        out += f" The group together: {caps(group)}."
+    return out
+
+
+def over_limit_text(name: str, who: str, used: int, cap: int) -> str:
+    """At most 200 characters, for a pop-up."""
+    return (f"{who} used {used} of {cap} stocks for the {_WORK[name]} today. The count starts again at 00:00 UTC. "
+            "/recent shows the saved reports.")
+
+
 def limit_note(until: datetime) -> str:
     return ("The AI service reached its limit, so a part of this research can be missing. "
             f"Run it again after {clock(until)}.")

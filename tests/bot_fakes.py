@@ -93,7 +93,7 @@ def job_bot(store, spawn=None):
 
 
 def text_update(uid, text):
-    return {"update_id": uid, "message": {"text": text, "chat": {"id": 42, "type": "private"}}}
+    return {"update_id": uid, "message": {"text": text, "from": {"id": 42}, "chat": {"id": 42, "type": "private"}}}
 
 
 def tap_update(uid, data):
