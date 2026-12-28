@@ -27,6 +27,8 @@ _WEAK = {"quality": "The numbers for profit and debt are weak.",
          "momentum": "The price or the profit forecasts were weak in the last months.",
          "moat": "Its profit margin or its return on money was low or not steady over the years."}
 _NO_WEAK = "The numbers show no clear weak point. They do not show what is in the reports."
+_SCORES = {"quality": "profit and debt", "growth": "growth", "value": "price", "momentum": "recent price change",
+           "moat": "advantage over competitors"}
 _CADENCE = {"DAILY": 1, "DAY": 1, "EVERY DAY": 1, "WEEKLY": 7, "WEEK": 7, "EVERY WEEK": 7}
 
 
@@ -82,16 +84,18 @@ def _why_now(idea: Idea) -> str:
 
 def _strengths(card) -> str:
     m, out = card.metrics, []
+    no_fit = {a["field"] for a in card.abstentions if a["reason"] == "inapplicable"}   # for example, for a bank
 
     def has(x, least: float) -> bool:
         return is_finite_number(x) and x >= least
     if has(m.revenue_cagr, 0.08):
         out.append(f"sales grew about {_pct(m.revenue_cagr)} a year in the past years")
-    if has(m.roic, 0.12):
+    if "roic" not in no_fit and has(m.roic, 0.12):
         out.append(f"it earns about {_pct(m.roic)} a year on the money in the business")
-    if has(m.fcf_yield, 0.05):
+    if "fcf_yield" not in no_fit and has(m.fcf_yield, 0.05):
         out.append(f"each year it makes cash worth {_pct(m.fcf_yield)} of its price")
-    if is_finite_number(m.net_debt_to_ebitda) and m.net_debt_to_ebitda < 0:
+    if ("debt_to_equity" not in no_fit and is_finite_number(m.net_debt_to_ebitda)
+            and m.net_debt_to_ebitda < 0):
         out.append("it has more cash than debt")
     pe = m.trailing_pe()
     if has(pe, 0.01) and has(m.pe_median_5y, 0.01) and pe <= 0.8 * m.pe_median_5y:
@@ -101,12 +105,23 @@ def _strengths(card) -> str:
 
 
 def _check_first(card) -> str:
+    no_fit = {a["field"] for a in card.abstentions if a["reason"] == "inapplicable"}
+    missing = [text for k, text in _SCORES.items() if getattr(card, k) is None and k not in no_fit]
+    out = [_warning(card, complete=not missing)]
+    if missing:
+        out.append(f"No score, because data is missing: {', '.join(missing)}.")
+    if card.thin:
+        out.append("The total score uses little data.")
+    return " ".join(x for x in out if x)
+
+
+def _warning(card, complete: bool) -> str:
     flags = [plain.code_label(f) for f in card.flags
              if f == "social_hype" or f not in plain.NEUTRAL_FLAGS | {"recent_8k"}]
     if flags:
         return "; ".join(flags[:2]) + "."
     weak = {k: v for k in _WEAK if (v := getattr(card, k)) is not None and v < _WEAK_BELOW}
-    return _WEAK[min(weak, key=weak.__getitem__)] if weak else _NO_WEAK
+    return _WEAK[min(weak, key=weak.__getitem__)] if weak else _NO_WEAK if complete else ""
 
 
 def ideas_message(found: Found, schedule: Schedule, today: date) -> ChatMessage:

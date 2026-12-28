@@ -27,15 +27,17 @@ def _quote(now=120.0, volume=1e8, last="2026-12-24"):
     return Quote(now, volume, [("2026-12-10", 100.0), (last, now)])
 
 
-def _card(ticker="AAA", score=60.0, cap=2e9, gates=(), flags=(), sic="3570", **kw):
+def _card(ticker="AAA", score=60.0, cap=2e9, gates=(), flags=(), sic="3570", fcf=True, **kw):
     return ScoreCard(ticker=ticker, composite=score, quality=70, moat=50, growth=50, momentum=50, value=50,
                      opportunity=50, insider=50, gates=list(gates), flags=list(flags),
-                     metrics=StockMetrics(ticker=ticker, name=ticker, sic=sic, market_cap=cap, price=120.0), **kw)
+                     metrics=StockMetrics(ticker=ticker, name=ticker, sic=sic, market_cap=cap, price=120.0,
+                                          fcf_positive=fcf), **kw)
 
 
-def _sub(forms=(("10-K", "2026-03-01"),), exchanges=("NYSE",), sic="3570"):
+def _sub(forms=(("10-K", "2026-03-01"),), exchanges=("NYSE",), sic="3570", number=""):
     return {"exchanges": list(exchanges), "sic": sic, "sicDescription": "Computers",
-            "filings": {"recent": {"form": [f for f, _ in forms], "filingDate": [d for _, d in forms]}}}
+            "filings": {"recent": {"form": [f for f, _ in forms], "filingDate": [d for _, d in forms],
+                                   "fileNumber": [number for _ in forms]}}}
 
 
 def test_filings_rule_out_companies_that_deep_cannot_use():
@@ -44,7 +46,8 @@ def test_filings_rule_out_companies_that_deep_cannot_use():
     assert filing_problem(_sub([("10-K", "2024-03-01")]), TODAY)
     assert filing_problem(_sub(exchanges=["OTC"]), TODAY) and filing_problem({}, TODAY)
     assert filing_problem(_sub([("10-K", "2026-03-01"), ("DEFM14A", "2026-11-01")]), TODAY)
-    assert filing_problem(_sub([("10-K", "2026-03-01"), ("SC TO-T/A", "2026-11-01")]), TODAY)
+    assert filing_problem(_sub([("10-K", "2026-03-01"), ("SC TO-T/A", "2026-11-01")], number="005-1"), TODAY)
+    assert filing_problem(_sub([("10-K", "2026-03-01"), ("SC TO-T/A", "2026-11-01")]), TODAY) is None   # the buyer
     assert filing_problem(_sub([("10-K", "2026-03-01"), ("DEFM14A", "2025-11-01")]), TODAY) is None
 
 
@@ -52,6 +55,11 @@ def test_the_score_must_be_complete_enough_to_trust():
     def ok(card): return score_problem(card, settings({}), 300e6) is None
     assert ok(_card())
     assert not ok(_card(sic=None))              # EDGAR failed: the hard filters did not see its numbers
+    assert not ok(_card(fcf=None))              # only the financial statements failed
+    bank = _card(fcf=None, abstentions=[{"field": "fcf_yield", "reason": "inapplicable", "scope": "leg"}])
+    assert not ok(bank)
+    bank.metrics.revenue_growth_persistence = 1.0
+    assert ok(bank)
     assert not ok(_card(gates=["negative_fcf"])) and not ok(_card(scored=False))
     assert not ok(_card(cap=None)) and not ok(_card(cap=1e8)) and not ok(_card(score=39.9))
     assert not ok(_card(flags=["restatement_8k"])) and ok(_card(flags=["value_trap", "social_hype"]))
@@ -149,7 +157,7 @@ def test_find_leaves_out_known_stocks_and_stocks_that_are_being_sold(monkeypatch
     monkeypatch.setattr("shortlist.ideas.leads.rising", lambda v, r, m: {"I1 page": Interest(3, 300)})
     found = _find(known={"R1"}, headlines={"R2": [("R2 to be acquired by Big Co", 3)]})
     assert [i.card.ticker for i in found.ideas] == ["I1"]
-    assert {r["ticker"]: r["sent"] for r in found.rows} == {"R2": False, "I1": True}
+    assert {r["ticker"]: r["sent"] for r in found.rows} == {"I1": True}
 
 
 def test_the_cooldown_covers_the_other_share_class(monkeypatch):
@@ -176,6 +184,23 @@ def test_sale_news(headline, sale):
     assert sale_news(headline, "Kellanova") is sale
 
 
+@pytest.mark.parametrize("name,headline,sale", [
+    ("NIKE, Inc.", "Berkshire Hathaway buys Nike stake", False),
+    ("NIKE, Inc.", "Fund acquires Nike Inc. shares", False),
+    ("Uber Technologies, Inc", "Analyst says buy Uber as deal nears", False),
+    ("Uber Technologies, Inc", "Uber takes stake in private startup", False),
+    ("CISCO SYSTEMS, INC.", "Splunk to be acquired by Cisco for $28 billion", False),
+    ("CISCO SYSTEMS, INC.", "Splunk agrees to takeover by Cisco", False),
+    ("Splunk Inc", "Splunk to be acquired by Cisco for $28 billion", True),
+    ("Splunk Inc", "Cisco buys Splunk for $28 billion", True),
+    ("Splunk Inc", "Cisco to acquire Splunk for $157 a share", True),
+    ("Macy's, Inc.", "Company X to acquire Macy's for $5 billion", True),
+    ("Macy's, Inc.", "Company X to acquire Macy’s", True),
+    ("LOWES COMPANIES INC", "Home Depot in talks to buy Lowe's", True)])
+def test_sale_news_knows_the_buyer_and_a_share_purchase(name, headline, sale):
+    assert sale_news(headline, name) is sale
+
+
 def test_a_news_outage_is_told(monkeypatch):
     monkeypatch.setattr("shortlist.ideas.leads.rising", lambda v, r, m: {})
     found = _find(news_fn=lambda card, config: NS(status="unavailable", items=[]))
@@ -195,6 +220,8 @@ def test_one_failed_source_is_a_gap_and_two_are_a_failure(monkeypatch):
     with pytest.raises(LeadError):
         _find(results_fn=_fail, map_fn=_fail)
     with pytest.raises(LeadError):
+        _find(results_fn=_fail, views_fn=_fail)
+    with pytest.raises(LeadError):
         _find(quotes_fn=_fail)
     with pytest.raises(LeadError):
         _find(companies_fn=dict)
@@ -207,3 +234,21 @@ def test_missing_sec_data_is_told_and_gives_no_idea(monkeypatch):
     def broken(cik): raise RuntimeError("HTTP 500")
     found = _find(submissions_fn=broken)
     assert found.ideas == [] and "2 companies" in found.gaps[0]
+
+
+def test_a_missing_market_value_is_told(monkeypatch):
+    monkeypatch.setattr("shortlist.ideas.leads.rising", lambda v, r, m: {})
+    found = _find(screen_fn=lambda tickers, config, cfg: [_card(t, cap=None) for t in tickers])
+    assert found.ideas == [] and found.gaps == ["the market value of 2 of 2 stocks"]
+
+
+def test_an_sec_outage_stops_the_requests(monkeypatch):
+    monkeypatch.setattr("shortlist.ideas.leads.rising", lambda v, r, m: {})
+    asked = []
+    def broken(cik):
+        asked.append(cik)
+        raise RuntimeError("timeout")
+    many = [f"T{i}" for i in range(20)]
+    found = _find(companies_fn=lambda: {t: (t, i) for i, t in enumerate(many)}, map_fn=lambda c, t: {},
+                  results_fn=lambda today, cfg: {t: Beat("2026-12-15", .1, .1) for t in many}, submissions_fn=broken)
+    assert len(asked) == 3 and "SEC service did not answer" in found.gaps[0]

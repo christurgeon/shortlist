@@ -27,14 +27,26 @@ _MAX_HUGE = 1
 _EXCHANGES = frozenset({"NYSE", "Nasdaq"})
 # Filings about the sale of the company: the price then follows the offer.
 _DEAL_FORMS = frozenset({"DEFM14A", "PREM14A", "DEFM14C", "PREM14C", "SC TO-T", "SC 14D9", "SC 13E3"})
-_DEAL_NEWS = (r"\bto be (acquired|bought|taken)\b|\bgo(es|ing)?[- ]private\b|\btak(e|es|en|ing)\b.{{0,40}}\bprivate\b|"
-              r"\bsell itself\b|\b(takeover|buyout)\b.{{0,20}}\b(by|from)\b|"
-              r"\b(acquires?|acquiring|buys?|buying|buyout of|takeover of|acquisition of|merger with)\s+(the\s+)?{name}\b")
+_OFFER_FORMS = frozenset({"SC TO-T", "SC 13E3"})     # the buyer has them in its list too
+# {n} is the first word of the company name. A purchase of shares or of one unit is not a sale of the company.
+_DEAL_NEWS = "|".join((
+    r"\b{n}s?\b.{{0,25}}\bto be (acquired|bought|taken private)\b",
+    r"\b{n}s?\b.{{0,25}}\b(go(es|ing)?[- ]private|taken private|sell itself)\b",
+    r"\b{n}s?\b.{{0,50}}\b(takeover|buyout|acquisition)\b.{{0,20}}\b(by|from)\b",
+    r"\btak(e|es|ing) {n}\b.{{0,20}}\bprivate\b",
+    r"\b(acquires?|acquiring|buyout of|takeover of|acquisition of|merger with|(agrees|deal|offer|bid|talks) to buy)"
+    r" (the )?{n}\b{whole}",
+    r"\b(buys?|buying) (the )?{n}\b{whole}.{{0,30}}(\bfor|\bin an?|\bin) (about |nearly )?\$",
+))
+_WHOLE = (r"(?!( (inc|corp|co|company|group)\b\.?)? (stakes?|shares?|stock|bonds?|debt|units?|business|brands?|division|"
+          r"assets|plants?|stores?)\b)")
 _NEWS_WAIT_S = 60           # the news use the same minute limit as the score
 # Advisory flags in the score, but reason enough not to suggest a stock that nobody asked about.
 _BAD_FLAGS = frozenset({"restatement_8k", "listing_deficiency", "late_filing", "altman_distress",
                         "beneish_manipulation", "auditor_change", "cash_burn"})
 NO_SEC_DATA = "no SEC data in the score"
+NO_MARKET_VALUE = "no market value"
+_MAX_FAILURES = 3           # SEC requests that fail in a row: the service is down
 
 
 @dataclass
@@ -109,31 +121,50 @@ def one_ticker(articles: dict[str, str], companies: dict[str, tuple[str, int]],
 def filing_problem(sub: dict, today: date) -> str | None:
     """Why the SEC filing list rules a company out, or None. /deep needs a 10-K."""
     recent = (sub.get("filings") or {}).get("recent") or {}
-    filed = list(zip(recent.get("form") or [], recent.get("filingDate") or [], strict=False))
+    forms, days = recent.get("form") or [], recent.get("filingDate") or []
+    numbers = recent.get("fileNumber") or [""] * len(forms)
+    filed = list(zip(forms, days, strict=False))
     if not _EXCHANGES & set(sub.get("exchanges") or []):
         return "not on a main US exchange"
     if not any(f == "10-K" and d >= (today - timedelta(days=_ANNUAL_DAYS)).isoformat() for f, d in filed):
         return "no recent 10-K"
-    if any(f.removesuffix("/A") in _DEAL_FORMS and d >= (today - timedelta(days=_DEAL_DAYS)).isoformat()
-           for f, d in filed):
-        return "a sale of the company"
+    first = (today - timedelta(days=_DEAL_DAYS)).isoformat()
+    for form, day, number in zip(forms, days, numbers, strict=False):
+        form = form.removesuffix("/A")
+        # Without a file number, the company made the offer: it is the buyer.
+        if form in _DEAL_FORMS and day >= first and (number or form not in _OFFER_FORMS):
+            return "a sale of the company"
     return None
 
 
 def sale_news(headline: str, name: str) -> bool:
     """True when the headline says that somebody buys this company."""
     words = leads.name_words(name)
-    first = re.escape(words[0]) if words else r"(?!)"
-    return re.search(_DEAL_NEWS.format(name=first), headline, re.I) is not None
+    if not words:
+        return False
+    text = headline.replace("'", "").replace("’", "")       # as in name_words
+    return re.search(_DEAL_NEWS.format(n=re.escape(words[0]), whole=_WHOLE), text, re.I) is not None
+
+
+def _has_statements(card: Any) -> bool:
+    """False when the hard filters had no financial statements to look at. The SIC code is a separate
+    request, so it proves nothing about them. The cash filter does not apply to a bank."""
+    m = card.metrics
+    if m is None or not m.sic:
+        return False
+    no_cash_filter = any(a["field"] == "fcf_yield" and a["reason"] == "inapplicable" for a in card.abstentions)
+    return m.fcf_positive is not None or (no_cash_filter and m.revenue_growth_persistence is not None)
 
 
 def score_problem(card: Any, cfg: dict, min_cap: float) -> str | None:
-    if card.metrics is None or not card.metrics.sic:        # only EDGAR gives the SIC code
+    if not _has_statements(card):
         return NO_SEC_DATA
     if not card.passed:
         return "a hard filter"
-    if card.metrics.market_cap is None or card.metrics.market_cap < min_cap:
-        return "no market value, or too small"
+    if card.metrics.market_cap is None:
+        return NO_MARKET_VALUE
+    if card.metrics.market_cap < min_cap:
+        return "too small"
     if bad := _BAD_FLAGS & set(card.flags):
         return f"warning: {', '.join(sorted(bad))}"
     return None if card.composite >= cfg["min_score"] else "a low score"
@@ -204,6 +235,34 @@ def _news(card: Any, config: dict) -> Any:
     return section
 
 
+def _with_filings(found: list[Lead], companies: dict[str, tuple[str, int]], today: date, most: int,
+                  submissions_fn: Callable[[int], dict], gaps: list[str]) -> list[Lead]:
+    """The first `most` leads that the SEC filing list does not rule out. Adds what it could not read to `gaps`."""
+    ranked: list[Lead] = []
+    unread = in_a_row = 0
+    for lead in found:
+        if len(ranked) >= most or in_a_row == _MAX_FAILURES:
+            break
+        try:
+            sub = submissions_fn(companies[lead.ticker][1])
+        except Exception as e:  # noqa: BLE001 — one company must not stop the others
+            _log(f"filings of {lead.ticker}", e)
+            unread += 1
+            in_a_row += 1
+            continue
+        in_a_row = 0
+        if problem := filing_problem(sub, today):
+            _log(lead.ticker, problem)
+            continue
+        lead.industry, lead.sic = str(sub.get("sicDescription") or ""), str(sub.get("sic") or "")
+        ranked.append(lead)
+    if in_a_row == _MAX_FAILURES:
+        gaps.append("most SEC filings, because the SEC service did not answer")
+    elif unread:
+        gaps.append(f"the SEC filings of {unread} {'company' if unread == 1 else 'companies'}")
+    return ranked
+
+
 def find(config: dict, today: date, known: set[str], progress: Callable[[str], None] = lambda _t: None, *,
          companies_fn=_companies, results_fn=leads.results, map_fn=leads.article_map,
          views_fn=leads.page_views, quotes_fn=leads.quotes, submissions_fn=_submissions,
@@ -249,28 +308,14 @@ def find(config: dict, today: date, known: set[str], progress: Callable[[str], N
         except LeadError as e:
             _log("page views", e)
             out.gaps.append("public interest (Wikipedia)")
+            if len(out.gaps) == 2:
+                raise LeadError("no lead source answered") from e
 
-    ranked: list[Lead] = []
-    unread = 0
-    for lead in rank_leads(beats, interest, prices, prices["SPY"]):
-        if len(ranked) >= cfg["max_scored"]:
-            break
-        try:
-            sub = submissions_fn(companies[lead.ticker][1])
-        except Exception as e:  # noqa: BLE001 — one company must not stop the others
-            _log(f"filings of {lead.ticker}", e)
-            unread += 1
-            continue
-        if problem := filing_problem(sub, today):
-            _log(lead.ticker, problem)
-            continue
-        lead.industry, lead.sic = str(sub.get("sicDescription") or ""), str(sub.get("sic") or "")
-        ranked.append(lead)
-    if unread:
-        out.gaps.append(f"the SEC filings of {unread} {'company' if unread == 1 else 'companies'}")
+    ranked = _with_filings(rank_leads(beats, interest, prices, prices["SPY"]), companies, today,
+                           cfg["max_scored"], submissions_fn, out.gaps)
 
     good: list[Idea] = []
-    no_sec = 0
+    missing: Counter = Counter()
     if ranked:
         progress(f"Looking for stock ideas: scoring {len(ranked)} stocks…")
         by_ticker = {x.ticker: x for x in ranked}
@@ -278,11 +323,14 @@ def find(config: dict, today: date, known: set[str], progress: Callable[[str], N
         for card in screen_fn(list(by_ticker), config, cfg):
             if problem := score_problem(card, cfg, min_cap):
                 _log(card.ticker, problem)
-                no_sec += problem == NO_SEC_DATA
+                missing[problem] += 1
             else:
                 good.append(Idea(by_ticker[card.ticker], card))
-        if no_sec:
-            out.gaps.append(f"the SEC numbers of {no_sec} of {len(ranked)} stocks")
+        for problem, what in ((NO_SEC_DATA, "the SEC numbers"), (NO_MARKET_VALUE, "the market value")):
+            if missing[problem]:
+                out.gaps.append(f"{what} of {missing[problem]} of {len(ranked)} stocks")
+
+    being_sold: set[str] = set()
 
     def check(idea: Idea) -> bool:
         section = news_fn(idea.card, config)
@@ -290,6 +338,7 @@ def find(config: dict, today: date, known: set[str], progress: Callable[[str], N
             out.gaps.append(f"the news about {idea.card.ticker}")
         if any(sale_news(x.headline, companies[idea.card.ticker][0]) for x in section.items):
             _log(idea.card.ticker, "news about a sale of the company")
+            being_sold.add(idea.card.ticker)
             return False
         idea.news = max(section.items, key=lambda x: (x.reports, x.date), default=None)
         return True
@@ -299,5 +348,6 @@ def find(config: dict, today: date, known: set[str], progress: Callable[[str], N
     out.rows = [{"day": today.isoformat(), "ticker": x.card.ticker, "sent": x.card.ticker in sent,
                  "sources": x.lead.sources, "score": round(x.card.composite, 1),
                  "price": prices[x.card.ticker].price, "spy": prices["SPY"].price,
-                 "price_day": prices["SPY"].closes[-1][0]} for x in good]
+                 "price_day": prices["SPY"].closes[-1][0]}
+                for x in good if x.card.ticker not in being_sold]
     return out

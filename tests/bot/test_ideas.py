@@ -50,6 +50,23 @@ def test_a_good_score_is_never_called_weak():
     assert "no clear weak point" in idea_chat._check_first(_idea(growth=45).card)
 
 
+def test_missing_scores_are_named():
+    card = _idea(growth=None).card
+    card.value, card.thin = None, True
+    text = idea_chat._check_first(card)
+    assert "data is missing: growth, price." in text and "little data" in text and "no clear weak point" not in text
+    card.abstentions = [{"field": k, "reason": "inapplicable", "scope": "subscore"} for k in ("growth", "value")]
+    assert "missing" not in idea_chat._check_first(card)
+
+
+def test_a_bank_gets_no_praise_for_numbers_that_do_not_fit_it():
+    card = _idea(roic=.14, fcf_yield=.15, net_debt_to_ebitda=-1.0).card
+    assert "more cash than debt" in idea_chat._strengths(card)
+    card.abstentions = [{"field": k, "reason": "inapplicable", "scope": "leg"}
+                        for k in ("roic", "fcf_yield", "debt_to_equity")]
+    assert "No single number" in idea_chat._strengths(card)
+
+
 def test_strengths_come_from_the_number_itself():
     def text(**m): return idea_chat._strengths(_idea(**m).card).lower()
     assert "earns about 20% a year" in text(roic=.2) and "no single number" in text(roic=.08, roe=.4)

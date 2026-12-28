@@ -122,9 +122,9 @@ makes no Claude call and no FMP call, and never starts a `/deep`.
    - *Public interest:* the Wikipedia page of the company has at least `min_interest` times its expected views: its normal
      number times the change that all companies had. The middle day of the week counts. Wikidata gives the page of each ticker.
 2. **Cheap checks** (`ideas/find.py`): price, traded value, a main US exchange, a recent 10-K and no
-   filing about a sale of the company.
-3. **The normal score** without FMP. A stock must pass the hard filters and reach `min_score`. A score without SEC data
-   does not count, because the hard filters did not see the numbers.
+   filing about a sale of the company. A company that makes an offer for another one stays in.
+3. **The normal score** without FMP. A stock must pass the hard filters and reach `min_score`. A score without SEC
+   financial statements does not count, because the hard filters did not see the numbers.
 4. **The choice:** a stock with both reasons first, then the higher score; one place for each source, one
    stock per industry, and at most one company above $200 billion. A stock leaves the list when a headline says
    that somebody buys the company.
@@ -136,7 +136,7 @@ is only a warning. A source that fails is named in the message, so an outage doe
   report, does not come again for `cooldown_days`.
 - A run takes about 3 to 7 minutes, and a `/deep` that comes in the meantime waits for it.
 - `state/ideas.json` holds the schedule. `state/ideas.jsonl` holds each stock that passed, sent or not, with its
-  price and the SPY price, so that a later test can compare the two groups.
+  price and the SPY price, so that a later test can compare the two groups. A stock that the headlines removed is not in it.
 - The feed needs `FINNHUB_API_KEY`, `SEC_IDENTITY` and the Alpaca keys (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`).
 
 ### How the HTML report is laid out
