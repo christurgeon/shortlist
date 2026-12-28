@@ -2,7 +2,7 @@ import re
 
 from factories import leader_vm, report_vm
 from shortlist.bot.report.viewmodel import MetricsVM, AssessmentVM, FindingVM
-from shortlist.bot.report.sections import render_html_body, render_text, Detail
+from shortlist.bot.report.sections import render_html_body, render_text
 
 
 def _leader(ticker, comp, assessment=None, gates=None, subs=None, flags=None):
@@ -40,7 +40,7 @@ def test_html_escapes_injected_text_in_prose_and_ticker():
 
 
 def test_text_glance_has_substring_contract():
-    txt = render_text(_vm([_leader("AAPL", 80, gates=["negative_fcf"])]), Detail.GLANCE)
+    txt = render_text(_vm([_leader("AAPL", 80, gates=["negative_fcf"])]))
     assert "AAPL" in txt and "80" in txt
     assert "negative_fcf" in txt
     assert "AAPL" in txt
@@ -54,7 +54,7 @@ def test_flags_and_gates_reach_html_and_text():
     assert "Many investors bet that the price will fall" in warnings
     assert "/explain crowded_short" in warnings and "social_hype" not in warnings
     assert "/explain social_hype" in neutral
-    txt = render_text(_vm([_leader("GME", 60, flags=["social_hype"])]), Detail.GLANCE)
+    txt = render_text(_vm([_leader("GME", 60, flags=["social_hype"])]))
     assert "social_hype" in txt
 
 
@@ -68,19 +68,19 @@ def test_glossary_unknown_code_renders_without_crash():
     # A future flag id with no description must still render (its id, no blurb).
     body = render_html_body(_vm([_leader("GME", 60, flags=["brand_new_flag"])]))
     assert "brand_new_flag" in body
-    txt = render_text(_vm([_leader("GME", 60, flags=["brand_new_flag"])]), Detail.FULL)
+    txt = render_text(_vm([_leader("GME", 60, flags=["brand_new_flag"])]))
     assert any("brand_new_flag" in line for line in txt.splitlines())
 
 
 def test_leaderboard_no_flags_renders_clean():
     # A leader with no flags must not emit a stray flag marker in text.
-    txt = render_text(_vm([_leader("AAPL", 80)]), Detail.GLANCE)
+    txt = render_text(_vm([_leader("AAPL", 80)]))
     assert "🏷️" not in " ".join(txt)
 
 
 def test_text_glance_shows_research_takeaway():
     a = AssessmentVM(takeaway="Strong moat, fair price.")
-    txt = render_text(_vm([_leader("AAPL", 80, assessment=a)]), Detail.GLANCE)
+    txt = render_text(_vm([_leader("AAPL", 80, assessment=a)]))
     assert "Strong moat" in txt
 
 
@@ -108,7 +108,7 @@ def test_research_section_renders_synthesis_moat_reconciliation():
     assert "NVIDIA is the most critical AI infra" in body      # synthesis surfaced
     assert "CUDA ecosystem lock-in" in body                    # moat summary
     assert "Quality score of 70 looks generous" in body        # reconciliation tension
-    txt = render_text(_vm([_leader("NVDA", 78, assessment=a)]), Detail.FULL)
+    txt = render_text(_vm([_leader("NVDA", 78, assessment=a)]))
     assert "NVIDIA is the most critical AI infra" in txt
     assert "Quality score of 70 looks generous" in txt
 
@@ -116,7 +116,7 @@ def test_research_section_renders_synthesis_moat_reconciliation():
 def test_all_none_subscores_render_without_crash():
     nones = dict.fromkeys(["quality", "moat", "growth", "value", "momentum", "insider", "risk"])
     body = render_html_body(_vm([_leader("BNK", 0.0, subs=nones)]))
-    txt = render_text(_vm([_leader("BNK", 0.0, subs=nones)]), Detail.FULL)
+    txt = render_text(_vm([_leader("BNK", 0.0, subs=nones)]))
     assert "BNK" in body and "BNK" in txt
 
 
@@ -149,7 +149,7 @@ def test_footer_renders_notes_only():
     from shortlist.bot.report.sections import _Footer
 
     vm = SimpleNamespace(notes=["interactive /screen request"])
-    text = _Footer().render_text(vm, None)
+    text = _Footer().render_text(vm)
     assert any("interactive /screen request" in line for line in text)
     assert not any("Funnel:" in line or "Signals:" in line for line in text)
     assert any("interactive /screen request" in line for line in text)

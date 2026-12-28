@@ -12,7 +12,7 @@ from shortlist import research
 from shortlist.backtest import calls as C
 from shortlist.bot.glossary import lookup
 from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import Detail, _Calls, _Research, _Stock
+from shortlist.bot.report.sections import _Calls, _Research, _Stock
 from shortlist.bot.report.viewmodel import _assessment_vm
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.research import cachekey, decision, industry
@@ -249,7 +249,7 @@ def test_the_bot_report_leads_with_the_decision(tmp_path, monkeypatch):
     strip = _Calls().render_html(vm, HtmlBuilder())
     assert ">Hold<" in strip and "The call from the filings only is Buy." in strip
     assert ">Buy<" not in strip
-    text = "\n".join(_Research().render_text(vm, Detail.FULL))
+    text = "\n".join(_Research().render_text(vm))
     assert decision.HEADING in text and "Hold · Medium conviction" in text
     a = vm.leaders[0].assessment
     assert (a.lead_stance, a.lead_label) == ("HOLD", "Hold")

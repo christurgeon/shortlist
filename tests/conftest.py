@@ -66,3 +66,11 @@ def _no_live_ticker_table(monkeypatch):
     """A SEC_IDENTITY in the environment would make each ticker lookup read SEC's table."""
     from shortlist.edgar import registrant
     monkeypatch.setattr(registrant, "_table", dict)
+
+
+@pytest.fixture(autouse=True)
+def _no_claude_block(monkeypatch):
+    """The usage limit or lost login that one test simulates must not reach the next test."""
+    from shortlist.research import claude_cli
+    monkeypatch.setattr(claude_cli, "_blocked", None)
+    monkeypatch.setattr(claude_cli, "_retry_at", None)

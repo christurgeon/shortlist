@@ -10,7 +10,7 @@ import pytest
 
 from factories import leader_vm, report_vm
 from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, FindingVM, ReconciliationVM, ReportVM, _assessment_vm
 
 _QUOTE = "our results depend on a small number of customers"
@@ -111,7 +111,7 @@ def _html(a: AssessmentVM) -> str:
 
 
 def _text(a: AssessmentVM) -> list[str]:
-    return _Research().render_text(_vm(a), Detail.FULL)
+    return _Research().render_text(_vm(a))
 
 
 def test_html_carries_the_quote_behind_a_disclosure():
@@ -175,22 +175,11 @@ def test_reconciliation_quote_reaches_the_html():
     assert _QUOTE in html
 
 
-# ---- text: GLANCE is where message length binds ----
-
-def test_glance_text_stays_terse():
-    lines = _Research().render_text(
-        _vm(AssessmentVM(takeaway="t", risks=[FindingVM(claim="c", evidence=_QUOTE,
-                                                        status="unverified")])),
-        Detail.GLANCE)
-    assert _QUOTE not in "\n".join(lines)
-
-
 def test_full_text_carries_the_quote_and_the_mark():
     lines = _Research().render_text(
         _vm(AssessmentVM(takeaway="t",
                          red_flags=[FindingVM(claim="going concern doubt",
-                                              evidence=_QUOTE, status="unverified")])),
-        Detail.FULL)
+                                              evidence=_QUOTE, status="unverified")])))
     joined = "\n".join(lines)
     assert _QUOTE in joined
     assert "unverified" in joined

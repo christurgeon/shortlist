@@ -10,17 +10,15 @@ class FakeNotifier:
     def __init__(self, chat_id="42"):
         self.chat_id = chat_id
         self.messages = []
-        self.actions = []
         self.answers = []
         self.deleted_webhook = False
         self.token = "T"
     def configured(self): return True
     def send_message(self, text): self.messages.append(text); return True
-    def send_chat_action(self, action="typing"): self.actions.append(action); return True
-    def delete_webhook(self, drop_pending_updates=True):
+    def delete_webhook(self, drop_pending_updates):
         self.deleted_webhook = True; self.dropped = drop_pending_updates; return True
     def set_commands(self, commands): self.commands = commands; return False
-    def answer_callback(self, query_id, text=""): self.answers.append((query_id, text)); return True
+    def answer_callback(self, query_id, text="", alert=False): self.answers.append((query_id, text)); return True
 
 
 def _upd(uid, text, chat_id=42):
@@ -49,7 +47,7 @@ def test_loop_discards_backlog_then_dispatches_and_stops():
     assert bot._offset == 102
     assert any(m.startswith("Shortlist bot") for m in notifier.messages)
     assert not any("Unknown command" in m for m in notifier.messages)
-    assert [c for c, _ in notifier.commands] == ["deep", "screen", "recent", "explain", "help"]
+    assert [c for c, _ in notifier.commands] == ["deep", "screen", "recent", "status", "explain", "help"]
 
 
 def test_loop_ignores_foreign_chat_no_send():
@@ -66,7 +64,7 @@ def test_loop_ignores_foreign_chat_no_send():
         return PollResult(200, [])
     notifier.get_updates = fake_get_updates
     bot.run()
-    assert notifier.messages == [] and notifier.actions == []
+    assert notifier.messages == []
     assert bot._queue.empty() and bot._offset == 51
 
 
@@ -200,7 +198,7 @@ def test_a_second_tap_for_the_same_job_starts_nothing():
 def test_a_job_can_run_again_after_it_ends():
     bot = TelegramBot(FakeNotifier(), {"bot": {}})
     for _ in range(2):
-        assert bot._tapped(next(_ids), "d:NKE") == "Started"
+        assert bot._tapped(next(_ids), "d:NKE") == ("Started", False)
         job_id = bot._queue.get()
         bot.store.done(job_id)
 

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from html import escape as _escape
 
-from .._util import is_finite_number
+from .._util import is_finite_number, utc_today
 from .report import plain
 from .report.sections import _VALUE_TEXT
 from .report.viewmodel import AssessmentVM, LeaderVM, ReportVM
@@ -150,6 +150,11 @@ def _notices(ld: LeaderVM, a: AssessmentVM) -> list[str]:
     return out
 
 
+def _limit_note(ld: LeaderVM) -> list[str]:
+    names = ", ".join(plain.SCORE_NAMES[s] for s in ld.limited)
+    return [f"A data service reached its request limit. Missing: {names}."] if names else []
+
+
 def _numbers(ld: LeaderVM) -> _Fold:
     m = ld.metrics
     rows = [("Total score", f"{ld.composite:.0f} of 100" if ld.scored else "not scored")]
@@ -188,7 +193,7 @@ def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None
         text = (f"Research not available: {why}" if why else
                 "The research gave no call." + " Read the report." * (a is not None))
         return [_Heading(f"{ld.ticker}: no call"), _Para(" · ".join(facts)), _Para(text),
-                *[_Para(x) for x in (_notices(ld, a) if a else [])], *tail, _numbers(ld)]
+                *[_Para(x) for x in (_notices(ld, a) if a else []) + _limit_note(ld)], *tail, _numbers(ld)]
     if lead.conviction:
         facts.insert(0, f"{lead.conviction.title()} confidence")
     out: list[_Block] = [_Heading(f"{ld.ticker}: {lead.label}"), _Para(" · ".join(facts)),
@@ -196,7 +201,7 @@ def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None
     if lead.exits:
         # After a rule replaced the call, the exits still belong to the model's own call.
         out.append(_Para(lead.exits[0], label=f"{_MODEL_WRONG}:" if lead.rule else "Wrong if:"))
-    out += [_Para(x) for x in _notices(ld, a)]
+    out += [_Para(x) for x in _notices(ld, a) + _limit_note(ld)]
     own = "The model's own reason: " if lead.rule and lead.reason else ""
     why = [own + lead.reason] if lead.reason else []
     why += [f"{'For' if d == 'supports' else 'Against'}: {text}" for d, text in lead.changes]
@@ -211,12 +216,16 @@ def _stock(vm: ReportVM, ld: LeaderVM, skipped: dict[str, str], note: str | None
     return out
 
 
-def deep_message(vm: ReportVM, skipped: dict[str, str], note: str | None) -> ChatMessage:
-    """The /deep answer. `skipped` and `note` come from `research_phase`."""
+def deep_message(vm: ReportVM, skipped: dict[str, str], note: str | None,
+                 unchanged: dict[str, str] | None = None) -> ChatMessage:
+    """The /deep answer. `skipped` and `note` come from `research_phase`; `unchanged` gives the
+    time of the research for each stock that needed no new work."""
     called = any(ld.assessment and ld.assessment.lead.stance for ld in vm.leaders)
     blocks: list[_Block] = []
     for ld in vm.leaders:
         blocks += _stock(vm, ld, skipped, None if called else note)
+        if when := (unchanged or {}).get(ld.ticker):
+            blocks.append(_Para(f"Nothing new since {when}. This is the same research."))
     if called and note:
         blocks.append(_Para(note))
     blocks.append(_Para(DISCLAIMER, muted=True))
@@ -244,18 +253,23 @@ def screen_message(vm: ReportVM) -> ChatMessage:
     for ld in vm.leaders:
         if warnings := _warnings(ld):
             blocks.append(_Para("; ".join(warnings) + ".", label=f"{ld.ticker}:"))
+        blocks += [_Para(x, label=f"{ld.ticker}:") for x in _limit_note(ld)]
     blocks.append(_Para(f"0 to 100, higher is better. {DISCLAIMER}", muted=True))
     return _message(blocks, [[(f"Full research: {ld.ticker}", f"d:{ld.ticker}")]
                              for ld in vm.leaders])
 
 
-def choice_message(ticker: str, name: str | None, listed: bool | None) -> ChatMessage:
-    """The reply to a bare ticker. `listed` is None when the SEC company list is not available."""
+def choice_message(ticker: str, name: str | None, listed: bool | None,
+                   saved: str | None = None) -> ChatMessage:
+    """The reply to a bare ticker. `listed` is None when the SEC company list is not available;
+    `saved` is the day of the newest saved report."""
     if listed is False:
         return _message([_Para(f"I do not find {ticker} in the SEC company list.")],
                         [[("Try a quick score", f"s:{ticker}")]])
-    return _message([_Para(f"{name} ({ticker})" if name else ticker)],
-                    [[("Quick score", f"s:{ticker}"), ("Full research", f"d:{ticker}")]])
+    rows = [[("Quick score", f"s:{ticker}"), ("Full research", f"d:{ticker}")]]
+    if saved:
+        rows.append([(f"Open report of {saved}", f"r:{ticker}")])
+    return _message([_Para(f"{name} ({ticker})" if name else ticker)], rows)
 
 
 def recent_message(items: list[tuple[str, str]]) -> ChatMessage:
@@ -266,6 +280,35 @@ def recent_message(items: list[tuple[str, str]]) -> ChatMessage:
 def waiting_message(tickers: list[str], before: int) -> ChatMessage:
     count = "1 request is" if before == 1 else f"{before} requests are"
     return status_message(f"Waiting: {', '.join(tickers)}. {count} before it.")
+
+
+def clock(at: datetime) -> str:
+    """`at` as "14:05 UTC", with the day when it is not today."""
+    today = at.date() == utc_today()
+    return f"{at:%H:%M} UTC" if today else f"{at:%Y-%m-%d %H:%M} UTC"
+
+
+def paused_message(tickers: list[str], until: datetime) -> ChatMessage:
+    return status_message(f"Waiting: {', '.join(tickers)}. The AI service has reached its limit. Your "
+                          f"request is saved. The bot tries again at {clock(until)}.")
+
+
+_WORK = {"deep": "full research", "screen": "quick score"}
+
+
+def bot_status_message(line: list[tuple[str, list[str], bool]], until: datetime | None, today: int,
+                       no_analyst_data: bool) -> ChatMessage:
+    """The /status answer. `line` has (job name, tickers, it runs now) in the order of the work."""
+    state = ("Full research is ready." if until is None else
+             f"Full research is paused: the AI service has reached its limit. The bot tries again at {clock(until)}.")
+    rows = [("Now" if runs else "Waiting", f"{_WORK[name]} of {', '.join(tickers)}")
+            for name, tickers, runs in line]
+    blocks: list[_Block] = [_Para(state), _Table(rows) if rows else _Para("No request runs or waits.")]
+    if no_analyst_data:
+        blocks.append(_Para("The data service for analyst estimates and earnings calls has reached its "
+                            "limit. New reports do not have these parts until it resets."))
+    blocks.append(_Para(f"Full research requests today: {today}", muted=True))
+    return _message(blocks)
 
 
 def failed_message(name: str, tickers: list[str]) -> ChatMessage:

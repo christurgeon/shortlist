@@ -4,7 +4,7 @@ from datetime import date
 
 from factories import leader_vm, report_vm
 from shortlist.bot.report.html import HtmlBuilder
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, ReportVM, _assessment_vm
 from shortlist.research import peers
 from shortlist.research.models import PeerRow, PeerTable
@@ -44,7 +44,7 @@ def test_the_section_reaches_the_viewmodel_and_old_briefs_read_as_off():
 def test_an_old_brief_renders_without_the_section():
     old = _assessment_vm(_rec())
     assert peers.HEADING not in _html(old)
-    assert not any("🧭" in ln for ln in _Research().render_text(_vm(old), Detail.FULL))
+    assert not any("🧭" in ln for ln in _Research().render_text(_vm(old)))
 
 
 def test_the_html_table_is_escaped():
@@ -64,9 +64,8 @@ def test_not_shown_renders_its_sentence_and_no_table():
     assert HtmlBuilder().esc(peers.UNAVAILABLE_TEXT) in html and "<table" not in html
 
 
-def test_the_chat_text_at_full_detail_only():
+def test_the_text_shows_the_table():
     a = AssessmentVM(peers=TABLE, call_stance="HOLD", call_label="Hold", call_conviction="LOW")
-    lines = _Research().render_text(_vm(a), Detail.FULL)
+    lines = _Research().render_text(_vm(a))
     i = next(n for n, ln in enumerate(lines) if "🧭" in ln)
     assert lines[i + 1:i + 3] == ["      rel <b>", "      growth & co"]
-    assert not any("🧭" in ln for ln in _Research().render_text(_vm(a), Detail.GLANCE))

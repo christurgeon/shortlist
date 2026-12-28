@@ -3,14 +3,27 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from ..env import redact_secrets
+
+LIMIT = "the AI service has reached its limit"
+LOGIN = "the login of the AI service has ended. The owner of the bot must log in again"
+_LIMIT_TEXT = re.compile(r"You['’]ve (hit|reached) your\b[^.]*\blimit")
+_LOGIN_TEXTS = ("Failed to authenticate", "Not logged in", "Login expired")
+_RESETS = re.compile(r"resets (\d{1,2})(?::(\d\d))?([ap])m \(UTC\)")
+_WINDOW = timedelta(hours=6)        # above the 5-hour limit; a later time is a reset that is over
+# What stopped the calls of this process: LIMIT, LOGIN or None, and when to try again.
+_blocked: Optional[str] = None
+_retry_at: Optional[datetime] = None
 
 
 @dataclass
@@ -28,6 +41,42 @@ class CliResult:
 def is_available() -> bool:
     """True if the `claude` binary is on PATH."""
     return shutil.which("claude") is not None
+
+
+def blocked() -> Optional[str]:
+    """Why no more calls can work now: LIMIT, LOGIN or None. It covers this process only."""
+    return _blocked
+
+
+def retry_at() -> datetime:
+    """When to try again after LIMIT (UTC)."""
+    return _retry_at or datetime.now(timezone.utc) + timedelta(hours=1)
+
+
+def _after_reset(text: str, now: datetime) -> datetime:
+    """One minute after the reset time in the limit text, or one hour from `now` without one."""
+    if m := _RESETS.search(text):
+        hour = int(m[1]) % 12 + 12 * (m[3] == "p")
+        at = now.replace(hour=hour, minute=int(m[2] or 0), second=0, microsecond=0) + timedelta(minutes=1)
+        at += timedelta(days=at <= now)
+        if at - now <= _WINDOW:
+            return at
+    return now + timedelta(hours=1)
+
+
+def _is_final(detail: object) -> bool:
+    """True when a retry cannot help: the usage limit or a lost login. Records which one."""
+    global _blocked, _retry_at
+    text = str(detail)
+    if text.startswith(_LOGIN_TEXTS):
+        _blocked = LOGIN
+    elif _LIMIT_TEXT.match(text):
+        if _blocked != LIMIT:
+            print(f"research: AI usage limit: {redact_secrets(text[:300])}", file=sys.stderr)
+        _blocked, _retry_at = LIMIT, _after_reset(text, datetime.now(timezone.utc))
+    else:
+        return False
+    return True
 
 
 def run(prompt: str, system: str, model: str, timeout_s: float,
@@ -96,7 +145,7 @@ def run(prompt: str, system: str, model: str, timeout_s: float,
         # and leaves stderr empty.
         detail = (envelope or {}).get("result") or stderr or ""
         return CliResult(error=redact_secrets(f"claude exited {proc.returncode}: {str(detail)[:500]}"),
-                         transient=not _is_auth_failure(detail))
+                         transient=not _is_final(detail))
     if envelope is None:
         return CliResult(error=redact_secrets(
             f"non-JSON envelope from claude: {(stdout or '')[:300]}"), transient=True)
@@ -104,19 +153,13 @@ def run(prompt: str, system: str, model: str, timeout_s: float,
         detail = envelope.get("result") or envelope.get("subtype") or "unknown"
         return CliResult(error=redact_secrets(f"claude error: {detail}"),
                          stop_reason=envelope.get("stop_reason"),
-                         transient=not _is_auth_failure(detail))
+                         transient=not _is_final(detail))
     return CliResult(
         text=envelope.get("result", ""),
         cost_usd=envelope.get("total_cost_usd"),
         stop_reason=envelope.get("stop_reason"),
         model=_answering_model(envelope, model),
     )
-
-
-def _is_auth_failure(detail) -> bool:
-    """A failed login does not recover on retry; it needs `claude` then `/login` as the
-    bot's user."""
-    return str(detail).startswith("Failed to authenticate")
 
 
 def _answering_model(envelope: dict, requested: str) -> str:

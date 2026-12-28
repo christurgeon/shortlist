@@ -4,7 +4,7 @@ from factories import leader_vm, report_vm
 import shortlist.bot.report as R
 from shortlist.bot.report import build_report
 from shortlist.bot.report.sections import (
-    Detail, _implied_growth_text, render_html_body, render_text)
+    _implied_growth_text, render_html_body, render_text)
 from shortlist.bot.report.viewmodel import _metrics_vm, build_view_model
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.research.prompt import _quant_context
@@ -81,12 +81,12 @@ def test_html_and_text_render_the_conditional_cell():
     mvm = _metrics_vm(_metrics([10e9, 9e9, 8e9], revenue_cagr=0.06), reverse_dcf_cfg=_CFG)
     body = render_html_body(_vm(mvm))
     assert "Implied growth" in body and "+14%/yr FCF for 10 yrs, then 3%, vs +6% past rev CAGR · 10% disc" in body
-    txt = render_text(_vm(mvm), Detail.FULL)
+    txt = render_text(_vm(mvm))
     assert "Implied growth: +14%/yr FCF for 10 yrs, then 3%, vs +6% past rev CAGR · 10% disc" in txt
 
     bare = _metrics_vm(_metrics([10e9, 9e9, 8e9]))
     assert "Implied growth" not in render_html_body(_vm(bare))
-    assert "Implied growth" not in render_text(_vm(bare), Detail.FULL)
+    assert "Implied growth" not in render_text(_vm(bare))
 
 
 def test_build_report_threads_reverse_dcf_config(monkeypatch):

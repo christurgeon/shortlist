@@ -2,7 +2,7 @@
 from datetime import date
 
 from factories import leader_vm, report_vm
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, ReportVM, _assessment_vm
 from shortlist.research.capital_allocation import HEADING, NOT_SHOWN_SECTOR
 
@@ -40,7 +40,7 @@ def test_the_html_report_folds_the_section_word_for_word_and_escaped():
 
 def test_the_chat_message_points_to_the_report():
     def lines(a):
-        return [ln for ln in _Research().render_text(_vm(a), Detail.FULL)
+        return [ln for ln in _Research().render_text(_vm(a))
                 if "Capital allocation" in ln]
 
     (line,) = lines(AssessmentVM(capital_allocation_computed=_BODY,

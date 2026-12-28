@@ -229,6 +229,8 @@ class LeaderVM:
     coverage_note: str | None
     metrics: MetricsVM
     assessment: AssessmentVM | None
+    # The scores that a request limit of FMP removed. For the chat only.
+    limited: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -438,7 +440,8 @@ def _leader_vm(c: ScoreCard, assessments: dict[str, dict],
            and a.get("reason") == "inapplicable" for a in getattr(c, "abstentions", [])):
         reverse_dcf_cfg = None   # the sector mask rules FCF structurally undefined
     note = c.coverage.note if (c.coverage is not None and c.coverage.note) else None
-    rec = assessments.get(c.ticker)
+    cov, rec = c.coverage, assessments.get(c.ticker)
+    at_limit = cov is not None and cov.providers.get("fmp") == "rate_limited_429"
     return LeaderVM(
         ticker=c.ticker,
         name=getattr(c.metrics, "name", None) if c.metrics else None,
@@ -447,7 +450,8 @@ def _leader_vm(c: ScoreCard, assessments: dict[str, dict],
         confidence=getattr(c, "confidence", None), thin=getattr(c, "thin", False),
         scored=getattr(c, "scored", True), coverage_note=note,
         metrics=_metrics_vm(c.metrics, reverse_dcf_cfg),
-        assessment=_assessment_vm(rec) if rec else None)
+        assessment=_assessment_vm(rec) if rec else None,
+        limited=[s for s in SUBS if s in cov.unavailable] if cov and at_limit else [])
 
 
 def build_view_model(cards, session: date, *, assessments: dict[str, dict],

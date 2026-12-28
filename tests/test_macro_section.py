@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from shortlist.data.macro import MacroContext
 from shortlist.bot.report.viewmodel import ReportVM
-from shortlist.bot.report.sections import _MacroHeader, Detail
+from shortlist.bot.report.sections import _MacroHeader
 
 OFF = MacroContext("2026-06-01", 4.5, -0.2, 5.4, 27.0, 3.6, "risk-off", True)
 
@@ -17,6 +17,6 @@ def test_section_applies_with_macro():
     assert _MacroHeader().applies(_vm(OFF)) is True
 
 def test_section_text_mentions_regime_and_oas():
-    lines = _MacroHeader().render_text(_vm(OFF), Detail.FULL)
+    lines = _MacroHeader().render_text(_vm(OFF))
     blob = " ".join(lines)
     assert "risk-off" in blob and "OAS" in blob

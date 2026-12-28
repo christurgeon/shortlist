@@ -1,6 +1,12 @@
 from datetime import date
 from shortlist.models import ScoreCard, Coverage
-from shortlist.bot.report import render_message
+from shortlist.bot.report.sections import render_text
+from shortlist.bot.report.viewmodel import build_view_model
+
+
+def render_message(cards, session, briefs=None):
+    return render_text(build_view_model(
+        cards, session, assessments={t: {"synthesis": b} for t, b in (briefs or {}).items()}))
 
 
 def _card(ticker, comp, gates=None, coverage=None):

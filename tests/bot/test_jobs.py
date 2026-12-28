@@ -127,7 +127,8 @@ def test_an_answer_is_too_old_one_day_after_it_was_made(store):
 
 
 def test_old_ended_jobs_are_deleted_at_a_start(store):
-    store.done(_queued(store))
+    _queued(store)
+    store.done(store.take().id)
     waiting = _queued(store, 2)
     _age(store, 40)
     store.recover()

@@ -3,7 +3,7 @@ import json
 from datetime import date
 
 from factories import leader_vm, report_vm
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM
 from shortlist.research import consensus, industry, news, peers, report, transcript
 from shortlist.research.models import NewsItem, PeerTable, QualitativeAssessment
@@ -30,7 +30,7 @@ def test_vendor_sections_keep_their_order_in_html_and_text():
     vm = report_vm([leader_vm(assessment=a)], session=date(2026, 10, 16))
     assert _in_order(render_html_body(vm), industry.HEADING, news.HEADING,
                      consensus.HEADING, transcript.HEADING, peers.HEADING)
-    rendered = _Research().render_text(vm, Detail.FULL)
+    rendered = _Research().render_text(vm)
     rendered = rendered if isinstance(rendered, str) else "\n".join(rendered)
     blocks = ["\n".join(m.text_lines(s)) for m, s in (
         (industry, a.industry), (consensus, a.consensus), (transcript, a.transcript),
