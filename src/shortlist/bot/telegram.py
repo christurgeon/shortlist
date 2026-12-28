@@ -747,13 +747,16 @@ class TelegramBot:
         runner = threading.Thread(target=self._runner, daemon=True)
         worker.start()
         runner.start()
-        backoff = 1.0
+        backoff, polled = 1.0, False
         try:
             while not self._stop.is_set():
                 res = self.notifier.get_updates(
-                    offset=self._offset, timeout=self.poll_timeout, client=self._client)
+                    offset=self._offset, timeout=self.poll_timeout if polled else 0, client=self._client)
                 if res.status == 200:
                     backoff = 1.0
+                    if not polled:                  # the updater waits for this
+                        self._save(self.store.polling, os.getpid())
+                        polled = True
                     for u in res.updates:
                         uid = u.get("update_id")
                         if uid is None:           # malformed element: skip, never die

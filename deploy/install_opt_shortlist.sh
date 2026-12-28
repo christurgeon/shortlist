@@ -54,7 +54,7 @@ echo "==> deploying $SRC -> $DEST, service runs as $RUN_USER ($RUN_HOME)"
 
 # --- failure reporting --------------------------------------------------------
 # Stopping mid-deploy (set -e) is correct — the bot keeps serving old code until
-# restarted — but $DEST may already be modified, and Restart=on-failure means a
+# restarted — but $DEST may already be modified, and the bot restarts by itself, so a
 # later crash/reboot could pick up the untested tree. Say so loudly on exit.
 STAGE="startup"
 DEST_MUTATED=0
@@ -69,7 +69,7 @@ _on_exit() {
     if [[ $DEST_MUTATED -eq 1 ]]; then
       echo "  $DEST WAS ALREADY MODIFIED (tree and/or venv). The systemd units were NOT"
       echo "  reinstalled and the bot was NOT restarted, so a running bot still serves the"
-      echo "  OLD code -- but shortlist-bot.service has Restart=on-failure, so any later"
+      echo "  OLD code -- but shortlist-bot.service restarts by itself (Restart=always), so any later"
       echo "  restart or reboot will start it on the tree now on disk."
       echo "  Fix the cause and re-run this script, or roll the checkout back:"
       echo "    cd $DEST && sudo git status && sudo git log --oneline -1"
@@ -185,8 +185,48 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+# The updater runs as $RUN_USER, so it cannot restart a unit. It stops the bot process, and
+# Restart=always starts the bot again. A drop-in, because the bot unit itself is installed by hand.
+mkdir -p "$UNIT_DIR/shortlist-bot.service.d"
+cat > "$UNIT_DIR/shortlist-bot.service.d/10-shortlist.conf" <<'UNIT'
+[Service]
+Restart=always
+# When memory runs out, lose the running job and not the bot.
+OOMPolicy=continue
+UNIT
+
+cat > "$UNIT_DIR/shortlist-update.service" <<UNIT
+[Unit]
+Description=Install a new version of shortlist
+After=network-online.target
+Wants=network-online.target
+OnFailure=shortlist-alert-failure@%n.service
+
+[Service]
+Type=oneshot
+User=$RUN_USER
+Group=$RUN_GROUP
+WorkingDirectory=$DEST
+Environment=HOME=$RUN_HOME
+Environment=PATH=$DEST/.venv/bin:$RUN_HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=$DEST/.venv/bin/shortlist-update
+TimeoutStartSec=1500
+UNIT
+cat > "$UNIT_DIR/shortlist-update.timer" <<'UNIT'
+[Unit]
+Description=Look for a new version of shortlist every 10 minutes
+
+# Not in the hours in which the forecast and the capture start (19:00 and 21:30 UTC).
+[Timer]
+OnCalendar=*-*-* 00..18,20,22,23:00/10:00 UTC
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl daemon-reload
-systemctl enable --now shortlist-forecast.timer
+systemctl enable --now shortlist-forecast.timer shortlist-update.timer
 
 
 # --- OPTIONAL: daily snapshot accumulation (OFF by default) -------------------
@@ -251,7 +291,7 @@ systemctl try-restart shortlist-bot.service 2>/dev/null \
 echo
 echo "===== DONE. Unit status: ====="
 systemctl --no-pager status shortlist-bot.service --lines=0 2>/dev/null | head -3 || true
-systemctl list-timers shortlist-accumulate.timer shortlist-forecast.timer --no-pager || true
+systemctl list-timers shortlist-accumulate.timer shortlist-forecast.timer shortlist-update.timer --no-pager || true
 echo
 echo "Next:"
 echo "  - Watch the bot:  journalctl -u shortlist-bot.service -f"

@@ -97,6 +97,7 @@ shortlist-calls = "shortlist.backtest.calls:main"
 shortlist-forecast = "shortlist.forecast.cli:main"
 shortlist-accumulate = "shortlist.data.accumulate:main"
 shortlist-bot = "shortlist.bot.telegram:main"
+shortlist-update = "shortlist.bot.update:main"
 
 [build-system]
 requires = ["setuptools>=68"]

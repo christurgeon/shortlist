@@ -46,7 +46,7 @@ def test_a_lower_id_after_a_long_silence_is_a_restart_of_the_numbers(store):
 
 def test_a_job_without_its_status_message_is_not_taken(store):
     store.accept(1, "deep", ("NKE",))
-    assert store.take() is None and store.busy()
+    assert store.take() is None and store.line()
 
 
 def test_a_restart_runs_waiting_and_interrupted_jobs_again_once(store):
@@ -65,7 +65,7 @@ def test_a_crashed_job_gets_one_more_try(store):
     store.take()
     assert store.retry(job_id) is True
     assert store.take().attempts == 2
-    assert store.retry(job_id) is False and store.take() is None and not store.busy()
+    assert store.retry(job_id) is False and store.take() is None and not store.line()
 
 
 def test_a_finished_job_never_runs_again(store):

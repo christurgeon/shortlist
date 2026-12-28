@@ -56,7 +56,7 @@ def test_a_command_without_a_ticker_gets_the_usage_and_no_job(store):
     bot = job_bot(store)
     bot._dispatch(text_update(1, "/deep"))
     work(bot)
-    assert "Usage: /deep" in bot.notifier.text() and not store.busy()
+    assert "Usage: /deep" in bot.notifier.text() and not store.line()
 
 
 def test_the_same_update_twice_is_one_job(store):
@@ -90,7 +90,7 @@ def test_a_crashed_child_runs_again_once_then_reports_the_failure(store):
     bot._dispatch(text_update(1, "/deep nke"))
     work(bot)
     _run_all(bot, store)
-    assert len(ran) == 2 and not store.busy()
+    assert len(ran) == 2 and not store.line()
     assert bot.notifier.log[-1][0] == "edit" and "NKE" in bot.notifier.log[-1][2]
     assert "could not finish" in bot.notifier.log[-1][2]
 
@@ -130,7 +130,7 @@ def test_the_child_continues_the_status_message_and_marks_the_job(store, monkeyp
     monkeypatch.setattr(bot, "_do_deep", lambda tickers: bot._start("Researching NKE"))
     child.run_job(bot, store, store.take())
     assert bot.notifier.log[-1] == ("edit", 1, "<p>This takes longer than usual. Researching NKE</p>")
-    assert not store.busy()
+    assert not store.line()
 
 
 def test_a_child_that_finds_no_status_message_records_the_new_one(store, monkeypatch):
@@ -161,7 +161,7 @@ def test_a_reminder_offers_the_research_and_starts_nothing(store, monkeypatch):
     assert bot.notifier.log == []
     bot._send_reminders(_soon(31))
     bot._send_reminders(_soon(32))
-    assert len(bot.notifier.log) == 1 and not store.busy()
+    assert len(bot.notifier.log) == 1 and not store.line()
     assert bot.notifier.log[0][3] == [[("Full research", "d:NKE")]]
 
 
@@ -180,7 +180,7 @@ def test_a_spawn_that_fails_is_tried_again_then_reported(store):
     bot._dispatch(text_update(1, "/deep nke"))
     work(bot)
     _run_all(bot, store)
-    assert not store.busy() and "could not finish" in bot.notifier.log[-1][2]
+    assert not store.line() and "could not finish" in bot.notifier.log[-1][2]
 
 
 def test_the_end_of_a_job_also_ends_a_process_in_another_session(store, tmp_path):
@@ -228,7 +228,7 @@ def test_an_answer_that_did_not_arrive_is_sent_again_without_new_research(store,
     monkeypatch.setattr(bot.notifier, "edit_rich", lambda mid, html, b=None: "answer" not in html)
     monkeypatch.setattr(bot.notifier, "send_message", lambda text: False)
     child.run_job(bot, store, store.take())
-    assert not store.busy()
+    assert not store.line()
     monkeypatch.setattr(bot.notifier, "edit_rich", edit)
     monkeypatch.setattr(bot.notifier, "send_message", send)
     bot._send_unsent()
@@ -333,7 +333,7 @@ def test_the_runner_retries_a_crash_and_then_runs_the_next_job(store):
     bot._dispatch(text_update(1, "/deep nke"))
     bot._dispatch(text_update(2, "/deep lulu"))
     work(bot)
-    _run_loop(bot, lambda: not store.busy())
+    _run_loop(bot, lambda: not store.line())
     assert ran == [1, 1, 2]
 
 
@@ -349,7 +349,7 @@ def test_the_runner_continues_after_a_store_error_when_a_job_ends(store, monkeyp
     monkeypatch.setattr("shortlist.bot.telegram._ERROR_WAIT_S", 0.01)
     bot._dispatch(text_update(1, "/deep nke"))
     work(bot)
-    _run_loop(bot, lambda: not store.busy())
+    _run_loop(bot, lambda: not store.line())
     assert "could not finish" in bot.notifier.text()
 
 
@@ -360,7 +360,7 @@ def test_the_runner_sends_what_waits_and_opens_announced_jobs(store):
     job_id = store.accept(2, "deep", ("LULU",))
     bot = job_bot(store, lambda job_id: store.done(job_id) or Proc(0))
     bot._announced.append((job_id, None))
-    _run_loop(bot, lambda: not store.busy() and "LMT" in bot.notifier.text())
+    _run_loop(bot, lambda: not store.line() and "LMT" in bot.notifier.text())
     assert "late" in bot.notifier.text() and store.unsent() == []
 
 
@@ -428,7 +428,7 @@ def test_the_child_runs_only_a_running_job(store, child_main):
     store.ready(job_id, 5)
     assert run(job_id) == 0 and handled == []
     store.take()
-    assert run(job_id) == 0 and handled == [("NKE",)] and not store.busy()
+    assert run(job_id) == 0 and handled == [("NKE",)] and not store.line()
     assert run(job_id) == 0 and len(handled) == 1
 
 

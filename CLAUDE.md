@@ -158,7 +158,8 @@ constraint, an invariant, a trap, a unit or sign convention, or the reason for a
 ## Deploying
 
 Production runs from `/opt/shortlist`, a separate checkout of `origin/main`. An edit in this repo
-changes nothing there until it is merged and deployed. Follow `deploy/README.md` → Updating after a
+changes nothing there until it is merged. A timer then installs it, except a change in `deploy/`.
+Follow `deploy/README.md` → Automatic updates and Updating after a
 code change, and always verify the result.
 
 ## Secrets
