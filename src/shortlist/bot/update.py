@@ -6,6 +6,7 @@ commit, or the old commit comes back."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import signal
@@ -26,6 +27,7 @@ _BOT = "shortlist-bot.service"
 _NIGHTLY = ("shortlist-forecast.service", "shortlist-accumulate.service")
 _STOP_FILE, _STATE_FILE = "state/STOP_UPDATE", "state/update.json"
 _FREEZE_S = 1800            # above the whole install; a dead updater cannot stop the jobs for longer
+_FETCH_ALARM = 100          # failed runs in a row: most of a day
 _HEALTHY_S = 180            # the old bot can need 40 s to stop
 _INSTALL = "cd /opt/shortlist && sudo git pull && sudo bash deploy/install_opt_shortlist.sh"
 
@@ -60,7 +62,8 @@ class Host:
 
     def stop_bot(self, pid: int) -> None:
         """systemd starts it again, on the code that is now on the disk (Restart=always)."""
-        os.kill(pid, signal.SIGTERM)
+        with contextlib.suppress(ProcessLookupError):       # it ended by itself
+            os.kill(pid, signal.SIGTERM)
 
     def ci_passed(self, sha: str) -> bool | None:
         """None while CI runs or when GitHub does not answer."""
@@ -81,7 +84,8 @@ class Updater:
         self.host, self.store, self.say, self.sleep = host, store, say, sleep
         self.state_path = host.root / _STATE_FILE
 
-    # --- what the updater remembers: {"pending": [old, new], "bad": sha, "told": text} ---
+    # --- what the updater remembers:
+    # {"pending": [old, new], "bad": sha, "told": text, "no_fetch": failed runs} ---
     def _state(self) -> dict:
         try:
             state = json.loads(self.state_path.read_text("utf-8"))
@@ -93,26 +97,35 @@ class Updater:
         atomic_write_text(self.state_path, json.dumps({**self._state(), **changes}))
 
     def _say_once(self, text: str) -> None:
+        """Save first: when the disk is full, no message is better than one every 10 minutes."""
         if self._state().get("told") != text:
-            self.say(text)
             self._remember(told=text)
+            if not self.say(text):
+                self._remember(told=None)
 
     def check(self) -> None:
         """One run of the timer."""
         if (self.host.root / _STOP_FILE).exists():
             return
-        pending = self._state().get("pending")
-        if pending:                         # the server stopped in the middle of an install
+        git, state = self.host.run, self._state()
+        old, pending = git("git", "rev-parse", "HEAD"), state.get("pending")
+        if pending and old in pending:      # the server stopped in the middle of an install
             self._when_quiet(*pending)
             return
-        git = self.host.run
+        if pending:                         # an install by hand came after it
+            self._remember(pending=None)
         try:
             git("git", "fetch", "--quiet", "origin", "main", timeout=120)
         except StepFailed as e:             # no network: the next run tries again
             print(f"shortlist-update: {e}", file=sys.stderr)
+            self._remember(no_fetch=state.get("no_fetch", 0) + 1)
+            if state.get("no_fetch", 0) >= _FETCH_ALARM:
+                self._say_once(f"⚠️ The bot cannot get new versions from GitHub. To repair this, run:\n{_INSTALL}")
             return
-        old, new = git("git", "rev-parse", "HEAD"), git("git", "rev-parse", "origin/main")
-        if old == new or new == self._state().get("bad"):
+        if state.get("no_fetch"):
+            self._remember(no_fetch=0)
+        new = git("git", "rev-parse", "origin/main")
+        if old == new or new == state.get("bad"):
             return
         if git("git", "merge-base", old, new) != old or git("git", "status", "--porcelain", "-uno"):
             self._say_once(f"⚠️ The bot cannot update itself: {self.host.root} has local changes.")
@@ -133,16 +146,19 @@ class Updater:
         try:
             self._remember(pending=[old, new])
             self._install(old, new)
-            self._remember(pending=None)
+            self._remember(pending=None, told=None)
         finally:
             self.store.thaw()
 
     def _install(self, old: str, new: str) -> None:
         try:
+            if new == self._state().get("bad"):
+                raise StepFailed("the return to the previous version was interrupted")
             self._switch(new)
         except StepFailed as e:
             print(f"shortlist-update: {new[:7]}: {e}", file=sys.stderr)
-            self._remember(bad=new)
+            with contextlib.suppress(OSError):          # a full disk must not stop the return
+                self._remember(bad=new)
             try:
                 self._switch(old)
                 self.say(f"⚠️ The update to {new[:7]} did not work ({e}). The bot runs the previous version "
@@ -189,9 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     updater = Updater(Host(root), store, say)
     try:
         updater.check()
-    except (StepFailed, sqlite3.Error) as e:        # not a failed unit: that sends an alert each time
+    except (StepFailed, sqlite3.Error, OSError) as e:   # not a failed unit: that sends an alert each time
         print(f"shortlist-update: {e}", file=sys.stderr)
-        updater._say_once(f"⚠️ The bot could not check for a new version: {e}.")
+        with contextlib.suppress(OSError):
+            updater._say_once(f"⚠️ The bot could not check for a new version: {e}.")
     return 0
 
 

@@ -63,7 +63,7 @@ def world(tmp_path):
     _git(tmp_path, "clone", "-q", str(origin), str(root))
     store, said = JobStore(root / "state" / "jobs.sqlite"), []
     host = FakeHost(root, store)
-    return host, Updater(host, store, said.append, sleep=lambda s: None), said, commit
+    return host, Updater(host, store, lambda text: said.append(text) or True, sleep=lambda s: None), said, commit
 
 
 def test_a_new_version_is_installed_tested_and_started(world):
@@ -228,3 +228,76 @@ def test_ci_needs_each_check_to_succeed(world, monkeypatch, runs, passed):
     monkeypatch.setattr("shortlist.bot.update.httpx.get", lambda url, **k: seen.append(url) or Answer())
     assert Host.ci_passed(host, "abc") is passed
     assert seen == ["https://api.github.com/repos/me/repo/commits/abc/check-runs"]
+
+
+def _interrupt(host, up):
+    def power_cut(cmd): raise KeyboardInterrupt
+    host.broken = power_cut
+    with pytest.raises(KeyboardInterrupt):
+        up.check()
+    host.broken = lambda cmd: False
+
+
+def test_an_install_by_hand_after_an_interruption_stays(world):
+    host, up, said, commit = world
+    commit("v2")
+    _interrupt(host, up)
+    commit("v3", "deploy/x.service")
+    newest = commit("v4")
+    _git(host.root, "pull", "-q")
+    up.check()
+    assert _git(host.root, "rev-parse", "HEAD") == newest and said == [] and len(host.calls) == 1
+
+
+def test_an_interrupted_return_does_not_try_the_bad_version_again(world):
+    host, up, said, commit = world
+    bad = commit("v2")
+    _interrupt(host, up)
+    up._remember(bad=bad)
+    up.check()
+    assert "restart on v2" not in host.calls and host.version() == "v1" and len(said) == 1
+
+
+def test_a_full_disk_does_not_stop_the_return(world, monkeypatch):
+    host, up, said, commit = world
+    commit("v2")
+    real = up._remember
+    def full(**changes):
+        if "bad" in changes:
+            raise OSError("No space left on device")
+        real(**changes)
+    monkeypatch.setattr(up, "_remember", full)
+    host.broken = lambda cmd: "uv sync" in cmd and host.version() == "v2"
+    up.check()
+    assert host.version() == "v1" and "did not work" in said[0]
+
+
+def test_a_notice_that_did_not_arrive_or_a_new_problem_is_sent_again(world):
+    host, up, said, commit = world
+    commit("v2")
+    (host.root / "version").write_text("edited")
+    send, up.say = up.say, lambda text: False
+    up.check()
+    up.say = send
+    up.check()
+    assert len(said) == 1
+    _git(host.root, "checkout", "-q", "version")
+    up.check()
+    commit("v3")
+    (host.root / "version").write_text("edited")
+    up.check()
+    assert host.version() == "edited" and len(said) == 3 and said[2] == said[0]
+
+
+def test_github_that_never_answers_is_reported_once(world):
+    host, up, said, _ = world
+    _git(host.root, "remote", "set-url", "origin", str(host.root / "missing"))
+    for _ in range(105):
+        up.check()
+    assert len(said) == 1 and "GitHub" in said[0]
+
+
+def test_a_bot_that_ended_before_the_stop_is_no_error(tmp_path):
+    ended = subprocess.Popen(["true"])
+    ended.wait()
+    Host(tmp_path).stop_bot(ended.pid)
