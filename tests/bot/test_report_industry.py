@@ -6,7 +6,7 @@ import pytest
 
 from factories import leader_vm, report_vm
 from shortlist.bot.glossary import lookup
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import ReportVM, _assessment_vm
 from shortlist.research import industry
 from shortlist.research.industry import GuidanceRow, IndustryPoint, IndustrySection
@@ -31,8 +31,8 @@ def _html(section=None):
     return render_html_body(_vm(section))
 
 
-def _text(section=None, detail=Detail.FULL):
-    return "\n".join(_Research().render_text(_vm(section), detail))
+def _text(section=None):
+    return "\n".join(_Research().render_text(_vm(section)))
 
 
 def test_html_escapes_quotes():

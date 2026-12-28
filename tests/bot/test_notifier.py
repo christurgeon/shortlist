@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import pytest
 from shortlist.bot.notify import TelegramNotifier, deliver
 
 
@@ -61,37 +62,21 @@ def test_caption_cap_counts_utf16_units_for_astral_emoji():
 
 
 class _Fake:
-    def __init__(self, configured=True, photo=True, doc=True, msg=True):
-        self._c, self.photo, self.doc, self.msg = configured, photo, doc, msg
+    def __init__(self, photo=True, doc=True):
+        self.photo, self.doc = photo, doc
         self.calls = []
-    def configured(self): return self._c
     def send_photo(self, png, cap): self.calls.append("photo"); return self.photo
     def send_document(self, data, fn, cap): self.calls.append("doc"); return self.doc
-    def send_message(self, text): self.calls.append("msg"); return self.msg
+    def send_message(self, text): self.calls.append("msg"); return True
 
 
-def test_deliver_sequences_photo_then_document():
-    f = _Fake()
-    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", name="2026-06-04")
-    assert f.calls == ["photo", "doc"] and res.configured and res.all_ok
-
-
-def test_deliver_doc_failure_falls_back_to_message():
-    f = _Fake(doc=False)
-    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", name="x")
-    assert "msg" in f.calls and not res.all_ok and "document" in " ".join(res.failures)
-
-
-def test_deliver_photo_failure_still_sends_doc_and_message():
-    f = _Fake(photo=False)
-    res = deliver(f, png=b"x", html="<h>", text="t", caption="c", name="x")
-    assert f.calls == ["photo", "doc", "msg"] and "photo" in res.failures
-
-
-def test_deliver_unconfigured_does_nothing():
-    f = _Fake(configured=False)
-    res = deliver(f, png=None, html="<h>", text="t", caption="c", name="x")
-    assert f.calls == [] and not res.configured and not res.all_ok
+@pytest.mark.parametrize("png, broken, calls", [
+    (b"x", {}, ["photo", "doc"]), (None, {}, ["doc"]),
+    (b"x", {"doc": False}, ["photo", "doc", "msg"]), (b"x", {"photo": False}, ["photo", "doc", "msg"])])
+def test_deliver_sends_the_text_only_when_a_part_fails(png, broken, calls):
+    f = _Fake(**broken)
+    deliver(f, png=png, html="<h>", text="t", caption="c", name="x")
+    assert f.calls == calls
 
 
 def test_retries_on_429_then_succeeds(monkeypatch):
@@ -131,18 +116,6 @@ def test_429_exhausts_retries_and_returns_false(monkeypatch):
     assert n.send_message("hi") is False       # all attempts 429 -> False, no infinite loop
 
 
-def test_deliver_skips_document_when_html_none():
-    f = _Fake()
-    res = deliver(f, png=b"x", html=None, text="t", caption="c", name="x")
-    assert f.calls == ["photo"] and res.all_ok        # no doc, no fallback msg
-
-
-def test_deliver_sends_message_when_nothing_attached():
-    f = _Fake()
-    res = deliver(f, png=None, html=None, text="t", caption="c", name="x")
-    assert f.calls == ["msg"] and res.all_ok
-
-
 def _json_client(status, payload):
     def handler(request):
         return httpx.Response(status, json=payload)
@@ -173,19 +146,11 @@ def test_get_updates_transport_error_status_zero():
     assert res.status == 0 and res.updates == []
 
 
-def test_delete_webhook_drops_pending_and_chat_action_carries_chat_id():
-    seen, bodies = [], []
-    def handler(request):
-        seen.append(str(request.url)); bodies.append(request.read())
-        return httpx.Response(200, json={"ok": True})
-    n = TelegramNotifier("T", "42", client=httpx.Client(transport=httpx.MockTransport(handler)))
-    assert n.delete_webhook() is True               # default drop_pending_updates=True
-    assert n.send_chat_action("typing") is True
-    assert any("deleteWebhook" in u for u in seen)
-    assert any("sendChatAction" in u for u in seen)
-    joined = "".join(b.decode() for b in bodies)
-    assert "drop_pending_updates" in joined          # backlog cleared server-side
-    assert "typing" in joined and "42" in joined      # chat_action carries chat_id (required)
+@pytest.mark.parametrize("drop", [True, False])
+def test_delete_webhook_says_if_waiting_messages_go(drop):
+    sent = []
+    assert _api(sent).delete_webhook(drop) is True
+    assert sent == [("deleteWebhook", {"drop_pending_updates": drop})]
 
 
 def test_send_message_chunks_by_utf16_units_for_astral_emoji():
@@ -285,7 +250,7 @@ def test_answer_callback_and_set_commands():
     n = _api(sent, result=True)
     assert n.answer_callback("q1", "Already running") and n.set_commands([("deep", "Full research")])
     assert sent == [
-        ("answerCallbackQuery", {"callback_query_id": "q1", "text": "Already running"}),
+        ("answerCallbackQuery", {"callback_query_id": "q1", "text": "Already running", "show_alert": False}),
         ("setMyCommands", {"commands": [{"command": "deep", "description": "Full research"}]})]
 
 

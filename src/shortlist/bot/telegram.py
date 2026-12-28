@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -26,6 +26,7 @@ import httpx
 from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..env import load_env, redact_secrets
+from ..research import claude_cli
 from ..validation import no_data, partition_format, valid_format
 from . import chat, jobs, saved_reports
 from .jobs import Job, JobStore
@@ -35,6 +36,7 @@ _COMMANDS = [
     ("deep", "Full research on 1 to 3 stocks: /deep NKE"),
     ("screen", "Quick score in seconds: /screen NKE, LULU"),
     ("recent", "Open a saved report again"),
+    ("status", "What the bot does now, and its limits"),
     ("explain", "What a term means: /explain 13d"),
     ("help", "How to use this bot"),
 ]
@@ -150,6 +152,7 @@ _HELP = (
     "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
     "/screen NKE, LULU — quick score in seconds\n"
     "/recent — open a saved report again\n"
+    "/status — what the bot does now, and its limits\n"
     "/explain 13d — what a term in these reports means\n"
     "/help — this message"
 )
@@ -254,11 +257,6 @@ class TelegramBot:
         """Split screened cards into (present, missing) by the no_data() predicate."""
         return [c for c in cards if not no_data(c)], [c for c in cards if no_data(c)]
 
-    def _send_dropped_note(self, verb: str, kept: list[str], dropped: int) -> None:
-        if dropped:
-            self.notifier.send_message(
-                f"({verb} first {len(kept)}; {dropped} more not run — re-send them)")
-
     def _start(self, text: str) -> None:
         job = self._job
         if job is not None and job.attempts > 1:
@@ -281,20 +279,25 @@ class TelegramBot:
             self.notifier.edit_rich(self._status_id, chat.status_message(text).html)
 
     def _finish(self, msg: chat.ChatMessage) -> None:
-        """Turn the status message into `msg`; send the plain text when that fails."""
+        """Turn the status message into `msg`."""
         status, self._status_id = self._status_id, None
         if self._job is None:
             self._send_answer(status, msg)
         else:
-            self._deliver_answer(self._job.id, status, msg)
+            self._deliver_answer(self._job, status, msg)
 
-    def _deliver_answer(self, job_id: int, status: int | None, msg: chat.ChatMessage) -> None:
+    def _deliver_answer(self, job: Job, status: int | None, msg: chat.ChatMessage) -> None:
         """Save first: _send_unsent sends the message again when this send fails."""
-        self._save(self.store.answered, job_id, json.dumps([msg.html, msg.text, msg.buttons]))
-        if self._send_answer(status, msg):
-            self._save(self.store.sent, job_id)
+        self._save(self.store.answered, job.id, json.dumps([msg.html, msg.text, msg.buttons]))
+        if self._send_answer(status, msg, held=job.held):
+            self._save(self.store.sent, job.id)
 
-    def _send_answer(self, status: int | None, msg: chat.ChatMessage) -> bool:
+    def _send_answer(self, status: int | None, msg: chat.ChatMessage, *, held: bool = False) -> bool:
+        """An edit of the status message makes no sound, so a held job answers in a new message."""
+        if held and self._reply(msg):
+            if status is not None:
+                self.notifier.edit_rich(status, chat.status_message("The answer is below.").html)
+            return True
         return (status is not None and self.notifier.edit_rich(status, msg.html, msg.buttons)
                 or self.notifier.send_message(_plain(msg)))
 
@@ -331,6 +334,8 @@ class TelegramBot:
             self._do_choose(cmd.tickers[0])
         elif cmd.name == "recent":
             self._do_recent(cmd.tickers)
+        elif cmd.name == "status":
+            self._do_status()
         elif cmd.name == "explain":
             self._do_explain(explain_term(cmd.raw))
         elif cmd.name == "say":
@@ -370,11 +375,7 @@ class TelegramBot:
             art = self._report_fn()(present, day, assessments={}, macro=macro)
             self._finish(chat.screen_message(art.vm))
             self._send_report(art, [c.ticker for c in present])
-        if missing:
-            self._send_missing(missing, alone=not present)
-        self._send_dropped_note("screened", kept, dropped)
-        if fmt_note:
-            self.notifier.send_message(fmt_note)
+        self._send_notes("screened", kept, dropped, missing, not present, fmt_note)
 
     def _do_deep(self, tickers: tuple[str, ...]) -> None:
         good, fmt_note = self._format_filter(tickers, "Usage: /deep TSLA")
@@ -383,7 +384,7 @@ class TelegramBot:
         kept, dropped = _soft_cap(tuple(good), self.max_deep)
         names = ", ".join(kept)
         self._start(f"Researching {names}: getting the data…")
-        day = utc_today()
+        day, start = utc_today(), datetime.now(timezone.utc).replace(microsecond=0)
         macro = self._fetch_macro(self.config)
         cards = self._screen_fn()(kept, self.deep_sources, self.config, macro=macro)
         present, missing = self._partition_present(cards)
@@ -392,30 +393,73 @@ class TelegramBot:
             _briefs, assessments, _researched, note, skipped = self._research_fn()(
                 present, self.config, self.bot_cfg,
                 require_passed=False, top_n=len(present), macro=macro)
+            if self._held(bool(assessments)):
+                return
             art = self._report_fn()(present, day, assessments=assessments, macro=macro,
                                     notes=[note] if note else None)
             self._save_report(art.html, list(assessments))
             try:
-                self._finish(chat.deep_message(art.vm, skipped, note))
+                blocked = claude_cli.blocked()      # then an old result does not mean "nothing new"
+                if blocked == claude_cli.LIMIT and assessments:
+                    note = " ".join(filter(None, [note, chat.limit_note(claude_cli.retry_at())]))
+                self._finish(chat.deep_message(art.vm, skipped, note,
+                                               {} if blocked else self._unchanged(assessments, start)))
             finally:                        # the paid research reaches the user in each case
                 self._send_report(art, [c.ticker for c in present])
-        if missing:
-            self._send_missing(missing, alone=not present)
-        self._send_dropped_note("researched", kept, dropped)
+        self._send_notes("researched", kept, dropped, missing, not present, fmt_note)
+
+    def _send_notes(self, verb: str, kept: list[str], dropped: int, missing, alone: bool,
+                    fmt_note: str | None) -> None:
+        """What the answer does not cover. Without data for any stock, this is the answer."""
+        if missing and alone:
+            self._finish(chat.status_message(_no_data_note(missing)))
+        elif missing:
+            self.notifier.send_message(_no_data_note(missing))
+        if dropped:
+            self.notifier.send_message(
+                f"({verb} first {len(kept)}; {dropped} more not run — re-send them)")
         if fmt_note:
             self.notifier.send_message(fmt_note)
 
-    def _send_missing(self, missing, *, alone: bool) -> None:
-        note = _no_data_note(missing)
-        if alone:
-            self._finish(chat.status_message(note))
+    def _held(self, researched: bool) -> bool:
+        """At the limit of the AI service: pause the research, and let this job wait when it has
+        no result. True when the job has nothing to deliver now."""
+        if self._job is None or claude_cli.blocked() != claude_cli.LIMIT:
+            return False
+        self.store.pause(claude_cli.retry_at())
+        if researched:
+            return False
+        if self.store.hold(self._job.id):
+            self._show_line()
         else:
-            self.notifier.send_message(note)
+            self._finish(chat.failed_message(self._job.name, self._kept(self._job.name, self._job.tickers)))
+        return True
+
+    @staticmethod
+    def _unchanged(assessments: dict[str, dict], start: datetime) -> dict[str, str]:
+        """{ticker: time of the research} for each stock whose brief and decision are older than `start`."""
+        out = {}
+        for ticker, rec in assessments.items():
+            stamps = [r.get("as_of") for r in (rec, rec.get("decision") or {})]
+            with contextlib.suppress(ValueError):       # a record without a valid time
+                times = [datetime.fromisoformat(s) for s in stamps if s]
+                if times and max(times) < start:
+                    out[ticker] = chat.clock(max(times))
+        return out
 
     def _do_choose(self, ticker: str) -> None:
         names = self._names()
         name = names.get(ticker.replace(".", "-"))      # the SEC writes BRK-B
-        self._reply(chat.choice_message(ticker, name, (name is not None) if names else None))
+        saved = saved_reports.latest(ticker, self.reports_root)
+        self._reply(chat.choice_message(ticker, name, (name is not None) if names else None,
+                                        saved.name[:10] if saved else None))
+
+    def _do_status(self) -> None:
+        from .. import alphavantage
+        cfg = alphavantage.config_block(self.config)
+        line = [(j.name, self._kept(j.name, j.tickers), j.state == "running") for j in self.store.line()]
+        self._reply(chat.bot_status_message(line, self.store.paused_until(), self.store.today("deep"),
+                                            bool(cfg["enabled"]) and alphavantage.at_limit(cfg)))
 
     def _do_recent(self, tickers: tuple[str, ...]) -> None:
         if not tickers:
@@ -479,8 +523,7 @@ class TelegramBot:
                 return
             before = [j.id for j in self.store.line()].index(job_id)
             verb = "Researching" if job.name == "deep" else "Scoring"
-            msg = (chat.waiting_message(kept, before) if before
-                   else chat.status_message(f"{verb} {', '.join(kept)}…"))
+            msg = self._waiting(job, before) or chat.status_message(f"{verb} {', '.join(kept)}…")
             status = self.notifier.send_rich(msg.html)
         except Exception as e:  # noqa: BLE001 — the job still runs, without this message
             print(f"shortlist-bot: job {job_id} not announced ({redact_secrets(e)})", file=sys.stderr)
@@ -556,18 +599,26 @@ class TelegramBot:
             self._tell_failed(job)
 
     def _tell_failed(self, job: Job) -> None:
-        self._deliver_answer(job.id, job.status_id, chat.failed_message(job.name, self._kept(job.name, job.tickers)))
+        self._deliver_answer(job, job.status_id, chat.failed_message(job.name, self._kept(job.name, job.tickers)))
+
+    def _waiting(self, job: Job, before: int) -> chat.ChatMessage | None:
+        """What a job waits for, or None when it can run now."""
+        kept = self._kept(job.name, job.tickers)
+        until = self.store.paused_until() if job.name == "deep" else None
+        if until is not None:
+            return chat.paused_message(kept, until)
+        return chat.waiting_message(kept, before) if before else None
 
     def _show_line(self) -> None:
-        """Correct the number of requests before each waiting job."""
+        """Correct the message of each waiting job."""
         for before, job in enumerate(self.store.line()):
-            if before and job.state == "queued" and job.status_id is not None:
-                self.notifier.edit_rich(job.status_id, chat.waiting_message(self._kept(job.name, job.tickers), before).html)
+            if job.state == "queued" and job.status_id is not None and (msg := self._waiting(job, before)):
+                self.notifier.edit_rich(job.status_id, msg.html)
 
     def _send_unsent(self) -> None:
         for job, answer in self.store.unsent():
             msg = chat.ChatMessage(*json.loads(answer))
-            if job.id in self._delivered or self._send_answer(job.status_id, msg):
+            if job.id in self._delivered or self._send_answer(job.status_id, msg, held=job.held):
                 self._delivered.add(job.id)     # when the store fails, do not send it again
                 self._save(self.store.sent, job.id)
 
@@ -594,7 +645,7 @@ class TelegramBot:
         tap = allowed_tap(update, self.notifier.chat_id)
         if tap is not None:
             threading.Thread(target=self.notifier.answer_callback,
-                             args=(tap[0], self._tapped(uid, tap[1])), daemon=True).start()
+                             args=(tap[0], *self._tapped(uid, tap[1])), daemon=True).start()
             return
         text = allowed_message(update, self.notifier.chat_id)
         if text is None:
@@ -626,11 +677,11 @@ class TelegramBot:
         names = ", ".join(kept)
         try:
             refusal = None
-            line = self.store.line()
+            line, until = self.store.line(), self.store.paused_until() if cmd.name == "deep" else None
             if kept and any(j.name == cmd.name and set(kept) <= set(self._kept(j.name, j.tickers))
                             for j in line):
                 refusal = f"{names}: already in progress. The answer will come in this chat."
-            elif len(line) >= _MAX_JOBS:
+            elif sum(cmd.name == "deep" or not j.held or j.state == "running" for j in line) >= _MAX_JOBS:
                 refusal = f"Too many requests are waiting. Send /{cmd.name} {names} again later."
             if refusal is not None:
                 self.store.skip(uid)
@@ -641,23 +692,26 @@ class TelegramBot:
             return False, _UNSAVED
         if job_id is not None:
             self._queue.put(job_id)
+        if until is not None:
+            return True, f"Saved. Full research is paused until {chat.clock(until)}."
         return True, f"{names} is waiting" if line else "Started"
 
-    def _tapped(self, uid: int, data: str) -> str:
-        """Do what a button asks. Returns the short notice for the user."""
+    def _tapped(self, uid: int, data: str) -> tuple[str, bool]:
+        """Do what a button asks. Returns a short notice, and True when it must be a pop-up."""
         cmd, reminder = parse_tap(data), parse_reminder(data)
         if cmd is not None:
-            return self._accept(uid, cmd)[1]
+            ok, notice = self._accept(uid, cmd)
+            return notice, not ok
         if reminder is None:
             self._skip(uid)
-            return "This button does not work any more"
+            return "This button does not work any more", True
         try:
             self.store.remind(*reminder)
         except sqlite3.Error as e:
             print(f"shortlist-bot: reminder not saved ({e})", file=sys.stderr)
-            return "The bot could not save this reminder. Try again."
+            return "The bot could not save this reminder. Try again.", True
         self._skip(uid)
-        return f"I will remind you on {reminder[1] + timedelta(days=1)}"
+        return f"I will remind you on {reminder[1] + timedelta(days=1)}", False
 
     def run(self) -> int:
         if not self.notifier.configured():

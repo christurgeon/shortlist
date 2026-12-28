@@ -1,21 +1,20 @@
-"""Reporting layer facade. build_report() produces all artifacts; render_message() is the
-compact GLANCE text."""
+"""Reporting layer facade. build_report() produces all artifacts."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from .html import document
-from .sections import Detail, render_html_body, render_text
+from .sections import render_html_body, render_text
 from .viewmodel import ReportVM, build_view_model
 
-__all__ = ["build_report", "ReportArtifacts", "render_message"]
+__all__ = ["build_report", "ReportArtifacts"]
 
 
 @dataclass
 class ReportArtifacts:
     png: bytes | None
     html: str
-    text: str       # FULL detail (on-disk .txt + journal fallback body)
+    text: str       # sent when the image or the report cannot be sent
     vm: ReportVM
 
 
@@ -39,13 +38,6 @@ def build_report(cards, session, *, assessments: dict[str, dict], macro=None,
     png = _render_png(vm)
     title = f"Shortlist — {vm.session.isoformat()}"
     html = document(title, render_html_body(vm))
-    text = render_text(vm, Detail.FULL)
+    text = render_text(vm)
     return ReportArtifacts(png=png, html=html, text=text, vm=vm)
 
-
-def render_message(cards, session, briefs: dict[str, str] | None = None) -> str:
-    """Compact text renderer (Telegram GLANCE fallback). Briefs are rendered via the
-    _Research section by synthesizing a minimal assessment each."""
-    synth = {t: {"synthesis": b} for t, b in (briefs or {}).items()}
-    vm = build_view_model(cards, session, assessments=synth)
-    return render_text(vm, Detail.GLANCE)

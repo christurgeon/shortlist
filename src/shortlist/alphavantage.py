@@ -210,6 +210,12 @@ class DailyBudget:
         with self._state(now) as s:
             return max(0, self.limit - int(s.get("used") or 0))
 
+    def exhausted(self, now: datetime) -> bool:
+        """True when no request can go out now: our daily count or a vendor limit answer."""
+        with self._state(now) as s:
+            return (float(s.get("backoff_until") or 0) > self.clock()
+                    or self.limit is not None and int(s.get("used") or 0) >= self.limit)
+
     def back_off(self, now: datetime, seconds: float) -> None:
         with self._state(now) as s:
             s["backoff_until"] = self.clock() + float(seconds)
@@ -260,6 +266,13 @@ def _http_get(params: dict, deadline_s: float, transport: Any) -> tuple[int, Any
         return r.status_code, body
 
     return run_with_deadline(work, deadline_s, name="alphavantage-fetch")
+
+
+def at_limit(cfg: dict) -> bool:
+    """True when the shared request budget is used up."""
+    budget = DailyBudget(cfg["budget_path"], cfg["daily_budget"], min_interval_s=cfg["min_interval_s"],
+                         quota_retry_s=cfg["quota_retry_s"])
+    return budget.exhausted(datetime.now(timezone.utc))
 
 
 class Client:

@@ -2,7 +2,7 @@ from factories import leader_vm, report_vm
 from shortlist.models import StockMetrics
 from shortlist.bot.report.viewmodel import MetricsVM, _metrics_vm
 from shortlist.bot.report.sections import (
-    render_html_body, render_text, Detail, _piotroski_text, _FUND_ROWS)
+    render_html_body, render_text, _piotroski_text, _FUND_ROWS)
 
 
 def _leader(ticker, mvm):
@@ -62,6 +62,6 @@ def test_html_renders_leverage_and_conditional_piotroski():
 
 def test_text_full_renders_both():
     full = MetricsVM(piotroski_f=6, piotroski_f_legs=6, net_debt_to_ebitda=0.0)
-    txt = render_text(_vm([_leader("KO", full)]), Detail.FULL)
+    txt = render_text(_vm([_leader("KO", full)]))
     assert "Net debt/EBITDA: 0.0" in txt
     assert "Piotroski: 6/6" in txt

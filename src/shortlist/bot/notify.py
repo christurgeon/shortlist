@@ -148,9 +148,11 @@ class TelegramNotifier:
             "chat_id": self.chat_id, "message_id": message_id, "rich_message": {"html": html},
             "reply_markup": _markup(buttons)})
 
-    def answer_callback(self, query_id: str, text: str = "") -> bool:
-        """Stops the loading sign on a tapped button; `text` shows as a short notice."""
-        return self._post("answerCallbackQuery", json={"callback_query_id": query_id, "text": text})
+    def answer_callback(self, query_id: str, text: str = "", alert: bool = False) -> bool:
+        """Stops the loading sign on a tapped button; `text` shows as a short notice, or as a
+        pop-up with `alert`."""
+        return self._post("answerCallbackQuery", json={
+            "callback_query_id": query_id, "text": text, "show_alert": alert})
 
     def set_commands(self, commands: list[tuple[str, str]]) -> bool:
         return self._post("setMyCommands", json={
@@ -176,42 +178,16 @@ class TelegramNotifier:
             print(f"telegram getUpdates failed: {redact_secrets(str(e))}", file=sys.stderr)
             return PollResult(0, [])
 
-    def delete_webhook(self, drop_pending_updates: bool = True) -> bool:
-        """Clear any webhook registration (a stale one causes 409 on getUpdates).
-        `drop_pending_updates=True` ALSO clears the server-side backlog in one
-        documented call — the simplest correct restart-replay guard (Telegram Bot
-        API: deleteWebhook). The boot offset probe is then belt-and-suspenders."""
+    def delete_webhook(self, drop_pending_updates: bool) -> bool:
+        """Clear a stale webhook, which causes 409 on getUpdates, and optionally the messages
+        that wait on the server."""
         return self._post("deleteWebhook",
                           json={"drop_pending_updates": drop_pending_updates})
 
-    def send_chat_action(self, action: str = "typing") -> bool:
-        return self._post("sendChatAction",
-                          json={"chat_id": self.chat_id, "action": action})
 
-
-@dataclass
-class DeliveryResult:
-    configured: bool
-    all_ok: bool
-    failures: list[str] = field(default_factory=list)
-
-
-def deliver(notifier, *, png: bytes | None, html: str | None, text: str, caption: str,
-            name: str) -> DeliveryResult:
-    """Policy: photo (if any) + document (if any); fall back to a text message on any
-    failure, or when nothing else was attached."""
-    if not notifier.configured():
-        return DeliveryResult(configured=False, all_ok=False)
-    failures: list[str] = []
-    sent_any = False
-    if png is not None:
-        sent_any = True
-        if not notifier.send_photo(png, caption):
-            failures.append("photo")
-    if html is not None:
-        sent_any = True
-        if not notifier.send_document(html.encode("utf-8"), f"shortlist-{name}.html", caption):
-            failures.append("document")
-    if (failures or not sent_any) and not notifier.send_message(text):
-        failures.append("message")
-    return DeliveryResult(configured=True, all_ok=not failures, failures=failures)
+def deliver(notifier, *, png: bytes | None, html: str, text: str, caption: str, name: str) -> None:
+    """The score image (if any) and the report; `text` when one of them fails."""
+    photo = png is None or notifier.send_photo(png, caption)
+    report = notifier.send_document(html.encode("utf-8"), f"shortlist-{name}.html", caption)
+    if not (photo and report):
+        notifier.send_message(text)

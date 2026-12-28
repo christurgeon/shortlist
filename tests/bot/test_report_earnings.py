@@ -2,7 +2,7 @@ from factories import leader_vm, report_vm
 from shortlist.models import StockMetrics
 from shortlist.bot.report.viewmodel import MetricsVM, _metrics_vm
 from shortlist.bot.report.sections import (
-    render_html_body, render_text, Detail, _earnings_text)
+    render_html_body, render_text, _earnings_text)
 
 
 def _leader(ticker, mvm):
@@ -53,5 +53,5 @@ def test_html_and_text_conditional_render():
     bare = render_html_body(_vm([_leader("X", MetricsVM(pe_ttm=20.0))]))
     assert "Earnings" not in bare
 
-    txt = render_text(_vm([_leader("AAPL", full)]), Detail.FULL)
+    txt = render_text(_vm([_leader("AAPL", full)]))
     assert "Earnings: 4/4 beats · +3.7% · next 18d" in txt

@@ -9,7 +9,7 @@ import pytest
 from factories import leader_vm, report_vm
 from shortlist._util import add_months
 from shortlist.backtest.calls import load_calls
-from shortlist.bot.report.sections import Detail, render_html_body, render_text
+from shortlist.bot.report.sections import render_html_body, render_text
 from shortlist.bot.report.viewmodel import _assessment_vm
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.research import report, trade_plan as tp
@@ -201,7 +201,7 @@ def _surfaces(a, tmp_path):
 
 def _render(rec, md=""):
     vm = report_vm([leader_vm(assessment=_assessment_vm(rec))])
-    return md, render_html_body(vm), render_text(vm, Detail.FULL)
+    return md, render_html_body(vm), render_text(vm)
 
 
 def test_a_buy_shows_the_same_plan_in_the_brief_and_in_the_report(tmp_path):

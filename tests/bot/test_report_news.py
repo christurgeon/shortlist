@@ -2,7 +2,7 @@
 from datetime import date
 
 from factories import leader_vm, report_vm
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM, ReportVM, _assessment_vm
 from shortlist.research import news
 from shortlist.research.models import NewsItem
@@ -30,7 +30,7 @@ def _html(a):
 
 
 def _text(a):
-    return _Research().render_text(_vm(a), Detail.FULL)
+    return _Research().render_text(_vm(a))
 
 
 _ITEM = {"date": "2026-10-15", "source": "Benzinga", "headline": "Acme <sued> by FTC",
@@ -72,13 +72,12 @@ def test_unavailable_and_none_render_their_own_sentences():
     assert news.NONE_TEXT in _html(AssessmentVM(news=_section("none")))
 
 
-def test_the_chat_text_lists_items_at_full_detail_only():
+def test_the_text_lists_items():
     a = AssessmentVM(news=_section("shown", NewsItem(**_ITEM)), call_stance="HOLD",
                      call_label="Hold", call_conviction="LOW")
     lines = _text(a)
     i = lines.index(f"   📰 {news.HEADING}:")
     assert lines[i + 1] == "      2026-10-15 · Acme <sued> by FTC (3 reports)"
     assert not any(news.HEADING in ln for ln in _text(AssessmentVM(news=_section("none"))))
-    assert not any("📰" in ln for ln in _Research().render_text(_vm(a), Detail.GLANCE))
     assert _text(AssessmentVM(news=_section("unavailable")))[-1] == \
         "   📰 News: the feed was unavailable for this brief."

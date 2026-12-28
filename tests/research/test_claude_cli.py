@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+from datetime import datetime, timezone
 
 import pytest
 
@@ -267,3 +268,47 @@ def test_result_falls_back_to_requested_model_when_envelope_is_silent(monkeypatc
         stdout=json.dumps({"result": "{}", "total_cost_usd": 0.01})))
     res = claude_cli.run(prompt="p", system="s", model="claude-opus-5", timeout_s=5)
     assert res.model == "claude-opus-5"
+
+
+# --- the usage limit and the login ---
+def _answer(monkeypatch, text, code=1):
+    class P:
+        pid, returncode = 1, code
+        def communicate(self, input=None, timeout=None):
+            return json.dumps({"is_error": True, "result": text}), ""
+    monkeypatch.setattr(claude_cli.subprocess, "Popen", lambda *a, **k: P())
+    return claude_cli.run("p", "s", "m", 1)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+@pytest.mark.parametrize("text, reason", [
+    ("You've hit your 5-hour limit · resets 8:50am (UTC)", claude_cli.LIMIT),
+    ("You've hit your limit", claude_cli.LIMIT),
+    ("Failed to authenticate: expired", claude_cli.LOGIN),
+    ("Not logged in · Please run /login", claude_cli.LOGIN)])
+def test_a_limit_or_a_lost_login_is_final_and_remembered(monkeypatch, text, reason, code):
+    res = _answer(monkeypatch, text, code)
+    assert res.error and not res.transient and claude_cli.blocked() == reason
+
+
+def test_a_server_429_is_not_the_usage_limit(monkeypatch):
+    assert _answer(monkeypatch, "API Error: 429 overloaded").transient
+    assert claude_cli.blocked() is None
+
+
+@pytest.mark.parametrize("text, at", [
+    ("You've hit your 5-hour limit · resets 8:50am (UTC)", (8, 51)),
+    ("You've hit your 5-hour limit · resets 9am (UTC)", (9, 1)),
+    ("You've hit your 5-hour limit · resets 6:50am (UTC)", (8, 0)),     # it is over: not tomorrow
+    ("You've hit your weekly limit · resets Jan 3, 9am (UTC)", (8, 0)),
+    ("You've hit your limit", (8, 0))])
+def test_the_next_try_comes_after_the_reset_or_in_an_hour(text, at):
+    now = datetime(2026, 12, 28, 7, 0, tzinfo=timezone.utc)
+    got = claude_cli._after_reset(text, now)
+    assert (got.hour, got.minute) == at and got.date() == now.date()
+
+
+def test_the_next_try_can_be_after_midnight():
+    now = datetime(2026, 12, 28, 23, 0, tzinfo=timezone.utc)
+    got = claude_cli._after_reset("You've hit your 5-hour limit · resets 1:30am (UTC)", now)
+    assert got == datetime(2026, 12, 29, 1, 31, tzinfo=timezone.utc)

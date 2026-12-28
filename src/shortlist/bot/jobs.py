@@ -9,7 +9,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 DEFAULT_PATH = "state/jobs.sqlite"
@@ -21,8 +21,12 @@ CREATE TABLE IF NOT EXISTS jobs (
   status_id INTEGER, answer TEXT, state TEXT NOT NULL DEFAULT 'new', attempts INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS reminders (ticker TEXT PRIMARY KEY, day TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cursor (one INTEGER PRIMARY KEY CHECK (one = 1), next INTEGER NOT NULL);
 """
+# Added after the first release: an older file gets them at the start.
+_NEW_COLUMNS = {"held": "INTEGER NOT NULL DEFAULT 0"}
+_PAUSED = "EXISTS (SELECT 1 FROM facts WHERE name = 'paused' AND value > datetime('now'))"
 _ACTIVE = "state IN ('new', 'queued', 'running')"
 
 
@@ -34,6 +38,7 @@ class Job:
     status_id: int | None
     state: str
     attempts: int
+    held: bool = False          # it waited in a pause, so its answer is a new message
 
 
 def _order(job: Job) -> tuple:
@@ -57,6 +62,11 @@ class JobStore:
     def _create(self) -> None:
         with closing(sqlite3.connect(self.path, timeout=self._timeout)) as db:
             db.executescript(_SCHEMA)
+            have = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+            for name, kind in _NEW_COLUMNS.items():
+                if name not in have:
+                    db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {kind}")
+            db.commit()
             if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise sqlite3.DatabaseError("quick_check failed")
 
@@ -74,9 +84,9 @@ class JobStore:
 
     @staticmethod
     def _jobs(db: sqlite3.Connection, where: str, args: tuple = ()) -> list[Job]:
-        rows = db.execute("SELECT id, name, tickers, status_id, state, attempts FROM jobs "
+        rows = db.execute("SELECT id, name, tickers, status_id, state, attempts, held FROM jobs "
                           f"WHERE {where} ORDER BY id", args)
-        return [Job(i, n, tuple(json.loads(t)), s, st, a) for i, n, t, s, st, a in rows]
+        return [Job(i, n, tuple(json.loads(t)), s, st, a, bool(h)) for i, n, t, s, st, a, h in rows]
 
     @staticmethod
     def _advance(db: sqlite3.Connection, update_id: int) -> None:
@@ -88,8 +98,9 @@ class JobStore:
         """Save a job together with the offset. None when this update was seen before."""
         with self._db() as db:
             self._advance(db, update_id)
-            cur = db.execute("INSERT OR IGNORE INTO jobs (update_id, name, tickers) VALUES (?, ?, ?)",
-                             (update_id, name, json.dumps(tickers)))
+            cur = db.execute("INSERT OR IGNORE INTO jobs (update_id, name, tickers, held) "
+                             f"VALUES (?, ?, ?, ? AND {_PAUSED})",
+                             (update_id, name, json.dumps(tickers), name == "deep"))
             return cur.lastrowid if cur.rowcount else None
 
     def skip(self, update_id: int) -> None:
@@ -117,18 +128,46 @@ class JobStore:
             db.execute("UPDATE jobs SET status_id = ? WHERE id = ?", (status_id, job_id))
 
     def take(self) -> Job | None:
-        """The next queued job, now running. A quick score goes before research."""
+        """The next queued job, now running. A quick score goes before research, and research
+        does not run in a pause."""
         with self._db() as db:
-            job = min(self._jobs(db, "state = 'queued'"), key=_order, default=None)
+            job = min(self._jobs(db, f"state = 'queued' AND (name != 'deep' OR NOT {_PAUSED})"), key=_order, default=None)
             if job is None:
                 return None
             db.execute("UPDATE jobs SET state = 'running', attempts = attempts + 1 WHERE id = ?", (job.id,))
             return self._jobs(db, "id = ?", (job.id,))[0]
 
     def done(self, job_id: int) -> None:
-        """The job ended. An answer that was not delivered stays "unsent"."""
+        """The job ended. An undelivered answer stays "unsent", and a held job stays "queued"."""
         with self._db() as db:
-            db.execute("UPDATE jobs SET state = 'done' WHERE id = ? AND state != 'unsent'", (job_id,))
+            db.execute("UPDATE jobs SET state = 'done' WHERE id = ? AND state NOT IN ('unsent', 'queued')", (job_id,))
+
+    # --- the pause of research at the limit of the AI service ---
+    def pause(self, until: datetime) -> None:
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO facts VALUES ('paused', ?)",
+                       (until.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),))
+            db.execute("UPDATE jobs SET held = 1 WHERE name = 'deep' AND state IN ('new', 'queued')")
+
+    def paused_until(self) -> datetime | None:
+        """The end of the pause (UTC), or None when research can run."""
+        with self._db() as db:
+            row = db.execute(f"SELECT value FROM facts WHERE name = 'paused' AND {_PAUSED}").fetchone()
+        return datetime.fromisoformat(row[0]).replace(tzinfo=timezone.utc) if row else None
+
+    def hold(self, job_id: int) -> bool:
+        """Put a running job back, without the use of an attempt. False when the job is more than
+        one day old: then it does not wait again."""
+        with self._db() as db:
+            cur = db.execute("UPDATE jobs SET state = 'queued', held = 1, attempts = attempts - 1 "
+                             "WHERE id = ? AND created > datetime('now', '-1 day')", (job_id,))
+            return cur.rowcount == 1
+
+    def today(self, name: str) -> int:
+        """How many jobs of this kind came in this UTC day."""
+        with self._db() as db:
+            return db.execute("SELECT count(*) FROM jobs WHERE name = ? AND created >= date('now')",
+                              (name,)).fetchone()[0]
 
     def answered(self, job_id: int, answer: str) -> None:
         """Save the answer before it is sent, so that a crash cannot repeat the paid work."""

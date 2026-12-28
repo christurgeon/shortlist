@@ -93,7 +93,7 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
         else:
             assessment = assess_fn(card, bundle, config, macro=macro)
         if assessment is None:
-            return ResearchResult(card.ticker, skipped="assessment failed")
+            return ResearchResult(card.ticker, skipped=claude_cli.blocked() or "assessment failed")
         # assess() sets the narrow key; the brief is written under the wide key.
         assessment.cache_key = key
         # AFTER the model call: these sections are display-only and must not reach

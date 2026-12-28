@@ -2,7 +2,7 @@ from factories import leader_vm, report_vm
 from shortlist.models import StockMetrics
 from shortlist.bot.report.viewmodel import MetricsVM, _metrics_vm
 from shortlist.bot.report.sections import (
-    render_html_body, render_text, Detail, _short_interest_text)
+    render_html_body, render_text, _short_interest_text)
 
 
 def _leader(ticker, mvm):
@@ -77,8 +77,8 @@ def test_end_to_end_stockmetrics_to_rendered_html():
 
 def test_text_full_shows_short_interest_only_when_present():
     crowded = MetricsVM(short_pct_outstanding=0.18, days_to_cover=6.0)
-    txt = render_text(_vm([_leader("GME", crowded)]), Detail.FULL)
+    txt = render_text(_vm([_leader("GME", crowded)]))
     assert "Short interest: 18.0% / 6.0d" in txt          # render_text returns a string
 
-    plain = render_text(_vm([_leader("AAPL", MetricsVM(pe_ttm=30.0))]), Detail.FULL)
+    plain = render_text(_vm([_leader("AAPL", MetricsVM(pe_ttm=30.0))]))
     assert "Short interest" not in plain

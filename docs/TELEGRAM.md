@@ -38,10 +38,11 @@ TELEGRAM_CHAT_ID=987654321            # your chat id (see below)
 
 | Command | Reply |
 |---------|-------|
-| `NKE` (a ticker alone) | The company name and two buttons: "Quick score" and "Full research". Nothing runs before a tap. |
+| `NKE` (a ticker alone) | The company name and two buttons: "Quick score" and "Full research", and "Open report of <date>" when there is one. Nothing runs before a tap. |
 | `/deep tsla` | Full research, up to 3 stocks (several minutes): one chat message, then the HTML report. |
 | `/screen nvda, lmt, msft` | Quick score in seconds: a score table, then the HTML report. |
 | `/recent`, `/recent nke` | Opens a saved `/deep` report again, with no new work. |
+| `/status` | Research ready or paused, the requests that run or wait, and a used-up analyst data limit. |
 | `/explain 13d` | Plain-English definition of a term, gate or flag appearing in these reports. |
 | `/help` | Command list (alias `/start`). |
 
@@ -84,6 +85,16 @@ each lost button, except the reminder.
 - A damaged file is moved to `<file>.damaged`, and the bot tells you that the waiting requests are lost. If the bot cannot use the
   file (for example, a full disk), it says so and tries again after 15 minutes.
 
+### Limits
+
+- **AI service.** When Claude reports its usage limit, `/deep` pauses until one minute after the reset time in the
+  message, or for one hour without a readable time. The pause uses no attempt, and `/screen` continues. The answer after a
+  pause is a new message, because an edit makes no sound. A job that waited one day fails with "Try again". With two or more
+  stocks, the finished ones are delivered and the others are named. A lost login does not pause: the answer names it.
+- **Data service.** When FMP refuses a stock because of its request limit, the chat names the missing scores.
+- **Run again** says "Nothing new" when the brief and the decision both come from the cache.
+- A refused tap shows a pop-up. `/status` shows the pause and the queue.
+
 ### How the HTML report is laid out
 
 The reader can be new to finance, so the report gives the answer first and the depth behind taps.
@@ -120,7 +131,7 @@ trade plan are behind a tap.
 ### What `/deep` evidence looks like here
 
 The HTML attachment carries the brief's grounding layer; the PNG deliberately does not, and
-the chunked text fallback carries it only at `Detail.FULL`. Each finding shows its claim, with
+the plain text carries it too. Each finding shows its claim, with
 the filing quote and the document that verified it behind a disclosure. Four states, and they
 are not interchangeable — `research/report.py` is the reference wording, and the two surfaces
 must keep saying the same thing:
@@ -149,16 +160,16 @@ the capital-allocation section).
 
 With `research.news.enabled`, the HTML attachment carries the **Recent news** section in the research card: linked
 third-party headlines the model never saw, labelled as not verified. The chat text lists them
-under the same heading at `Detail.FULL` only, and says so when the feed was unavailable
+under the same heading, and says so when the feed was unavailable
 (`docs/RESEARCH.md` → the recent-news section).
 
 With `research.industry.enabled`, the research card carries the **Industry and expectations**
 section: an industry read and a guidance table, with the quotes in a fold. The chat text carries
-the read and the guidance rows at `Detail.FULL` only (`docs/RESEARCH.md` → the industry and
+the read and the guidance rows (`docs/RESEARCH.md` → the industry and
 expectations section).
 
 With an Alpha Vantage key, the HTML attachment also folds the **Consensus estimates** and
-**Earnings call** sections, and the chat text lists them at `Detail.FULL` only. When a vendor
+**Earnings call** sections, and the plain text lists them. When a vendor
 source is refused, changes shape or keeps failing, the bot sends one alert message a day until
 it recovers (`docs/RESEARCH.md` → Alpha Vantage requests, budget and health).
 

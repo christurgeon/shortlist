@@ -10,7 +10,7 @@ from factories import leader_vm, report_vm
 from shortlist.models import ScoreCard, StockMetrics
 from shortlist.bot.report.viewmodel import MetricsVM, _metrics_vm
 from shortlist.bot.report.sections import (
-    render_html_body, render_text, Detail, _revision_text)
+    render_html_body, render_text, _revision_text)
 from shortlist.screen import _card_dict
 
 
@@ -62,7 +62,7 @@ def test_html_and_text_render_only_when_the_consensus_moved():
     flat = render_html_body(_vm([_leader("X", MetricsVM(rating_months=3))]))
     assert "Change in analyst ratings" not in flat
 
-    text = render_text(_vm([_leader("AAPL", MetricsVM(**DRIFT))]), Detail.FULL)
+    text = render_text(_vm([_leader("AAPL", MetricsVM(**DRIFT))]))
     assert "Revision: -2B / +1H / +1S · 3mo" in text
 
 

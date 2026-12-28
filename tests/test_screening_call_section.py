@@ -1,6 +1,6 @@
 from datetime import date
 from factories import leader_vm, report_vm
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import AssessmentVM
 from shortlist.bot.report.theme import stance_emoji
 
@@ -28,14 +28,14 @@ def test_html_has_pill_and_disclaimer():
 
 
 def test_text_has_emoji_call_line():
-    lines = _Research().render_text(_vm(), Detail.GLANCE)
+    lines = _Research().render_text(_vm())
     joined = "\n".join(lines)
     assert stance_emoji("BUY") in joined
     assert "Buy" in joined
 
 
 def test_text_full_with_call_does_not_crash():
-    lines = _Research().render_text(_vm(), Detail.FULL)
+    lines = _Research().render_text(_vm())
     joined = "\n".join(lines)
     assert "Buy" in joined          # call line present
     assert "   t" in joined         # takeaway still appended under FULL (no UnboundLocalError)

@@ -6,7 +6,6 @@ words; the text lists the technical labels (_Fundamentals, _Research).
 """
 from __future__ import annotations
 
-import enum
 from datetime import timedelta
 from typing import Protocol
 
@@ -28,11 +27,6 @@ from .theme import (
 from .viewmodel import MetricsVM, ReportVM
 
 
-class Detail(enum.Enum):
-    GLANCE = "glance"   # terse, for the chunked Telegram text fallback
-    FULL = "full"       # complete, for the on-disk .txt
-
-
 class HtmlSection(Protocol):
     id: str
     title: str       # "" renders the section without a heading
@@ -42,7 +36,7 @@ class HtmlSection(Protocol):
 
 class TextSection(Protocol):
     def applies(self, vm: ReportVM) -> bool: ...
-    def render_text(self, vm: ReportVM, detail: Detail) -> list[str]: ...
+    def render_text(self, vm: ReportVM) -> list[str]: ...
 
 
 _SI_MIN_DISPLAY = 0.05   # only surface short interest once it's material (FINRA covers
@@ -115,8 +109,7 @@ class _Leaderboard:
         return board + h.tag("p", "0 to 100, and higher is better. The total ranks the stocks; it is "
                              "not the call. ⛔ breaks a hard rule, ⚠️ has a warning.", _class="muted")
 
-    def render_text(self, vm, detail):
-        # Full at both detail levels: the ranked table is the report's spine.
+    def render_text(self, vm):
         out = []
         for i, ld in enumerate(vm.leaders, 1):
             gate = f"  ⚠️ {', '.join(ld.gates)}" if ld.gates else ""
@@ -232,9 +225,7 @@ def _conditional_metrics(mvm: MetricsVM) -> list[tuple[str, str]]:
 class _Fundamentals:
     def applies(self, vm): return bool(vm.leaders)
 
-    def render_text(self, vm, detail):
-        if detail is Detail.GLANCE:
-            return []
+    def render_text(self, vm):
         out = []
         for ld in vm.leaders:
             out.append(f"-- {ld.ticker} metrics --")
@@ -947,7 +938,7 @@ class _Stock:
 class _Research:
     def applies(self, vm): return any(ld.assessment for ld in vm.leaders)
 
-    def render_text(self, vm, detail):
+    def render_text(self, vm):
         out = []
         for ld in vm.leaders:
             a = ld.assessment
@@ -965,33 +956,32 @@ class _Research:
             else:
                 line = a.takeaway or a.bull_case
                 out.append(f"📝 {ld.ticker}: {line[:160]}" if line else f"📝 {ld.ticker}")
-            if detail is Detail.FULL:
-                if a.decision is not None:
-                    from ...research.decision import text_lines as decision_lines
-                    out += decision_lines(a.decision)
-                if a.call_plan:
-                    from ...research.trade_plan import HEADING
-                    out += [f"   🧭 {HEADING}:", *(f"      {x}" for x in a.call_plan)]
-                if a.takeaway and a.takeaway != line:
-                    out.append(f"   {a.takeaway}")
-                for c in a.reconciliation:
-                    out.append(f"   ⚖️ {c.signal}: {c.tension}")
-                    out += _evidence_text(c.status, c.filing_says, c.source)
-                if a.roic_persistence:
-                    out.append(_persistence_text(a))
-                if a.capital_allocation_computed:
-                    out.append(_capital_allocation_text(a))
-                for s, _, text in _vendor_sections(a):
-                    out += text(s)
-                for f in a.red_flags:
-                    out.append(f"   🚩 {f.claim}")
-                    out += _evidence_text(f.status, f.evidence, f.source)
-                for f in a.exposures:
-                    out.append(f"   🌐 {f.claim}")
-                    out += _evidence_text(f.status, f.evidence, f.source)
-                counts = _evidence_counts(a)
-                if counts:
-                    out.append(f"   {counts}")
+            if a.decision is not None:
+                from ...research.decision import text_lines as decision_lines
+                out += decision_lines(a.decision)
+            if a.call_plan:
+                from ...research.trade_plan import HEADING
+                out += [f"   🧭 {HEADING}:", *(f"      {x}" for x in a.call_plan)]
+            if a.takeaway and a.takeaway != line:
+                out.append(f"   {a.takeaway}")
+            for c in a.reconciliation:
+                out.append(f"   ⚖️ {c.signal}: {c.tension}")
+                out += _evidence_text(c.status, c.filing_says, c.source)
+            if a.roic_persistence:
+                out.append(_persistence_text(a))
+            if a.capital_allocation_computed:
+                out.append(_capital_allocation_text(a))
+            for s, _, text in _vendor_sections(a):
+                out += text(s)
+            for f in a.red_flags:
+                out.append(f"   🚩 {f.claim}")
+                out += _evidence_text(f.status, f.evidence, f.source)
+            for f in a.exposures:
+                out.append(f"   🌐 {f.claim}")
+                out += _evidence_text(f.status, f.evidence, f.source)
+            counts = _evidence_counts(a)
+            if counts:
+                out.append(f"   {counts}")
         return out
 
 
@@ -1005,7 +995,7 @@ class _Footer:
         return h.raw("div", "".join(h.tag("div", n, _class="note") for n in vm.notes),
                      _class="cov")
 
-    def render_text(self, vm, detail):
+    def render_text(self, vm):
         return [""] + [f"Note: {n}" for n in vm.notes]
 
 
@@ -1037,7 +1027,7 @@ class _MacroHeader:
         return (h.tag("p", meaning or plain.REGIME_UNKNOWN) +
                 h.tag("div", self._line(vm.macro), _class="macro"))
 
-    def render_text(self, vm, detail):
+    def render_text(self, vm):
         return ["", self._line(vm.macro)]
 
 
@@ -1073,7 +1063,7 @@ class _Glossary:
         gates, flags = _present_codes(vm)
         return bool(gates or flags)
 
-    def render_text(self, vm, detail):
+    def render_text(self, vm):
         gates, flags = _present_codes(vm)
         out = []
         if gates:
@@ -1107,7 +1097,7 @@ class _DeepBlock:
         note = h.tag("div", "screening triage, not investment advice", _class="muted")
         return h.raw("div", cmds + note, _class="deep")
 
-    def render_text(self, vm, detail) -> list[str]:
+    def render_text(self, vm) -> list[str]:
         lines = self._lines(vm)
         if not lines:
             return []
@@ -1132,9 +1122,9 @@ def render_html_body(vm: ReportVM) -> str:
     return "".join(out)
 
 
-def render_text(vm: ReportVM, detail: Detail) -> str:
+def render_text(vm: ReportVM) -> str:
     lines = [f"📊 Shortlist — session {vm.session.isoformat()}", ""]
     for s in TEXT_SECTIONS:
         if s.applies(vm):
-            lines += s.render_text(vm, detail)
+            lines += s.render_text(vm)
     return "\n".join(lines)

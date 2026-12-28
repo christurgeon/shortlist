@@ -8,7 +8,7 @@ import json
 import pytest
 
 from factories import leader_vm, report_vm
-from shortlist.bot.report.sections import _Research, Detail, render_html_body
+from shortlist.bot.report.sections import _Research, render_html_body
 from shortlist.bot.report.viewmodel import _assessment_vm
 from shortlist.research import filings
 from shortlist.research import notes as nm
@@ -501,7 +501,7 @@ def test_bot_html_and_full_text_show_exposures_with_marks():
     html = render_html_body(vm)
     assert "<summary>Exposures" in html
     assert "Customer — Two customers are 34% of revenue" in html
-    text = "\n".join(_Research().render_text(vm, Detail.FULL))
+    text = "\n".join(_Research().render_text(vm))
     assert "🌐 Geography — China is 30%" in text
     assert "[unverified]" in text
 
