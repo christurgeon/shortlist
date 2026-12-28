@@ -324,7 +324,7 @@ def bot_status_message(line: list[tuple[str, list[str], bool]], until: datetime 
     """The /status answer. `line` has (job name, tickers, it runs now) in the order of the work."""
     state = ("Full research is ready." if until is None else
              f"Full research is paused: the AI service has reached its limit. The bot tries again at {clock(until)}.")
-    rows = [("Now" if runs else "Waiting", f"{_WORK[name]} of {', '.join(tickers)}")
+    rows = [("Now" if runs else "Waiting", f"{_WORK[name]} of {', '.join(tickers)}" if name in _WORK else "Search for stock ideas")
             for name, tickers, runs in line]
     blocks: list[_Block] = [_Para(state), _Table(rows) if rows else _Para("No request runs or waits.")]
     if no_analyst_data:

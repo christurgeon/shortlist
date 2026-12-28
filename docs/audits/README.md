@@ -83,6 +83,9 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   reference distribution. → `docs/design/PLAN_INVENTORY_DECOMPOSITION.md` §0.4
 - **scout-retired** — the autonomous scout is retired: every measured originator failed. Do not
   rebuild an originator without new evidence. → `2026-08-11-scout-retirement.md`
+- **idea-feed** — the bot has an idea feed (2026-12-28), because the user asked for it. It is a lead
+  list with **no proven edge**, and it uses no retired originator. Do not quote a success rate. Reopen:
+  6 months of its record. → `2026-12-28-idea-feed.md`
 - **wsb** — a WSB mention-ratio baseline and a market-cap ceiling were measured and killed.
 - **market-cap-prefilter** — a funnel market-cap pre-filter deleted every candidate; fixed by
   `gates.min_market_cap` $300M instead.
@@ -222,6 +225,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-28 | `2026-12-28-idea-feed.md` — sources and rules of the `/ideas` feed | design + evidence |
 | 2026-12-25 | `2026-12-25-pit-price-universe-verdict.md` — `risk` and `momentum` on ~6,600 names that include 2,144 later-dead ones, 2017-09 to 2026-10. Both inconclusive; survivors alone understate `risk` | verdict |
 | 2026-12-25 | `2026-12-25-value-pe-prereg.md` — should `pe_vs_history` use the EPS of the last 12 months and not of the last fiscal year? Paired rank IC on both universes, one run. No rule passed; the score does not change | pre-registration + verdict |
 | 2026-12-25 | `2026-12-25-deep-decision-prereg.md` — does a second `/deep` call that also sees the consensus, the earnings call, the guidance, the industry and the news do better than the screening call? Forward only, paired on the same brief | pre-registration |
