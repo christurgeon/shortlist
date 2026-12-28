@@ -33,7 +33,7 @@ def _ready(store, uid, name="deep", tickers=("NKE",), status=7):
 
 def _end_pause(store):
     with sqlite3.connect(store.path) as db:
-        db.execute("UPDATE pause SET until = datetime('now', '-1 second')")
+        db.execute("UPDATE facts SET value = datetime('now', '-1 second')")
 
 
 # --- the store ---

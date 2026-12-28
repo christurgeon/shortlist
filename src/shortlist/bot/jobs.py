@@ -21,12 +21,12 @@ CREATE TABLE IF NOT EXISTS jobs (
   status_id INTEGER, answer TEXT, state TEXT NOT NULL DEFAULT 'new', attempts INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS reminders (ticker TEXT PRIMARY KEY, day TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS pause (one INTEGER PRIMARY KEY CHECK (one = 1), until TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cursor (one INTEGER PRIMARY KEY CHECK (one = 1), next INTEGER NOT NULL);
 """
 # Added after the first release: an older file gets them at the start.
 _NEW_COLUMNS = {"held": "INTEGER NOT NULL DEFAULT 0"}
-_PAUSED = "EXISTS (SELECT 1 FROM pause WHERE until > datetime('now'))"
+_PAUSED = "EXISTS (SELECT 1 FROM facts WHERE name = 'paused' AND value > datetime('now'))"
 _ACTIVE = "state IN ('new', 'queued', 'running')"
 
 
@@ -145,14 +145,14 @@ class JobStore:
     # --- the pause of research at the limit of the AI service ---
     def pause(self, until: datetime) -> None:
         with self._db() as db:
-            db.execute("INSERT OR REPLACE INTO pause VALUES (1, ?)",
+            db.execute("INSERT OR REPLACE INTO facts VALUES ('paused', ?)",
                        (until.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),))
             db.execute("UPDATE jobs SET held = 1 WHERE name = 'deep' AND state IN ('new', 'queued')")
 
     def paused_until(self) -> datetime | None:
         """The end of the pause (UTC), or None when research can run."""
         with self._db() as db:
-            row = db.execute(f"SELECT until FROM pause WHERE {_PAUSED}").fetchone()
+            row = db.execute(f"SELECT value FROM facts WHERE name = 'paused' AND {_PAUSED}").fetchone()
         return datetime.fromisoformat(row[0]).replace(tzinfo=timezone.utc) if row else None
 
     def hold(self, job_id: int) -> bool:
