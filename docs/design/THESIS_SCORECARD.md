@@ -1,7 +1,8 @@
 # Thesis check: design
 
-Status: **saved for later. Not built.** Dated 2026-12-28. Three independent reviews (statistics, investor, SEC data) changed
-the first draft. The work item is `TODO.md` §12.
+Status: **on hold. Not built, and not a work item.** Dated 2026-12-28. The owner did not think that Part 1 is worth the work
+now, and will look at the problem again from a different angle. Three independent reviews (statistics, investor, SEC data)
+changed the first draft. Their findings are the reason to keep this document.
 
 ## Goal
 
@@ -9,7 +10,7 @@ After a `/deep` decision, help the owner see when new results prove the reason w
 return. The feature does not change the decision, its prompt, its guards or its pre-registered test
 (`docs/audits/2026-12-25-deep-decision-prereg.md`).
 
-## Part 1: a better earnings reminder (build this first)
+## Part 1: a better earnings reminder (the smallest version)
 
 The bot has a "Remind me after earnings" button (`docs/TELEGRAM.md`, Saved jobs and reminders). Its message comes the day after
 an expected date, which companies can move, and it does not show the old decision. Make two edits:
