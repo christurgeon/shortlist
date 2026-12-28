@@ -13,7 +13,8 @@ from .telegram import DAMAGED, Command, TelegramBot, load_bot_config
 
 def run_job(bot: TelegramBot, store: JobStore, job: Job) -> None:
     bot.resume(job)
-    bot._handle_safely(Command(job.name, job.tickers, ""))
+    with bot._in_chat(job.chat):
+        bot._handle_safely(Command(job.name, job.tickers, ""))
     store.done(job.id)
     bot._send_health_alerts()
 

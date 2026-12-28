@@ -1,8 +1,8 @@
 # Telegram bot (`shortlist-bot`)
 
 Drive the screener by chatting instead of maintaining a fixed watchlist. The bot long-polls
-Telegram — **no webhook, no inbound ports** — and answers **only** your allowlisted
-`TELEGRAM_CHAT_ID`; every other sender is silently ignored.
+Telegram — **no webhook, no inbound ports** — and answers **only** you (`TELEGRAM_CHAT_ID`), and
+one group if you allow it (see [In a group](#in-a-group)). It ignores every other sender without a reply.
 
 ```bash
 uv run shortlist-bot           # starts the long-poll loop (Ctrl-C to stop)
@@ -94,6 +94,19 @@ each lost button, except the reminder.
 - **Data service.** When FMP refuses a stock because of its request limit, the chat names the missing scores.
 - **Run again** says "Nothing new" when the brief and the decision both come from the cache.
 - A refused tap shows a pop-up. `/status` shows the pause and the queue.
+
+### In a group
+
+1. Add the bot to the group. Keep its privacy mode on and do not make it an administrator, so that Telegram sends it only commands.
+2. Send `/allow` in the group. Only the owner can do this. A new `/allow` in another group replaces the first one.
+   Send it again if Telegram changes the group into a supergroup, because the group then has a new id.
+
+- **Who asks:** Telegram puts the user id of the sender in each message and each tap (`caller_of` in `bot/telegram.py`), and a
+  sender cannot change it. The job keeps this id and the chat, so the answer goes to the chat where the request was made.
+- **Limits:** `bot.user_day_limit` and `bot.group_day_limit` in `config.yaml` count stocks for each UTC day. The owner has no
+  limit. A failed request does not count. Reuse of a saved brief on the same day does count.
+- Each person in the group can open the saved reports and see `/status`. Alerts and update messages go only to the owner.
+- Commands need the slash in a group. To stop the use, remove the bot from the group.
 
 ### How the HTML report is laid out
 

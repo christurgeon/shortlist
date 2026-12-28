@@ -21,11 +21,15 @@ CREATE TABLE IF NOT EXISTS jobs (
   status_id INTEGER, answer TEXT, state TEXT NOT NULL DEFAULT 'new', attempts INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS reminders (ticker TEXT PRIMARY KEY, day TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chat_reminders (ticker TEXT, chat TEXT, day TEXT NOT NULL, PRIMARY KEY (ticker, chat));
+INSERT OR IGNORE INTO chat_reminders SELECT ticker, '', day FROM reminders;
+DELETE FROM reminders;
 CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cursor (one INTEGER PRIMARY KEY CHECK (one = 1), next INTEGER NOT NULL);
 """
 # Added after the first release: an older file gets them at the start.
-_NEW_COLUMNS = {"held": "INTEGER NOT NULL DEFAULT 0"}
+_NEW_COLUMNS = {"held": "INTEGER NOT NULL DEFAULT 0", "chat": "TEXT NOT NULL DEFAULT ''",
+                "user": "TEXT NOT NULL DEFAULT ''", "day": "TEXT NOT NULL DEFAULT ''"}
 _PAUSED = "EXISTS (SELECT 1 FROM facts WHERE name = 'paused' AND value > datetime('now'))"
 _FROZEN = "EXISTS (SELECT 1 FROM facts WHERE name = 'frozen' AND value > datetime('now'))"
 _ACTIVE = "state IN ('new', 'queued', 'running')"
@@ -40,6 +44,8 @@ class Job:
     state: str
     attempts: int
     held: bool = False          # it waited in a pause, so its answer is a new message
+    chat: str = ""              # where it was asked; "" is the chat of the owner
+    user: str = ""              # the Telegram user id of the person who asked
 
 
 def _order(job: Job) -> tuple:
@@ -85,9 +91,10 @@ class JobStore:
 
     @staticmethod
     def _jobs(db: sqlite3.Connection, where: str, args: tuple = ()) -> list[Job]:
-        rows = db.execute("SELECT id, name, tickers, status_id, state, attempts, held FROM jobs "
+        rows = db.execute("SELECT id, name, tickers, status_id, state, attempts, held, chat, user FROM jobs "
                           f"WHERE {where} ORDER BY id", args)
-        return [Job(i, n, tuple(json.loads(t)), s, st, a, bool(h)) for i, n, t, s, st, a, h in rows]
+        return [Job(i, n, tuple(json.loads(t)), s, st, a, bool(h), c, u)
+                for i, n, t, s, st, a, h, c, u in rows]
 
     @staticmethod
     def _advance(db: sqlite3.Connection, update_id: int) -> None:
@@ -95,13 +102,14 @@ class JobStore:
                    "SET next = excluded.next", (update_id + 1,))
 
     # --- Telegram updates ---
-    def accept(self, update_id: int, name: str, tickers: tuple[str, ...]) -> int | None:
+    def accept(self, update_id: int, name: str, tickers: tuple[str, ...], chat: str = "",
+               user: str = "") -> int | None:
         """Save a job together with the offset. None when this update was seen before."""
         with self._db() as db:
             self._advance(db, update_id)
-            cur = db.execute("INSERT OR IGNORE INTO jobs (update_id, name, tickers, held) "
-                             f"VALUES (?, ?, ?, ? AND {_PAUSED})",
-                             (update_id, name, json.dumps(tickers), name == "deep"))
+            cur = db.execute("INSERT OR IGNORE INTO jobs (update_id, name, tickers, chat, user, day, held) "
+                             f"VALUES (?, ?, ?, ?, ?, date('now'), ? AND {_PAUSED})",
+                             (update_id, name, json.dumps(tickers), chat, user, name == "deep"))
             return cur.lastrowid if cur.rowcount else None
 
     def skip(self, update_id: int) -> None:
@@ -180,21 +188,21 @@ class JobStore:
         with self._db() as db:
             db.execute("DELETE FROM facts WHERE name = 'frozen'")
 
-    def polling(self, pid: int) -> None:
-        """The bot with this process id got an answer from Telegram."""
+    # --- single facts: "polling" (the process id of a bot that got an answer from Telegram),
+    # "group" (the id of the allowed group) ---
+    def set_fact(self, name: str, value: str) -> None:
         with self._db() as db:
-            db.execute("INSERT OR REPLACE INTO facts VALUES ('polling', ?)", (str(pid),))
+            db.execute("INSERT OR REPLACE INTO facts VALUES (?, ?)", (name, value))
 
-    def polling_pid(self) -> int | None:
+    def fact(self, name: str) -> str | None:
         with self._db() as db:
-            row = db.execute("SELECT value FROM facts WHERE name = 'polling'").fetchone()
-        return int(row[0]) if row else None
+            row = db.execute("SELECT value FROM facts WHERE name = ?", (name,)).fetchone()
+        return row[0] if row else None
 
-    def today(self, name: str) -> int:
-        """How many jobs of this kind came in this UTC day."""
+    def today(self, name: str) -> list[Job]:
+        """The jobs of this kind that were asked for in this UTC day and did not fail."""
         with self._db() as db:
-            return db.execute("SELECT count(*) FROM jobs WHERE name = ? AND created >= date('now')",
-                              (name,)).fetchone()[0]
+            return self._jobs(db, "name = ? AND day = date('now') AND state != 'failed'", (name,))
 
     def answered(self, job_id: int, answer: str) -> None:
         """Save the answer before it is sent, so that a crash cannot repeat the paid work."""
@@ -242,17 +250,17 @@ class JobStore:
             return sorted(self._jobs(db, _ACTIVE), key=_order)
 
     # --- reminders ---
-    def remind(self, ticker: str, day: date) -> None:
+    def remind(self, ticker: str, day: date, chat: str = "") -> None:
         with self._db() as db:
-            db.execute("INSERT OR REPLACE INTO reminders VALUES (?, ?)", (ticker, day.isoformat()))
+            db.execute("INSERT OR REPLACE INTO chat_reminders VALUES (?, ?, ?)", (ticker, chat, day.isoformat()))
 
-    def due(self, today: date) -> list[tuple[str, date]]:
-        """The reminders whose results day is before `today`."""
+    def due(self, today: date) -> list[tuple[str, date, str]]:
+        """(ticker, results day, chat) of the reminders whose results day is before `today`."""
         with self._db() as db:
-            rows = db.execute("SELECT ticker, day FROM reminders WHERE day < ? ORDER BY day, ticker",
+            rows = db.execute("SELECT ticker, day, chat FROM chat_reminders WHERE day < ? ORDER BY day, ticker",
                               (today.isoformat(),)).fetchall()
-        return [(t, date.fromisoformat(d)) for t, d in rows]
+        return [(t, date.fromisoformat(d), c) for t, d, c in rows]
 
-    def reminded(self, ticker: str) -> None:
+    def reminded(self, ticker: str, chat: str = "") -> None:
         with self._db() as db:
-            db.execute("DELETE FROM reminders WHERE ticker = ?", (ticker,))
+            db.execute("DELETE FROM chat_reminders WHERE ticker = ? AND chat = ?", (ticker, chat))

@@ -185,7 +185,7 @@ class Updater:
         for _ in range(_HEALTHY_S):
             self.sleep(1)
             now = self.host.bot_pid()
-            if now and now != pid and self.store.polling_pid() == now:
+            if now and now != pid and self.store.fact("polling") == str(now):
                 return
         raise StepFailed("the bot did not start")
 

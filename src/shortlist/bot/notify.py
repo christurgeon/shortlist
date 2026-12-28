@@ -1,6 +1,7 @@
 """Thin Telegram delivery. Credentials from env (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)."""
 from __future__ import annotations
 
+import copy
 import os
 import sys
 import time
@@ -66,6 +67,12 @@ class TelegramNotifier:
         self.chat_id = chat_id or os.environ.get("TELEGRAM_CHAT_ID")
         self._client = client
         self.max_retries = max_retries
+
+    def to(self, chat_id: str) -> "TelegramNotifier":
+        """The same bot, for another chat."""
+        other = copy.copy(self)
+        other.chat_id = chat_id
+        return other
 
     def configured(self) -> bool:
         return bool(self.token and self.chat_id)

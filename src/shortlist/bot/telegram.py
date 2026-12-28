@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -40,7 +40,7 @@ _COMMANDS = [
     ("explain", "What a term means: /explain 13d"),
     ("help", "How to use this bot"),
 ]
-_KNOWN = {name for name, _ in _COMMANDS} | {"start"}
+_KNOWN = {name for name, _ in _COMMANDS} | {"start", "allow"}
 _JOBS = ("deep", "screen")                              # saved, and run in a child process
 _JOB_LIMIT_S = 3600                                     # above bot.research_phase_budget_s
 _CHECK_S = 60                                           # for reminders and undelivered answers
@@ -59,6 +59,7 @@ class Command:
     name: str                  # one of _KNOWN, "choose" (a bare ticker) or "unknown"
     tickers: tuple[str, ...]
     raw: str
+    chat: str = ""             # where the answer goes; "" is the chat of the owner
 
 
 def _tickers(rest: str) -> tuple[str, ...]:
@@ -94,37 +95,32 @@ def explain_term(raw: str) -> str:
     return _strip_cmd(raw)
 
 
-def allowed_message(update: dict, chat_id: str | None) -> str | None:
-    """Return the message text iff this update is a private text message from the
-    allowlisted chat_id; otherwise None (caller silently ignores). Defends against
-    edited_message / channel posts / non-text / group chats."""
-    if not chat_id:
-        return None
-    msg = update.get("message")
-    if not isinstance(msg, dict):
-        return None
-    text = msg.get("text")
-    chat = msg.get("chat") or {}
-    if not isinstance(text, str):
-        return None
-    if chat.get("type") != "private":
-        return None
-    if str(chat.get("id")) != str(chat_id):
-        return None
-    return text
+@dataclass(frozen=True)
+class Caller:
+    """Who asks, and where. Telegram sets both ids, so a sender cannot change them."""
+    user: str
+    chat: str
+    group: bool
 
 
-def allowed_tap(update: dict, chat_id: str | None) -> tuple[str, str] | None:
-    """(query id, callback data) of a button tap that passes the allowlist of
-    `allowed_message`; otherwise None."""
+def caller_of(update: dict) -> Caller | None:
+    """The sender of a text message or a button tap; None for all other updates."""
     query = update.get("callback_query")
-    if not chat_id or not isinstance(query, dict):
+    source = query if isinstance(query, dict) else update.get("message")
+    if not isinstance(source, dict):
         return None
-    where = (query.get("message") or {}).get("chat") or {}
-    who = (query.get("from") or {}).get("id")
-    if where.get("type") != "private" or {str(where.get("id")), str(who)} != {str(chat_id)}:
+    where = ((source.get("message") if source is query else source) or {}).get("chat") or {}
+    user, kind = (source.get("from") or {}).get("id"), where.get("type")
+    if user is None or where.get("id") is None or kind not in ("private", "group", "supergroup"):
         return None
-    return str(query.get("id")), str(query.get("data") or "")
+    return Caller(str(user), str(where["id"]), kind != "private")
+
+
+def allowed(caller: Caller, owner: str | None, group: str | None) -> bool:
+    """The owner in the private chat, and each person in the allowed group."""
+    if caller.group:
+        return caller.chat == group
+    return bool(owner) and caller.user == caller.chat == str(owner)
 
 
 def parse_tap(data: str) -> Command | None:
@@ -188,12 +184,15 @@ class TelegramBot:
                  research_fn=None, deliver_fn=None, names_fn=None, client=None,
                  store: JobStore | None = None, spawn_fn=None,
                  config_path: "str | Path | None" = None):
-        self.notifier = notifier
+        self._owner_notifier = notifier
+        self._here = threading.local()          # the chat that this thread answers
         self.config = config
         self.bot_cfg = config.get("bot", {})
         self.poll_timeout = int(self.bot_cfg.get("poll_timeout_s", 25))
         self.max_screen = int(self.bot_cfg.get("max_screen", 10))
         self.max_deep = int(self.bot_cfg.get("max_deep", 3))
+        self.user_limits = self.bot_cfg.get("user_day_limit") or {}
+        self.group_limits = self.bot_cfg.get("group_day_limit") or {}
         self.sources = self.bot_cfg.get(
             "deep_screen_sources", ["yahoo", "fmp", "finnhub", "edgar", "finra"])
         from ..screen import research_chain
@@ -217,6 +216,20 @@ class TelegramBot:
         self._stop = threading.Event()
         self._offset = 0
         self._conflict_alerted = False
+
+    @property
+    def notifier(self):
+        return getattr(self._here, "notifier", self._owner_notifier)
+
+    @contextlib.contextmanager
+    def _in_chat(self, chat_id: str):
+        """In this thread, send to `chat_id` ("" is the owner)."""
+        before = self.notifier
+        self._here.notifier = self._owner_notifier.to(chat_id) if chat_id else self._owner_notifier
+        try:
+            yield
+        finally:
+            self._here.notifier = before
 
     # --- lazy real-implementation resolvers (overridden by injected fakes) ---
     def _screen_fn(self):
@@ -338,6 +351,8 @@ class TelegramBot:
             self._do_status()
         elif cmd.name == "explain":
             self._do_explain(explain_term(cmd.raw))
+        elif cmd.name == "allow":
+            self.notifier.send_message("Add this bot to a group, and send /allow there.")
         elif cmd.name == "say":
             self.notifier.send_message(cmd.raw)
         elif cmd.name in ("help", "start"):
@@ -458,7 +473,7 @@ class TelegramBot:
         from .. import alphavantage
         cfg = alphavantage.config_block(self.config)
         line = [(j.name, self._kept(j.name, j.tickers), j.state == "running") for j in self.store.line()]
-        self._reply(chat.bot_status_message(line, self.store.paused_until(), self.store.today("deep"),
+        self._reply(chat.bot_status_message(line, self.store.paused_until(), len(self.store.today("deep")),
                                             bool(cfg["enabled"]) and alphavantage.at_limit(cfg)))
 
     def _do_recent(self, tickers: tuple[str, ...]) -> None:
@@ -508,7 +523,8 @@ class TelegramBot:
             if isinstance(item, int):
                 self._open_job(item)
             else:
-                self._handle_safely(item)
+                with self._in_chat(item.chat):
+                    self._handle_safely(item)
 
     def _open_job(self, job_id: int) -> None:
         status = None
@@ -518,13 +534,15 @@ class TelegramBot:
                 return
             kept = self._kept(job.name, job.tickers)
             if not kept:
-                self._handle_safely(Command(job.name, job.tickers, ""))      # replies with the usage
+                with self._in_chat(job.chat):
+                    self._handle_safely(Command(job.name, job.tickers, ""))      # replies with the usage
                 self.store.done(job_id)
                 return
             before = [j.id for j in self.store.line()].index(job_id)
             verb = "Researching" if job.name == "deep" else "Scoring"
             msg = self._waiting(job, before) or chat.status_message(f"{verb} {', '.join(kept)}…")
-            status = self.notifier.send_rich(msg.html)
+            with self._in_chat(job.chat):
+                status = self.notifier.send_rich(msg.html)
         except Exception as e:  # noqa: BLE001 — the job still runs, without this message
             print(f"shortlist-bot: job {job_id} not announced ({redact_secrets(e)})", file=sys.stderr)
         self._announced.append((job_id, status))
@@ -599,7 +617,9 @@ class TelegramBot:
             self._tell_failed(job)
 
     def _tell_failed(self, job: Job) -> None:
-        self._deliver_answer(job, job.status_id, chat.failed_message(job.name, self._kept(job.name, job.tickers)))
+        with self._in_chat(job.chat):
+            self._deliver_answer(job, job.status_id,
+                                 chat.failed_message(job.name, self._kept(job.name, job.tickers)))
 
     def _waiting(self, job: Job, before: int) -> chat.ChatMessage | None:
         """What a job waits for, or None when it can run now."""
@@ -613,20 +633,25 @@ class TelegramBot:
         """Correct the message of each waiting job."""
         for before, job in enumerate(self.store.line()):
             if job.state == "queued" and job.status_id is not None and (msg := self._waiting(job, before)):
-                self.notifier.edit_rich(job.status_id, msg.html)
+                with self._in_chat(job.chat):
+                    self.notifier.edit_rich(job.status_id, msg.html)
 
     def _send_unsent(self) -> None:
         for job, answer in self.store.unsent():
             msg = chat.ChatMessage(*json.loads(answer))
-            if job.id in self._delivered or self._send_answer(job.status_id, msg, held=job.held):
+            with self._in_chat(job.chat):
+                sent = job.id in self._delivered or self._send_answer(job.status_id, msg, held=job.held)
+            if sent:
                 self._delivered.add(job.id)     # when the store fails, do not send it again
                 self._save(self.store.sent, job.id)
 
     def _send_reminders(self, today: date) -> None:
-        for ticker, day in self.store.due(today):
-            self.store.reminded(ticker)         # first, so that a store error cannot repeat it
-            if not self._reply(chat.reminder_message(ticker, day)):
-                self.store.remind(ticker, day)
+        for ticker, day, where in self.store.due(today):
+            self.store.reminded(ticker, where)  # first, so that a store error cannot repeat it
+            with self._in_chat(where):
+                sent = self._reply(chat.reminder_message(ticker, day))
+            if not sent:
+                self.store.remind(ticker, day, where)
 
     def _send_health_alerts(self) -> None:
         """Vendor-source failures recorded during the command (source_health). Never raises."""
@@ -641,20 +666,51 @@ class TelegramBot:
     def _dispatch(self, update: dict) -> None:
         # Poll thread only: validate and save. No blocking send here, or a slow Telegram
         # stalls getUpdates.
-        uid = int(update["update_id"])
-        tap = allowed_tap(update, self.notifier.chat_id)
-        if tap is not None:
-            threading.Thread(target=self.notifier.answer_callback,
-                             args=(tap[0], *self._tapped(uid, tap[1])), daemon=True).start()
-            return
-        text = allowed_message(update, self.notifier.chat_id)
-        if text is None:
-            self._skip(uid)
-        else:
-            cmd = parse_command(text)
-            ok, notice = self._accept(uid, cmd)
-            if not ok:
-                self._queue.put(Command("say", (), notice))
+        uid, caller = int(update["update_id"]), caller_of(update)
+        if caller is None:
+            return self._skip(uid)
+        where, query = caller.chat if caller.group else "", update.get("callback_query")
+        text = str((query or {}).get("data") or "") if query else update["message"].get("text")
+        if not isinstance(text, str):
+            return self._skip(uid)
+        cmd = parse_command(text)
+        if caller.group and not query:
+            if not text.startswith("/") or cmd.name == "unknown":
+                return self._skip(uid)          # people talk to each other here
+            if cmd.name == "allow":
+                return self._allow(uid, caller) if self._is_owner(caller) else self._skip(uid)
+        if not allowed(caller, self._owner_notifier.chat_id, self.store.fact("group") if caller.group else None):
+            return self._skip(uid)
+        if query:
+            threading.Thread(target=self._owner_notifier.answer_callback,
+                             args=(str(query.get("id")), *self._tapped(uid, text, caller)), daemon=True).start()
+            return None
+        ok, notice = self._accept(uid, replace(cmd, chat=where), caller)
+        if not ok:
+            self._queue.put(Command("say", (), notice, where))
+        return None
+
+    def _is_owner(self, caller: Caller) -> bool:
+        return caller.user == str(self._owner_notifier.chat_id)
+
+    def _allow(self, uid: int, caller: Caller) -> None:
+        """The owner wrote /allow in a group. It replaces the group that was allowed before."""
+        self.store.set_fact("group", caller.chat)
+        self._skip(uid)
+        self._queue.put(Command("say", (), chat.allowed_text(self.user_limits, self.group_limits), caller.chat))
+
+    def _over_limit(self, name: str, new: int, caller: Caller | None) -> str | None:
+        """Why this person cannot start `new` more stocks today, or None. The owner has no limit."""
+        if caller is None or self._is_owner(caller):
+            return None
+        used = [(j.user, len(self._kept(j.name, j.tickers))) for j in self.store.today(name)
+                if j.user != str(self._owner_notifier.chat_id)]
+        mine = sum(n for user, n in used if user == caller.user)
+        for who, count, limits in (("You", mine, self.user_limits), ("This group", sum(n for _, n in used), self.group_limits)):
+            cap = limits.get(name)
+            if cap is not None and count + new > cap:
+                return chat.over_limit_text(name, who, count, cap)
+        return None
 
     def _skip(self, uid: int) -> None:
         try:
@@ -667,7 +723,7 @@ class TelegramBot:
         cap = self.max_deep if name == "deep" else self.max_screen
         return _soft_cap(tuple(partition_format(tickers)[0]), cap)[0]
 
-    def _accept(self, uid: int, cmd: Command) -> tuple[bool, str]:
+    def _accept(self, uid: int, cmd: Command, caller: Caller | None = None) -> tuple[bool, str]:
         """Save a job, or pass a quick command to the worker. (accepted, a short notice)."""
         if cmd.name not in _JOBS:
             self._skip(uid)
@@ -683,10 +739,12 @@ class TelegramBot:
                 refusal = f"{names}: already in progress. The answer will come in this chat."
             elif sum(cmd.name == "deep" or not j.held or j.state == "running" for j in line) >= _MAX_JOBS:
                 refusal = f"Too many requests are waiting. Send /{cmd.name} {names} again later."
+            else:
+                refusal = self._over_limit(cmd.name, len(kept), caller)
             if refusal is not None:
                 self.store.skip(uid)
                 return False, refusal
-            job_id = self.store.accept(uid, cmd.name, cmd.tickers)
+            job_id = self.store.accept(uid, cmd.name, cmd.tickers, cmd.chat, caller.user if caller else "")
         except sqlite3.Error as e:
             print(f"shortlist-bot: job not saved ({e})", file=sys.stderr)
             return False, _UNSAVED
@@ -696,17 +754,18 @@ class TelegramBot:
             return True, f"Saved. Full research is paused until {chat.clock(until)}."
         return True, f"{names} is waiting" if line else "Started"
 
-    def _tapped(self, uid: int, data: str) -> tuple[str, bool]:
+    def _tapped(self, uid: int, data: str, caller: Caller | None = None) -> tuple[str, bool]:
         """Do what a button asks. Returns a short notice, and True when it must be a pop-up."""
         cmd, reminder = parse_tap(data), parse_reminder(data)
+        where = caller.chat if caller and caller.group else ""
         if cmd is not None:
-            ok, notice = self._accept(uid, cmd)
+            ok, notice = self._accept(uid, replace(cmd, chat=where), caller)
             return notice, not ok
         if reminder is None:
             self._skip(uid)
             return "This button does not work any more", True
         try:
-            self.store.remind(*reminder)
+            self.store.remind(*reminder, where)
         except sqlite3.Error as e:
             print(f"shortlist-bot: reminder not saved ({e})", file=sys.stderr)
             return "The bot could not save this reminder. Try again.", True
@@ -755,7 +814,7 @@ class TelegramBot:
                 if res.status == 200:
                     backoff = 1.0
                     if not polled:                  # the updater waits for this
-                        self._save(self.store.polling, os.getpid())
+                        self._save(self.store.set_fact, "polling", str(os.getpid()))
                         polled = True
                     for u in res.updates:
                         uid = u.get("update_id")

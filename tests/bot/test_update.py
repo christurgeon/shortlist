@@ -41,7 +41,7 @@ class FakeHost(Host):
         self.pid += 1
         self.calls.append(f"restart on {self.version()}")
         if self.starts(self.version()):
-            self.store.polling(self.pid)
+            self.store.set_fact("polling", str(self.pid))
 
     def ci_passed(self, sha): return self.ci
 

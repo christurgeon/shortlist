@@ -87,7 +87,7 @@ def test_a_reminder_is_due_the_day_after_and_only_once(store):
     store.remind("NKE", date(2027, 3, 18))
     store.remind("NKE", date(2027, 3, 20))       # a newer date replaces the old one
     assert store.due(date(2027, 3, 20)) == []
-    assert store.due(date(2027, 3, 21)) == [("NKE", date(2027, 3, 20))]
+    assert store.due(date(2027, 3, 21)) == [("NKE", date(2027, 3, 20), "")]
     store.reminded("NKE")
     assert store.due(date(2027, 3, 22)) == []
 

@@ -633,6 +633,10 @@ bot:
   poll_timeout_s: 25        # getUpdates long-poll seconds
   max_screen: 10            # max tickers per /screen
   max_deep: 3               # max tickers per /deep (each is a Claude call)
+  # Stocks a day (UTC) for people in the allowed group; the owner has no limit. /screen has one too,
+  # because it uses the daily FMP requests that /deep needs.
+  user_day_limit: {deep: 3, screen: 10}     # each person
+  group_day_limit: {deep: 9}                # all of them together
   # Chain for /screen. Despite the name, /deep
   # fetches the `shortlist --research` chain instead (`screen.research_chain`).
   deep_screen_sources: [yahoo, fmp, finnhub, edgar, finra, wsb]

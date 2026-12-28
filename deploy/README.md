@@ -191,7 +191,7 @@ Commands and request caps: [`../docs/TELEGRAM.md`](../docs/TELEGRAM.md).
 
 **Guardrails:**
 
-- **Chat allowlist** — only `TELEGRAM_CHAT_ID` gets replies; other chats are silently ignored.
+- **Chat allowlist** — only `TELEGRAM_CHAT_ID` and the group that its owner allowed get replies; other chats are silently ignored.
 - **Soft per-request caps** — `bot.max_screen`/`bot.max_deep` in `config.yaml`; over the
   cap, the bot runs the first N and names the tickers it did not run.
 - **No hard FMP quota guard** — the HTTP cache makes warm re-screens free within TTL; cold
