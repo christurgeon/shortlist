@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS cursor (one INTEGER PRIMARY KEY CHECK (one = 1), next
 # Added after the first release: an older file gets them at the start.
 _NEW_COLUMNS = {"held": "INTEGER NOT NULL DEFAULT 0"}
 _PAUSED = "EXISTS (SELECT 1 FROM facts WHERE name = 'paused' AND value > datetime('now'))"
+_FROZEN = "EXISTS (SELECT 1 FROM facts WHERE name = 'frozen' AND value > datetime('now'))"
 _ACTIVE = "state IN ('new', 'queued', 'running')"
 
 
@@ -129,8 +130,10 @@ class JobStore:
 
     def take(self) -> Job | None:
         """The next queued job, now running. A quick score goes before research, and research
-        does not run in a pause."""
+        does not run in a pause. None during an update."""
         with self._db() as db:
+            if db.execute(f"SELECT {_FROZEN}").fetchone()[0]:
+                return None
             job = min(self._jobs(db, f"state = 'queued' AND (name != 'deep' OR NOT {_PAUSED})"), key=_order, default=None)
             if job is None:
                 return None
@@ -162,6 +165,30 @@ class JobStore:
             cur = db.execute("UPDATE jobs SET state = 'queued', held = 1, attempts = attempts - 1 "
                              "WHERE id = ? AND created > datetime('now', '-1 day')", (job_id,))
             return cur.rowcount == 1
+
+    # --- the updater (bot/update.py) ---
+    def freeze(self, seconds: int) -> bool:
+        """Let no job start for at most `seconds`. False, with no effect, when a job runs."""
+        with self._db() as db:
+            if self._jobs(db, "state = 'running'"):
+                return False
+            db.execute("INSERT OR REPLACE INTO facts VALUES ('frozen', datetime('now', ?))",
+                       (f"+{seconds} seconds",))
+            return True
+
+    def thaw(self) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM facts WHERE name = 'frozen'")
+
+    def polling(self, pid: int) -> None:
+        """The bot with this process id got an answer from Telegram."""
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO facts VALUES ('polling', ?)", (str(pid),))
+
+    def polling_pid(self) -> int | None:
+        with self._db() as db:
+            row = db.execute("SELECT value FROM facts WHERE name = 'polling'").fetchone()
+        return int(row[0]) if row else None
 
     def today(self, name: str) -> int:
         """How many jobs of this kind came in this UTC day."""
@@ -213,10 +240,6 @@ class JobStore:
         """The running job and the waiting jobs, in the order in which they run."""
         with self._db() as db:
             return sorted(self._jobs(db, _ACTIVE), key=_order)
-
-    def busy(self) -> bool:
-        with self._db() as db:
-            return bool(self._jobs(db, _ACTIVE))
 
     # --- reminders ---
     def remind(self, ticker: str, day: date) -> None:

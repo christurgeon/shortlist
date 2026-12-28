@@ -129,7 +129,7 @@ def _run_trap(tmp_path: Path, tail: str) -> tuple[int, str]:
 @pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
 def test_failed_deploy_names_the_stage_and_the_half_applied_state(tmp_path: Path) -> None:
     """Aborting mid-deploy is correct (the running bot keeps its old in-memory code), but
-    it must not be silent: shortlist-bot.service carries Restart=on-failure, so the next
+    it must not be silent: the bot restarts by itself, so the next
     crash or reboot starts the bot on the untested tree left on disk.
     """
     rc, err = _run_trap(
@@ -141,7 +141,7 @@ def test_failed_deploy_names_the_stage_and_the_half_applied_state(tmp_path: Path
     assert "DEPLOY FAILED" in err
     assert "3/6 build the venv" in err
     assert "WAS ALREADY MODIFIED" in err
-    assert "Restart=on-failure" in err
+    assert "Restart=always" in err
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
@@ -354,3 +354,17 @@ def test_the_forecast_panel_has_its_own_unit_and_timer() -> None:
     text = INSTALLER.read_text()
     assert "systemctl enable --now shortlist-forecast.timer" in text
     assert "shortlist-forecast" not in _heredoc("shortlist-accumulate.service")
+
+
+def test_the_updater_can_restart_the_bot_without_root() -> None:
+    """The updater only stops the bot process, so systemd must start the bot after a clean stop."""
+    text = INSTALLER.read_text()
+    drop_in = _heredoc("shortlist-bot.service.d/10-shortlist.conf")
+    assert "Restart=always" in drop_in and "OOMPolicy=continue" in drop_in
+    service = _unit_sections(_heredoc("shortlist-update.service"))
+    assert "User=$RUN_USER" in service["Service"] and ONFAILURE in service["Unit"]
+    assert "ExecStart=$DEST/.venv/bin/shortlist-update" in service["Service"]
+    timer = _unit_sections(_heredoc("shortlist-update.timer"))["Timer"]
+    assert timer == ["OnCalendar=*-*-* 00..18,20,22,23:00/10:00 UTC"]      # not at 19:00 and 21:30
+    written = text.index("10-shortlist.conf")
+    assert written < text.index("systemctl daemon-reload", written) < text.index("shortlist-update.timer\n\n", written)

@@ -103,14 +103,14 @@ def test_research_at_the_limit_is_saved_and_answers_in_a_new_message(tmp_path, s
     store.done(job_id)
     n = bot.notifier
     assert AT in n.rich[-1] and "NKE" in n.rich[-1] and "saved" in n.rich[-1]
-    assert n.documents == [] and n.sent == 0 and store.busy()
+    assert n.documents == [] and n.sent == 0 and store.line()
     _end_pause(store)
     claude_cli._blocked = None
     bot = _research_bot(tmp_path, store, done=("NKE",))
     bot.resume(store.take())
     bot._handle(Command("deep", ("NKE",), ""))
     assert bot.notifier.sent == 1 and "NKE" in bot.notifier.rich[-2]    # an edit makes no sound
-    assert not store.busy()
+    assert not store.line()
 
 
 def test_a_finished_stock_is_delivered_and_the_other_one_is_named(tmp_path, store, limited):
@@ -120,7 +120,7 @@ def test_a_finished_stock_is_delivered_and_the_other_one_is_named(tmp_path, stor
     bot._handle(Command("deep", ("NKE", "LULU"), ""))
     assert f"Run it again after {AT}" in bot.notifier.rich[-1]
     assert claude_cli.LIMIT in bot.notifier.rich[-1] and len(bot.notifier.documents) == 1
-    assert store.paused_until() is not None and not store.busy()
+    assert store.paused_until() is not None and not store.line()
 
 
 def test_after_a_day_of_waiting_the_user_gets_a_try_again_button(tmp_path, store, limited):
@@ -130,7 +130,7 @@ def test_after_a_day_of_waiting_the_user_gets_a_try_again_button(tmp_path, store
     bot = _research_bot(tmp_path, store)
     bot.resume(store.take())
     bot._handle(Command("deep", ("NKE",), ""))
-    assert "could not finish" in bot.notifier.rich[-1] and not store.busy()
+    assert "could not finish" in bot.notifier.rich[-1] and not store.line()
 
 
 # --- the bot process ---

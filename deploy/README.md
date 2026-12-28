@@ -4,6 +4,8 @@ Systemd units for shortlist's background jobs, plus the installer that wires the
 
 - **`shortlist-bot.service`** — the always-on Telegram bot. The installer only
   restarts it; the unit itself is a [manual install](#manual-install).
+- **`shortlist-update.{service,timer}`** — installs each new version of `main` (see [Automatic updates](#automatic-updates)).
+  Generated and enabled on every deploy.
 - **`shortlist-accumulate.{service,timer}`** — optional daily snapshot capture for the
   backtest. Samples only, **disabled by default**; the installer generates its own units
   when enabled (see [Snapshot accumulation](#snapshot-accumulation-disabled-by-default)).
@@ -41,11 +43,32 @@ behind `/deep` keeps its auth in that user's `~/.claude`.
 
 **If a step fails**, the installer prints `DEPLOY FAILED ... during: <stage>` on stderr and
 exits nonzero. It aborts before the bot restart on purpose — a running bot keeps serving
-its old code — but `/opt/shortlist` may already be modified, and `shortlist-bot.service`'s
-`Restart=on-failure` means a later crash or reboot would pick up the untested tree. Fix the
+its old code — but `/opt/shortlist` may already be modified, and `Restart=always` means a later
+crash or reboot would pick up the untested tree. Fix the
 cause and re-run, or roll back: `cd /opt/shortlist && sudo git checkout -- .`
 
+## Automatic updates
+
+Every 10 minutes, except in the hours in which the forecast and the capture start, `shortlist-update`
+(`bot/update.py`) looks at `main` on GitHub. It runs as the user of the bot, without root.
+
+1. It installs the newest commit only when CI passed on it, and no request, forecast or capture runs.
+2. A change in `deploy/` (Markdown files excepted) is not installed: it can need root. The bot sends the install command once.
+3. It moves the checkout to the commit, runs `uv sync --frozen` and the smoke test, and then stops the bot
+   process. systemd starts the bot again. No request starts during this time.
+4. If a step fails, or the new bot gets no answer from Telegram in 3 minutes, the previous commit comes back. That version is not
+   tried again, but the next one is.
+5. The bot sends one message with the version and the change titles, or with the failure.
+
+Turn it off with `touch /opt/shortlist/state/STOP_UPDATE`, and on again with `rm`. What it remembers is in
+`state/update.json`. Logs: `journalctl -u shortlist-update.service`. Local changes in `/opt/shortlist` stop the updates.
+
+The installer adds the drop-in `shortlist-bot.service.d/10-shortlist.conf` with `Restart=always` and
+`OOMPolicy=continue`. `systemctl stop` still stops the bot.
+
 ## Updating after a code change
+
+The timer does this. Use the installer for a change in `deploy/`, or to install at once.
 
 ```bash
 cd /path/to/shortlist && git checkout main && git pull
@@ -70,7 +93,7 @@ for a symbol that you just added. `tests/test_deploy_units.py` pins the installe
 | Python source | rsync only — editable install is live immediately |
 | `pyproject.toml` / `uv.lock` | re-run installer (`uv sync`) |
 | `config.yaml` | rsync (re-run installer) |
-| systemd unit edits | re-run installer (rewrites + `daemon-reload`s); `shortlist-bot.service`: manual, see Manual install |
+| systemd unit edits | re-run installer (rewrites + `daemon-reload`s); `shortlist-bot.service`: manual, except its drop-in |
 | API keys / `claude` CLI availability | `systemctl restart shortlist-bot.service` |
 
 Caveats:
@@ -155,13 +178,13 @@ with:
 OnFailure=shortlist-alert-failure@%n.service
 ```
 
-`shortlist-accumulate.service` and `shortlist-forecast.service` carry this today.
+`shortlist-accumulate.service`, `shortlist-forecast.service` and `shortlist-update.service` carry this today.
 
 ---
 
 ## Interactive bot
 
-`shortlist-bot` is an always-on Telegram bot (`Type=simple`, `Restart=on-failure`,
+`shortlist-bot` is an always-on Telegram bot (`Type=simple`, `Restart=always`,
 long-polls `getUpdates` — no inbound port needed).
 
 Commands and request caps: [`../docs/TELEGRAM.md`](../docs/TELEGRAM.md).

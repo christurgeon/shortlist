@@ -8,7 +8,7 @@ Type=simple
 User=oracle
 WorkingDirectory=/opt/shortlist
 ExecStart=/opt/shortlist/.venv/bin/shortlist-bot
-Restart=on-failure
+Restart=always
 RestartSec=5
 # Graceful shutdown can take ~40s (blocked long-poll read); must exceed that or
 # systemd SIGKILLs mid-poll on every restart.
