@@ -646,8 +646,8 @@ bot:
 ranking:
   thin_below: 0.40  # mark a card "thin" when confidence < this. Omit/null to disable.
 
-# Run-level macro/credit-regime overlay via FRED (needs a free FRED_API_KEY; the keyless
-# host is IP-blocked on datacenter IPs). Display + advisory only. See data/macro.py.
+# Run-level macro/credit-regime overlay via FRED (needs a free FRED_API_KEY).
+# Display + advisory only. See data/macro.py.
 macro:
   enabled: true
   series:

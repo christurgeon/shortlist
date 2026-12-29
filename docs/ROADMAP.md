@@ -70,6 +70,9 @@ to help a human judge the name.
   `shortlist-calls`. Costs and traps: `audits/2026-12-24-alpaca-free-plan.md`.
 - **Alpha Vantage `LISTING_STATUS` (delisted).** One request returns every delisted US symbol
   with its date. A cheap second check on the `shortlist-calls` price-gap delisting rule.
+- **Test each new free source from the production server.** Some hosts refuse it (CBOE), and some refuse
+  only one endpoint or client: Yahoo's v8 chart works but its v7 quote and options give HTTP 401, and
+  FRED's keyless `fredgraph.csv` rejects a browser `User-Agent`.
 - **Feeds never wired, all unvetted:** Tiingo
   (a fundamentals cross-check), GDELT news tone, Wikimedia pageviews, Google Trends.
 - **A portfolio simulation with turnover and costs**, the real "does the composite make money"
