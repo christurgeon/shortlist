@@ -108,8 +108,17 @@ loss years (#377), and a safety gap for a buy (#378, `docs/audits/2026-12-25-dee
 
 In this order:
 
-1. **Alerts for a changed source: two gaps.** The owner asked for these alerts in the whole bot. Some `/deep` text sources
-   (such as news headlines and filing text) and the idea feed have no check yet. Status: not started.
+1. **Alerts for a changed source: two gaps.** Some `/deep` text sources and the idea feed have no check yet. "Broken" means
+   that the other side changed and the code needs an update: the address is gone, the format changed, or data that always
+   exists is empty. A quiet news day or a short outage does not count.
+   - **Design:** one test of each source a day, after the snapshot, as more rows of `PROBES` in `data/source_check.py`. It asks for
+     something that must exist, and reports through `source_health`. Each test must use the same reader as the real command.
+   - **To add:** Finnhub news, peers and results calendar; SEC filing text (the main sections of a 10-K); FRED; Wikipedia and
+     Wikidata; Alpaca prices.
+   - **Not in live runs:** there an empty answer can be normal, and the alert comes only after a report has a gap. Add a live
+     check for one source only if a real failure gets past its daily test. Alpha Vantage keeps its live check (request limit).
+
+   Status: design discussed with the owner on 2026-12-29, who chose not to build it yet. Ask before you start.
 2. **Oil arithmetic in the value estimate.** Only for a stock whose filing gives an oil sensitivity in numbers (CVX: 1 of 37
    briefs). At least, the report can say that the value depends on the oil price. Status: not approved; needs a dated
    amendment to the decision pre-registration.
