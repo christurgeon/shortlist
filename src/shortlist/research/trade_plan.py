@@ -65,8 +65,9 @@ def _parse(raw: Any) -> TradePlan:
 
 
 def _assumption_fault(plan: TradePlan) -> str:
-    growths = [getattr(plan, name).growth for name in _CASES]
-    if any(g is None for g in growths):
+    cases = (plan.bear, plan.base, plan.bull)
+    growths = [c.growth for c in cases if c.growth is not None]
+    if len(growths) < len(cases):
         return NO_NUMBERS
     if any(growths) and all(abs(g) < 0.01 for g in growths):
         return NOT_PERCENT      # 0.08 for 8%: the values would be wrong, not only odd
@@ -81,7 +82,8 @@ def _compute(plan: TradePlan, card, cfg: dict, terms: reverse_dcf.Terms) -> str:
     price, market_cap = getattr(m, "price", None), getattr(m, "market_cap", None)
     if getattr(card, "sic_bucket", None) in MASKED_BUCKETS:
         return SECTOR
-    if not all(is_finite_number(v) and v > 0 for v in (price, market_cap)):
+    if not (is_finite_number(price) and price > 0
+            and is_finite_number(market_cap) and market_cap > 0):
         return NO_PRICE
     plan.price, plan.market_cap = float(price), float(market_cap)
     series = reverse_dcf.fcf_column(getattr(m, "financial_series", None))
@@ -133,10 +135,15 @@ def from_record(raw: Any) -> Optional[TradePlan]:
     if not isinstance(raw, dict):
         return None
     plan = TradePlan(
-        **{k: finite_number(raw.get(k)) for k in ("price", "market_cap", "fcf_base", "discount_rate",
-                                                  "terminal_growth")},
-        **{k: str(raw.get(k) or "") for k in ("review_event", "review_event_date", "review_by",
-                                              "not_shown")},
+        price=finite_number(raw.get("price")),
+        market_cap=finite_number(raw.get("market_cap")),
+        fcf_base=finite_number(raw.get("fcf_base")),
+        discount_rate=finite_number(raw.get("discount_rate")),
+        terminal_growth=finite_number(raw.get("terminal_growth")),
+        review_event=str(raw.get("review_event") or ""),
+        review_event_date=str(raw.get("review_event_date") or ""),
+        review_by=str(raw.get("review_by") or ""),
+        not_shown=str(raw.get("not_shown") or ""),
         fcf_is_latest=raw.get("fcf_is_latest") is True,
         years=int(finite_number(raw.get("years")) or 0))
     for name in _CASES:
@@ -152,9 +159,9 @@ def _usd(v: float) -> str:
     return f"${v:,.2f}"
 
 
-def _case_text(case: PlanCase, years: int) -> str:
-    text = f"Assumption: FCF growth of {reverse_dcf.pct(case.growth)} a year for {years} years."
-    return f"{text} {case.reason}".rstrip()
+def _case_text(growth: float, reason: str, years: int) -> str:
+    text = f"Assumption: FCF growth of {reverse_dcf.pct(growth)} a year for {years} years."
+    return f"{text} {reason}".rstrip()
 
 
 def _review_text(plan: TradePlan) -> str:
@@ -172,21 +179,23 @@ def lines(plan: Optional[TradePlan], stance: str) -> list[str]:
     stance is a buy, and [] for a record without a plan."""
     if plan is None or stance not in SHOWN_FOR:
         return []
-    needed = [plan.price, plan.fcf_base, plan.discount_rate, plan.terminal_growth,
-              *(v for n in _CASES for v in (getattr(plan, n).growth, getattr(plan, n).value))]
-    if plan.not_shown or any(v is None for v in needed) or not plan.price:
-        return [f"No trade plan: {plan.not_shown or FAILED}."]
     price, bear, base, bull = plan.price, plan.bear, plan.base, plan.bull
+    if (plan.not_shown or not price or plan.fcf_base is None
+            or plan.discount_rate is None or plan.terminal_growth is None
+            or bear.growth is None or bear.value is None
+            or base.growth is None or base.value is None
+            or bull.growth is None or bull.value is None):
+        return [f"No trade plan: {plan.not_shown or FAILED}."]
     change = bear.value / price - 1
     side = "above" if change > 0 else "below"
     verdict = ('is above "buy below"' if price > base.value else 'is not above "buy below"')
     source = "the latest year with data" if plan.fcf_is_latest else "the median of the last positive years"
     return [
         f"Loss case: {_usd(bear.value)} a share, {abs(change):.0%} {side} the price of "
-        f"{_usd(price)}. {_case_text(bear, plan.years)}",
+        f"{_usd(price)}. {_case_text(bear.growth, bear.reason, plan.years)}",
         f"Buy below: {_usd(base.value)} a share. The price of {_usd(price)} {verdict}. "
-        f"{_case_text(base, plan.years)}",
-        f"Bull value: {_usd(bull.value)} a share. {_case_text(bull, plan.years)}",
+        f"{_case_text(base.growth, base.reason, plan.years)}",
+        f"Bull value: {_usd(bull.value)} a share. {_case_text(bull.growth, bull.reason, plan.years)}",
         _review_text(plan),
         f"Basis: present value of FCF for a yearly return of {reverse_dcf.pct(plan.discount_rate)}, "
         f"with {reverse_dcf.pct(plan.terminal_growth)} growth after {plan.years} years. FCF base: "

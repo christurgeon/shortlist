@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from datetime import date
 from statistics import mean, median, pstdev
-from typing import Optional
+from typing import Optional, Sequence
 
 from ._util import is_finite_number
 
@@ -17,7 +17,7 @@ _FY_MIN_DAYS = 350
 _FY_MAX_DAYS = 380
 
 
-def median_pe(pes: list[Optional[float]], min_points: int = 2) -> Optional[float]:
+def median_pe(pes: Sequence[Optional[float]], min_points: int = 2) -> Optional[float]:
     """Median of historical annual PE ratios; the `pe_median_5y` anchor that
     `pe_vs_history()` measures the current PE against.
 
@@ -31,7 +31,7 @@ def median_pe(pes: list[Optional[float]], min_points: int = 2) -> Optional[float
     return median(vals)
 
 
-def avg_roic(roics: list[Optional[float]], min_points: int = 2) -> Optional[float]:
+def avg_roic(roics: Sequence[Optional[float]], min_points: int = 2) -> Optional[float]:
     """Mean of historical annual ROIC; the `roic_5y_avg` moat input that smooths
     a one-off TTM spike into a persistent return-on-capital read.
 
@@ -43,7 +43,7 @@ def avg_roic(roics: list[Optional[float]], min_points: int = 2) -> Optional[floa
     return mean(vals)
 
 
-def cagr(series: list[Optional[float]], most_recent_first: bool = True,
+def cagr(series: Sequence[Optional[float]], most_recent_first: bool = True,
          min_points: int = 3) -> Optional[float]:
     """Compound annual growth rate over a financial series.
 
@@ -67,7 +67,7 @@ def cagr(series: list[Optional[float]], most_recent_first: bool = True,
     return (end / start) ** (1 / n) - 1.0
 
 
-def growth_persistence(series: list[Optional[float]], most_recent_first: bool = True,
+def growth_persistence(series: Sequence[Optional[float]], most_recent_first: bool = True,
                        min_points: int = 3) -> Optional[float]:
     """0..1 consistency proxy: the fraction of consecutive year-over-year periods
     that grew. Sign-safe (works through negative/zero years where `cagr` can't),
@@ -136,9 +136,14 @@ def piotroski_f(*, net_income: list[Optional[float]], ocf: list[Optional[float]]
     gp = _series(gross_profit)
     rev = _series(revenue)
 
-    def _t(s: list[Optional[float]]) -> tuple[Optional[float], Optional[float]]:
-        # (latest, prior) or (None, None) if no prior year
-        return (s[0], s[1]) if len(s) >= 2 else (None, None)
+    def _per_revenue(s: list[Optional[float]]) -> Optional[tuple[float, float]]:
+        # (latest, prior) of s/revenue. None if a value is missing or a revenue is not positive.
+        if len(s) < 2 or len(rev) < 2:
+            return None
+        s_t, s_p, rev_t, rev_p = s[0], s[1], rev[0], rev[1]
+        if s_t is None or s_p is None or rev_t is None or rev_p is None:
+            return None
+        return (s_t / rev_t, s_p / rev_p) if rev_t > 0 and rev_p > 0 else None
 
     won = 0
     legs = 0
@@ -159,23 +164,22 @@ def piotroski_f(*, net_income: list[Optional[float]], ocf: list[Optional[float]]
         if cf[0] > ni[0]:
             won += 1
     # F4 net-margin trend: net_income/revenue rising (delta; revenue>0 guard)
-    ni_t, ni_p = _t(ni)
-    rev_t, rev_p = _t(rev)
-    if None not in (ni_t, ni_p, rev_t, rev_p) and rev_t > 0 and rev_p > 0:
+    net_margin = _per_revenue(ni)
+    if net_margin is not None:
         legs += 1
-        if (ni_t / rev_t) > (ni_p / rev_p):
+        if net_margin[0] > net_margin[1]:
             won += 1
     # F5 debt-intensity trend: total_debt/revenue falling (delta; revenue>0 guard)
-    d_t, d_p = _t(dbt)
-    if None not in (d_t, d_p, rev_t, rev_p) and rev_t > 0 and rev_p > 0:
+    debt_intensity = _per_revenue(dbt)
+    if debt_intensity is not None:
         legs += 1
-        if (d_t / rev_t) < (d_p / rev_p):
+        if debt_intensity[0] < debt_intensity[1]:
             won += 1
     # F6 gross-margin trend: gross_profit/revenue rising (delta; revenue>0 guard)
-    gp_t, gp_p = _t(gp)
-    if None not in (gp_t, gp_p, rev_t, rev_p) and rev_t > 0 and rev_p > 0:
+    gross_margin = _per_revenue(gp)
+    if gross_margin is not None:
         legs += 1
-        if (gp_t / rev_t) > (gp_p / rev_p):
+        if gross_margin[0] > gross_margin[1]:
             won += 1
 
     return (won, legs) if legs else (None, None)
@@ -253,8 +257,9 @@ def altman_z(*, current_assets: Optional[float], current_liabilities: Optional[f
              total_assets: Optional[float], total_liabilities: Optional[float]) -> Optional[float]:
     """Altman's original (1968) Z with market equity. None when any input is missing or
     total assets, total liabilities or market cap is not positive, or the result is not finite."""
-    if None in (current_assets, current_liabilities, retained_earnings, ebit,
-                market_cap, revenue, total_assets, total_liabilities):
+    if (current_assets is None or current_liabilities is None or retained_earnings is None
+            or ebit is None or market_cap is None or revenue is None
+            or total_assets is None or total_liabilities is None):
         return None
     if not (total_assets > 0 and total_liabilities > 0 and market_cap > 0):
         return None

@@ -6,7 +6,7 @@ import os
 import threading
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional, TypeVar
+from typing import Any, Callable, Optional, TypeGuard, TypeVar
 
 T = TypeVar("T")
 
@@ -128,7 +128,7 @@ def run_with_deadline(work: Callable[[threading.Event], T], deadline_s: float, *
     return box["result"]
 
 
-def is_finite_number(x: Any) -> bool:
+def is_finite_number(x: Any) -> TypeGuard[float]:
     """True for a real, finite int or float.
 
     ``bool`` is excluded (it subclasses ``int``), and so are NaN and inf: JSON allows them,
