@@ -26,23 +26,24 @@ class Schedule:
         return self.on and now.hour >= hour_utc and self.next_day(now.date()) <= now.date()
 
 
-def read(path: "str | Path", every_days: int) -> Schedule:
-    """The saved schedule; off, with the default cadence, when there is none or it is damaged."""
+def read(path: "str | Path", default: Schedule) -> Schedule:
+    """The saved schedule. `default` when there is none; off when the file is damaged, because the user
+    could have turned the feed off."""
     try:
         raw = json.loads(Path(path).read_text())
         if raw["last"] is not None:
             date.fromisoformat(raw["last"])
         return Schedule(bool(raw["on"]), int(raw["every_days"]), raw["last"])
     except FileNotFoundError:
-        pass
+        return default
     except (KeyError, TypeError, ValueError) as e:
         print(f"ideas: {path} is damaged, so the feed is off ({type(e).__name__})", file=sys.stderr)
-    return Schedule(every_days=every_days)
+    return replace(default, on=False)
 
 
-def change(path: "str | Path", default_days: int, **changes) -> Schedule:
+def change(path: "str | Path", default: Schedule, **changes) -> Schedule:
     with _lock:
-        new = replace(read(path, default_days), **changes)
+        new = replace(read(path, default), **changes)
         atomic_write_text(Path(path), json.dumps(asdict(new)))
         return new
 

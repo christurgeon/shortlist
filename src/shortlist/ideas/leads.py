@@ -24,7 +24,8 @@ _FINNHUB = "https://finnhub.io/api/v1/calendar/earnings"
 _WIKIDATA = "https://query.wikidata.org/sparql"
 _WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
 _HEADERS = {"User-Agent": "stock-idea-feed/1.0"}
-_WIKI_GAP_S = 6.5               # Wikimedia allows 10 requests a minute without a contact address
+# Wikimedia allows 10 requests a minute, and 200 with a contact in the User-Agent.
+_WIKI_GAP_S, _WIKI_CONTACT_GAP_S = 6.5, 0.5
 _TITLES = 50                    # per request, the API limit
 _MAP_DAYS = 30                  # the ticker map changes slowly
 _CALENDAR_DAYS = 2              # per request: a long busy window can lose rows without an error
@@ -102,6 +103,17 @@ def get_json(url: str, params: dict, headers: dict | None = None, *, timeout: fl
     raise LeadError(f"{httpx.URL(url).host}: {problem}")
 
 
+def _wiki_contact() -> str:
+    """The URL or email that Wikimedia can use to reach the owner; "" when none is set."""
+    contact = os.environ.get("WIKIMEDIA_CONTACT", "").strip()
+    return contact if re.fullmatch(r"https?://[!-'*-~]+|[!-'*-~]+@[!-'*-~]+", contact) else ""
+
+
+def _get_wiki(url: str, params: dict) -> Any:
+    contact = _wiki_contact()
+    return get_json(url, params, {"User-Agent": f"stock-idea-bot/1.0 ({contact})"} if contact else None)
+
+
 # --- company results ---
 
 def _surprise(actual: Any, forecast: Any) -> float | None:
@@ -159,7 +171,7 @@ def same_company(a: str, b: str) -> bool:
     return bool(x and y) and (x[0] in y or y[0] in x)
 
 
-def article_map(companies: dict[str, str], today: date, *, get: Callable = get_json,
+def article_map(companies: dict[str, str], today: date, *, get: Callable = _get_wiki,
                 cache: "str | Path" = _CACHE) -> dict[str, str]:
     """{ticker: Wikipedia article} for the `companies` ({ticker: SEC name}). Wikidata keeps tickers
     of companies that are gone, so the article must have the name of today's owner of the ticker."""
@@ -184,7 +196,7 @@ def article_map(companies: dict[str, str], today: date, *, get: Callable = get_j
     return {t: next(iter(titles)) for t, titles in found.items() if len(titles) == 1}
 
 
-def page_views(titles: list[str], today: date, *, get: Callable = get_json, sleep: Callable = time.sleep,
+def page_views(titles: list[str], today: date, *, get: Callable = _get_wiki, sleep: Callable = time.sleep,
                cache: "str | Path" = _CACHE) -> dict[str, list[int]]:
     """{article: daily views, oldest first} for about 60 days. Saved for the day, because a full read
     takes minutes."""
@@ -200,7 +212,7 @@ def page_views(titles: list[str], today: date, *, get: Callable = get_json, slee
         while True:
             body = get(_WIKIPEDIA, {"action": "query", "prop": "pageviews", "pvipdays": 60, "redirects": 1,
                                     "format": "json", "formatversion": 2, "titles": "|".join(batch), **more})
-            sleep(_WIKI_GAP_S)
+            sleep(_WIKI_CONTACT_GAP_S if _wiki_contact() else _WIKI_GAP_S)
             query = body.get("query") if isinstance(body, dict) else None
             if not isinstance(query, dict):
                 raise LeadError("Wikipedia: unexpected answer")

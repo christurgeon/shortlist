@@ -643,10 +643,11 @@ bot:
   jobs_db: state/jobs.sqlite    # saved jobs and reminders; a restart continues from here
   research_phase_budget_s: 2800 # wall-clock ceiling for the whole research phase
 
-# The idea feed (/ideas in the Telegram bot). It is off until the user sends "/ideas on", and the
+# The idea feed (/ideas in the Telegram bot). It is on until the user sends "/ideas off", and the
 # chat can change the cadence. The limits are judgement, not tuned on returns: do not change them
 # on the results of a few ideas. docs/audits/2026-12-28-idea-feed.md
 ideas:
+  enabled: true             # until the chat turns the feed on or off
   every_days: 7             # until the chat sets another cadence
   hour_utc: 13              # not before this hour; one run takes about 5 minutes
   max_ideas: 4              # in one message

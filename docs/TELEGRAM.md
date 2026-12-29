@@ -111,7 +111,8 @@ each lost button, except the reminder.
 
 ### The idea feed
 
-`/ideas on` sends at most `ideas.max_ideas` stocks that can be worth a `/deep`. It is off by default. An idea is
+The feed sends at most `ideas.max_ideas` stocks that can be worth a `/deep`. It is on by default: `/ideas off` stops it, and
+`ideas.enabled` sets the default. An idea is
 a lead, not a buy signal, and no test shows yet that the ideas do better than the market. One run
 makes no FMP call and one small Claude call (step 5), and never starts a `/deep`.
 
@@ -140,6 +141,7 @@ is only a warning. A source that fails is named in the message, so an outage doe
 - `state/ideas.json` holds the schedule. `state/ideas.jsonl` holds each stock that passed, sent or not, with its
   price and the SPY price, so that a later test can compare the two groups. A stock that the headlines removed is not in it.
 - The feed needs `FINNHUB_API_KEY`, `SEC_IDENTITY` and the Alpaca keys (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`).
+  With the optional `WIKIMEDIA_CONTACT` (a URL or an email), Wikipedia allows more requests, so a run is some minutes shorter.
 
 ### How the HTML report is laid out
 

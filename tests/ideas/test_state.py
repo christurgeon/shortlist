@@ -3,20 +3,25 @@ from datetime import date, datetime
 from shortlist.ideas import state
 
 
-def test_the_feed_is_off_until_it_is_turned_on(tmp_path):
+DEFAULT = state.Schedule(True, 7)
+
+
+def test_the_default_holds_until_the_user_changes_it(tmp_path):
     p = tmp_path / "s" / "ideas.json"
-    assert not state.read(p, 7).on
-    state.change(p, 7, on=True, every_days=3)
-    assert state.read(p, 7) == state.Schedule(True, 3, None)
+    assert state.read(p, DEFAULT) == DEFAULT
+    state.change(p, DEFAULT, on=False)
+    assert state.read(p, DEFAULT) == state.Schedule(False, 7, None)
+    state.change(p, DEFAULT, on=True, every_days=3)
+    assert state.read(p, DEFAULT) == state.Schedule(True, 3, None)
 
 
 def test_a_damaged_file_turns_the_feed_off(tmp_path, capsys):
     p = tmp_path / "ideas.json"
     for text in ("{", "[]", '{"on": true}', '{"on": true, "every_days": 3, "last": "x"}'):
         p.write_text(text)
-        assert not state.read(p, 7).on
+        assert not state.read(p, DEFAULT).on
     assert "damaged" in capsys.readouterr().err
-    assert state.change(p, 7, on=True).on
+    assert state.change(p, DEFAULT, on=True).on
 
 
 def test_when_the_feed_is_due():

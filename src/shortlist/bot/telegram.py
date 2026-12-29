@@ -37,7 +37,7 @@ from .jobs import Job, JobStore
 _COMMANDS = [
     ("deep", "Full research on 1 to 3 stocks: /deep NKE"),
     ("screen", "Quick score in seconds: /screen NKE, LULU"),
-    ("ideas", "Stock ideas on a schedule: /ideas on"),
+    ("ideas", "Stock ideas on a schedule: on, off, how often"),
     ("recent", "Open a saved report again"),
     ("status", "What the bot does now, and its limits"),
     ("explain", "What a term means: /explain 13d"),
@@ -208,6 +208,7 @@ class TelegramBot:
         self._names = names_fn or _company_names
         self._ideas = ideas_fn
         self.idea_cfg = idea_settings(config)
+        self._idea_default = idea_state.Schedule(bool(self.idea_cfg["enabled"]), int(self.idea_cfg["every_days"]))
         self.reports_root = (config.get("research") or {}).get("output_root", "research")
         self._status_id: int | None = None      # the message that becomes the answer (child process only)
         self._job: Job | None = None            # set only in the child process
@@ -511,7 +512,7 @@ class TelegramBot:
 
     # --- the idea feed ---
     def _change_ideas(self, **changes) -> idea_state.Schedule:
-        return idea_state.change(self.idea_cfg["state"], self.idea_cfg["every_days"], **changes)
+        return idea_state.change(self.idea_cfg["state"], self._idea_default, **changes)
 
     def _do_ideas(self, words: tuple[str, ...]) -> None:
         """/ideas and its settings. It answers at once; NOW saves a job."""
@@ -526,7 +527,7 @@ class TelegramBot:
             self._change_ideas(on=True, every_days=days)
         elif text:
             note = f"I do not know “/ideas {text.lower()}”."
-        schedule = idea_state.read(cfg["state"], cfg["every_days"])
+        schedule = idea_state.read(cfg["state"], self._idea_default)
         self._reply(idea_chat.status_message(schedule, cfg["hour_utc"], utc_today(), note))
 
     def _ideas_now(self) -> None:
@@ -543,7 +544,7 @@ class TelegramBot:
 
     def _start_due_ideas(self, now: datetime) -> None:
         cfg = self.idea_cfg
-        if not idea_state.read(cfg["state"], cfg["every_days"]).due(now, cfg["hour_utc"]):
+        if not idea_state.read(cfg["state"], self._idea_default).due(now, cfg["hour_utc"]):
             return
         self._change_ideas(last=now.date().isoformat())     # first, so that an error cannot repeat it
         self.store.add("ideas", queued=True)
@@ -559,7 +560,7 @@ class TelegramBot:
             idea_state.record(cfg["log"], found.rows)
         except OSError as e:            # the worst case is an idea that comes twice
             print(f"shortlist-bot: ideas not recorded ({e})", file=sys.stderr)
-        self._finish(idea_chat.ideas_message(found, idea_state.read(cfg["state"], cfg["every_days"]), today))
+        self._finish(idea_chat.ideas_message(found, idea_state.read(cfg["state"], self._idea_default), today))
 
     def _failed(self, name: str, tickers: tuple[str, ...]) -> chat.ChatMessage:
         return idea_chat.failed_message() if name == "ideas" else chat.failed_message(name, self._kept(name, tickers))

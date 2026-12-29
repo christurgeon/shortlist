@@ -148,7 +148,7 @@ uv run shortlist-bot
 | `NKE` | A ticker alone: buttons for the quick score or full research |
 | `/deep tsla` | Full research in one message, plus an HTML report |
 | `/screen nvda, lmt, msft` | Ranked scores in seconds |
-| `/ideas on` | Sends a few stock ideas on a schedule |
+| `/ideas` | Sends a few stock ideas on a schedule; `/ideas off` stops it |
 | `/recent` | Opens a saved report again |
 | `/explain 13d` | What a term in these reports means |
 
