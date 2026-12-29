@@ -215,5 +215,9 @@ uv run shortlist-accumulate status  --root snapshots   # both floors + SUE bread
   `validity.min_scored_weight` and `validity.min_composite_components` suppress it before
   trusting composite replay IC. Low breadth on an early grid date is a capture-history
   artifact, not suppression.
+- **`check-sources` runs after the capture.** It alerts through the bot when a field that most stocks
+  usually have is suddenly empty for most of them: a parser returns nothing, not an error, for a format that
+  it does not know. It also asks FINRA, USAspending, the lobbying register and WSB for one known stock.
+  A repeated alert stops after about 15 captures, because the empty field is then the usual state.
 - **Scheduling is OFF by default.** A disabled systemd sample lives in `deploy/`; enabling it
   is an explicit opt-in (`deploy/README.md`).

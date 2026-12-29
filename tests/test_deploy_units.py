@@ -339,6 +339,7 @@ def test_the_earnings_pull_and_the_prune_cannot_fail_the_capture() -> None:
     assert "av-earnings" in starts[0] and starts[0].startswith("ExecStart=-")
     assert starts[1].endswith("prune-cache") and starts[1].startswith("ExecStart=-")
     assert " run " in starts[2]
+    assert "check-sources --root $ACCUM_ROOT" in starts[3] and starts[3].startswith("ExecStart=-")
 
 
 def test_the_forecast_panel_has_its_own_unit_and_timer() -> None:

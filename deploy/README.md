@@ -13,6 +13,8 @@ Systemd units for shortlist's background jobs, plus the installer that wires the
   the SUE backtest's Alpha Vantage earnings histories; a failure there does not stop the capture.
   It then runs `shortlist-accumulate prune-cache`, which deletes old `yahoo` and `finra` cache
   files. Run it with `--dry-run` in a checkout to see what it would delete.
+  After the capture it runs `shortlist-accumulate check-sources`, which finds a source that changed its
+  format or stopped (`data/source_check.py`). The bot sends the alert.
 - **`shortlist-forecast.{service,timer}`** — the hidden EPS forecast panel, nightly at
   19:00 UTC, so its one-hour limit ends before the 21:30 capture. Generated and enabled on every
   deploy, even after a manual disable: the off switch is `forecast.enabled` in `config.yaml`. It writes to `forecast.output_root`
