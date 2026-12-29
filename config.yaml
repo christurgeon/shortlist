@@ -648,7 +648,7 @@ bot:
 # on the results of a few ideas. docs/audits/2026-12-28-idea-feed.md
 ideas:
   enabled: true             # until the chat turns the feed on or off
-  every_days: 7             # until the chat sets another cadence
+  every_days: 1             # until the chat sets another cadence
   hour_utc: 13              # not before this hour; one run takes about 5 minutes
   max_ideas: 4              # in one message
   max_scored: 16            # more is slower: a batch of 5 waits for the Finnhub minute limit

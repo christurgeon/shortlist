@@ -4,7 +4,7 @@ It is a lead list, not a buy signal. Rules and evidence: docs/audits/2026-12-28-
 from __future__ import annotations
 
 DEFAULTS = {
-    "enabled": True, "every_days": 7, "hour_utc": 13, "max_ideas": 4, "max_scored": 16, "min_score": 40,
+    "enabled": True, "every_days": 1, "hour_utc": 13, "max_ideas": 4, "max_scored": 16, "min_score": 40,
     "min_price": 5, "min_dollar_volume": 5_000_000, "cooldown_days": 60,
     "sources": ["yahoo", "finnhub", "edgar", "finra", "wsb"],
     "results_days": 21, "min_eps_beat": 0.05, "min_sales_beat": 0.01,
