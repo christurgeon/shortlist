@@ -228,6 +228,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     pc.add_argument("--dry-run", dest="dry_run", action="store_true",
                     help="report what a run would delete, and delete nothing")
 
+    ck = sub.add_parser("check-sources",
+                        help="look for a data source that changed its format or stopped")
+    ck.add_argument("--root", default="snapshots")
+    ck.add_argument("--config", default=str(Path(__file__).parents[3] / "config.yaml"))
+
     st = sub.add_parser("status", help="progress toward the backtest 24-date threshold")
     st.add_argument("--watchlist", default="default")
     st.add_argument("--tickers")
@@ -274,6 +279,20 @@ def _prune_cache(args) -> int:
     return 0
 
 
+def _check_sources(args) -> int:
+    """Exits 0 also when a source has a problem: that reaches the bot through source_health."""
+    from functools import partial
+
+    from .. import alphavantage
+    from ..config import load_config
+    from . import source_check
+    config = load_config(args.config)
+    bad = source_check.run(args.root, utc_today().isoformat(), collect=partial(collect, config=config),
+                           health_path=alphavantage.config_block(config)["health_path"])
+    print(f"check-sources: {bad} problems")
+    return 0
+
+
 def main(argv=None) -> int:
     load_env()
     args = build_arg_parser().parse_args(argv)
@@ -281,6 +300,8 @@ def main(argv=None) -> int:
         return _av_earnings(args)
     if args.cmd == "prune-cache":
         return _prune_cache(args)
+    if args.cmd == "check-sources":
+        return _check_sources(args)
     tickers = load_watchlist(args.tickers or args.watchlist)
 
     if args.cmd == "run":
