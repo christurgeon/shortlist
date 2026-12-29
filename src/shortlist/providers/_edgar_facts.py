@@ -260,14 +260,17 @@ def _concept_family_latest(df: pd.DataFrame, suffixes: tuple[str, ...],
     null value) are combined by `combine_family` as possibly overlapping facts. Where
     such facts overlap parented lines, that group counts once, by the larger of the two.
 
-    Returns None when no member is tagged. The value is verbatim and signed as
-    edgartools presents it (outflows negative)."""
+    Returns None when no member is tagged, or when `df` lacks the latest column (`cols` can
+    come from the income statement). The value is verbatim and signed as edgartools presents
+    it (outflows negative)."""
     if "concept" not in df.columns or not cols:
+        return None
+    _, latest_col = cols[0]                          # cols are newest-first
+    if latest_col not in df.columns:
         return None
     rows = df.copy()
     if "dimension" in rows.columns:
         rows = _where(rows, _column(rows, "dimension") != True)      # noqa: E712 — drop dimensional breakdowns
-    _, latest_col = cols[0]                          # cols are newest-first
     members = {f"us-gaap_{s}" for s in suffixes}
     hit = _where(rows, _column(rows, "concept").astype(str).isin(members)
                  & _column(rows, latest_col).notna())

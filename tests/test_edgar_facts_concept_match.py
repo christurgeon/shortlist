@@ -185,3 +185,22 @@ def test_row_by_standard_concept_survives_a_duplicated_index_with_the_min_level_
     assert isinstance(row, pd.Series)
     assert row["2025-06-30 (FY)"] == 7.0
     assert _series(row, [("2025-06-30", "2025-06-30 (FY)")]) == [7.0]
+
+
+def test_a_cash_flow_statement_without_a_fiscal_year_column_loses_only_its_own_items():
+    q4 = "2025-06-30 (Q4)"
+    cash_flow = pd.DataFrame([
+        {"label": label, "concept": f"us-gaap_{tag}", "standard_concept": bucket, "level": 1, q4: v}
+        for label, tag, bucket, v in (
+            ("Operating cash", "NetCashProvidedByUsedInOperatingActivities",
+             "NetCashFromOperatingActivities", 100e9),
+            ("Dividends paid", "PaymentsOfDividends", None, -20e9),
+            ("Stock repurchased", "PaymentsForRepurchaseOfCommonStock", None, -15e9),
+            ("Debt repaid", "RepaymentsOfLongTermDebt", None, -5e9),
+            ("Debt issued", "ProceedsFromIssuanceOfLongTermDebt", None, 6e9))])
+    ef = extract_financials(_income([]), cash_flow, _EMPTY, shares_diluted=7_000e6)
+    assert ef.revenue == [200e9, 190e9, 180e9]
+    assert ef.net_income == NI
+    # A quarter must not stand in for the year.
+    assert ef.operating_cash_flow == []
+    assert (ef.dividends_paid, ef.repurchases, ef.debt_repayments, ef.debt_issuance) == (None,) * 4
