@@ -103,6 +103,9 @@ backtest panel, so it needs a new measurement of the affected legs.
 - **Use the numbers, or remove the job.** Status: not designed. The agreed direction (2026-12-29) keeps them apart from
   the single-stock call: a separate market page, and oil arithmetic only for a stock whose filing gives an oil sensitivity.
 
+- **Alerts for a changed source: two gaps.** The owner asked for these alerts in the whole bot. Some `/deep` text sources
+  (such as news headlines and filing text) and the idea feed have no check yet. Status: not started.
+
 # 5. Discoverability (2026-10-19)
 
 - **Add a screenshot** of the Telegram PNG dashboard to the README, and set it as the GitHub
@@ -129,6 +132,16 @@ owner to approve it.
   `research/notes.py` only if at least 3 briefs miss a commitment above one year of operating cash flow, and the note
   text has it. The briefs of GOOGL, META, MSFT and CMG already gave theirs. XBRL has no usable tag for leases that
   have not started, so the source is note text.
+
+## 2f. The growth guess behind each value — measure first
+
+- **Are the decision's base growth guesses too high?** Each value depends mostly on this one number. In the test of
+  2026-12-29, another prompt raised it for MELI and turned a HOLD into a BUY
+  (`docs/audits/2026-12-29-estimate-first-prereg.md`). First compare the saved guesses with how fast similar companies grew.
+  Then the report can show how rare the assumed growth is, as a display line that does not change the call. The present table
+  (`growth_base_rates.json`) holds one-year revenue growth of survivors, not 10-year FCF growth.
+
+**Status:** parked by the owner on 2026-12-29.
 
 ---
 
