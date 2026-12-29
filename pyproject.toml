@@ -38,7 +38,7 @@ edgar = ["edgartools>=5.61,<6"]
 bot = ["pillow>=10.0"]   # report dashboard PNG
 
 [dependency-groups]
-dev = ["pytest>=8.0", "ruff>=0.10", "basedpyright>=1.30"]
+dev = ["pytest>=8.0", "pytest-xdist>=3.6", "ruff>=0.10", "basedpyright>=1.30"]
 
 [tool.pytest.ini_options]
 addopts = "-m 'not live'"

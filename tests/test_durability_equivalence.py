@@ -38,19 +38,15 @@ def builder():
     return _load("build_durability_table")
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def records(probe):
-    return list(iter_compacted(probe.COMPACT))
+    """One pass over the committed file. A list of all the parsed records needs about 1 GB."""
+    return iter_compacted(probe.COMPACT)
 
 
 @pytest.fixture(scope="module")
-def firms(probe, records):
-    # `load_firms` reads the same committed file; hand it the parsed records so the module
-    # decompresses it once. `build_firm` does not mutate a record.
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(probe, "iter_compacted",
-                   lambda path: iter(records) if path == probe.COMPACT else iter_compacted(path))
-        return probe.load_firms()
+def firms(probe):
+    return probe.load_firms()
 
 
 @pytest.fixture(scope="module")
@@ -140,10 +136,13 @@ def test_the_reproduction_gate_population_did_not_move(records):
     # The digests above do not reach `comparison_panel` / `comparison_count`: they read the
     # foreign annual forms, which are no firm to the study. gates.json holds their counts.
     gates = json.loads((RAW / "gates.json").read_text())
-    panels = [ds.comparison_panel(rec) for rec in records]
+    panels, dropped = [], []
+    for rec in records:
+        panels.append(ds.comparison_panel(rec))
+        dropped.append(durability.count_filed_before_period_end(rec))
+    assert panels
     got = {y: ds.comparison_count(panels, int(y)) for y in gates["comparison_counts"]}
     assert got == gates["comparison_counts"]
-    dropped = [durability.count_filed_before_period_end(rec) for rec in records]
     assert gates["facts_filed_before_period_end"] == {
         "filers": sum(1 for n in dropped if n), "rows": sum(dropped)}
 
