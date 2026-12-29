@@ -42,6 +42,7 @@ TELEGRAM_CHAT_ID=987654321            # your chat id (see below)
 | `/deep tsla` | Full research, up to 3 stocks (several minutes): one chat message, then the HTML report. |
 | `/screen nvda, lmt, msft` | Quick score in seconds: a score table, then the HTML report. |
 | `/ideas` | Stock ideas on a schedule: `on`, `off`, `daily`, `weekly`, a number of days, or `now`. |
+| `/market` | The 12 numbers of `shortlist-world`, their dates, the change in a month and a year, and what a rise or a fall usually means. Only in the private chat of the owner. |
 | `/recent`, `/recent nke` | Opens a saved `/deep` report again, with no new work. |
 | `/status` | Research ready or paused, the requests that run or wait, and a used-up analyst data limit. |
 | `/explain 13d` | Plain-English definition of a term, gate or flag appearing in these reports. |

@@ -101,21 +101,19 @@ backtest panel, so it needs a new measurement of the affected legs.
 # 12. Daily economic and market numbers (2026-12-29)
 
 **Where this stands.** The goal is a fuller `/deep` analysis that includes the wider economy. `shortlist-world` collects 12
-numbers each day (#375), and alerts report a source that changes its format (#376). No report shows the numbers yet. An
-independent review said to keep them apart from the single-stock call, because they explain a business better than they
-predict a price. The review also found faults in the value estimate, now corrected: loss years (#377), and a safety gap for a
-buy (#378, `docs/audits/2026-12-25-deep-decision-prereg.md` → Amendments).
+numbers each day (#375), and alerts report a source that changes its format (#376). `/market` shows them. If the owner does
+not use it, remove the page and the job. An independent review said to keep them apart from the single-stock call, because
+they explain a business better than they predict a price. The review also found faults in the value estimate, now corrected:
+loss years (#377), and a safety gap for a buy (#378, `docs/audits/2026-12-25-deep-decision-prereg.md` → Amendments).
 
 In this order:
 
-1. **A market page.** One bot command that shows the 12 numbers, their dates and what changed. No model call, and no effect on
-   a call. If it is not useful, remove the job. Status: suggested as the next step; needs a short design and the owner's approval.
-2. **Alerts for a changed source: two gaps.** The owner asked for these alerts in the whole bot. Some `/deep` text sources
+1. **Alerts for a changed source: two gaps.** The owner asked for these alerts in the whole bot. Some `/deep` text sources
    (such as news headlines and filing text) and the idea feed have no check yet. Status: not started.
-3. **Oil arithmetic in the value estimate.** Only for a stock whose filing gives an oil sensitivity in numbers (CVX: 1 of 37
+2. **Oil arithmetic in the value estimate.** Only for a stock whose filing gives an oil sensitivity in numbers (CVX: 1 of 37
    briefs). At least, the report can say that the value depends on the oil price. Status: not approved; needs a dated
    amendment to the decision pre-registration.
-4. **The FRED day cache** (`data/macro.py`). One section of the FRED terms forbids storing the data, another permits a personal
+3. **The FRED day cache** (`data/macro.py`). One section of the FRED terms forbids storing the data, another permits a personal
    copy. Move to the original publishers, as `world/` does, or ask the St. Louis Fed. Status: waits for the owner.
 
 **Not now:** a weekly summary by the model, more numbers, more industries, and our own study of industry effects. Look at them

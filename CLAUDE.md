@@ -104,7 +104,7 @@ this file are relative to `src/shortlist/`.
 | Hidden EPS forecast panel (`shortlist-forecast`) | `docs/audits/2026-12-15-hidden-forecast-prereg.md` |
 | Telegram bot (`shortlist-bot`) | `docs/TELEGRAM.md` |
 | Idea feed (`/ideas`) | `docs/TELEGRAM.md` → The idea feed; the reasons are in `docs/audits/2026-12-28-idea-feed.md` |
-| Daily economic and market numbers (`shortlist-world`) | the `world/*.py` docstrings; nothing reads the numbers yet |
+| Daily economic and market numbers (`shortlist-world`) | the `world/*.py` docstrings; only `/market` (`bot/market_chat.py`) shows the numbers |
 | Deploy | `deploy/README.md` |
 | Open work; ideas and literature | `TODO.md`; `docs/ROADMAP.md` |
 

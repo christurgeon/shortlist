@@ -229,6 +229,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-29 | `2026-12-29-market-page-sources.md` — the research behind the explanations on `/market`. Display text only | evidence |
 | 2026-12-29 | `2026-12-29-estimate-first-prereg.md` — does the final `/deep` call change less on identical evidence when the prompt asks for the estimate before the stance? Six names, 4 repeats, stability only. No: rule (a) failed, the old prompt stays | pre-registration + verdict |
 | 2026-12-28 | `2026-12-28-idea-feed.md` — sources and rules of the `/ideas` feed | design + evidence |
 | 2026-12-25 | `2026-12-25-pit-price-universe-verdict.md` — `risk` and `momentum` on ~6,600 names that include 2,144 later-dead ones, 2017-09 to 2026-10. Both inconclusive; survivors alone understate `risk` | verdict |
