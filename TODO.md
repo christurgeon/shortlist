@@ -106,6 +106,14 @@ not use it, remove the page and the job. An independent review said to keep them
 they explain a business better than they predict a price. The review also found faults in the value estimate, now corrected:
 loss years (#377), and a safety gap for a buy (#378, `docs/audits/2026-12-25-deep-decision-prereg.md` → Amendments).
 
+**Check first in the next session,** then delete this list:
+
+- The snapshot run of 2026-12-29 at 21:30 UTC worked. It was the first run after two restarts of the server that day.
+- The first automatic `shortlist-world` run, 2026-12-29 at 22:35 UTC, worked: the logs, `shortlist-world status` and the source
+  alerts. The numbers saved before it came from a run by hand.
+- `/opt/shortlist` has the newest `main`, and `/market` answers in the private chat.
+- About the end of January 2027: ask the owner if they use `/market`.
+
 In this order:
 
 1. **Alerts for a changed source: two gaps.** Some `/deep` text sources and the idea feed have no check yet. "Broken" means
