@@ -69,6 +69,13 @@ def test_the_base_is_the_latest_fcf_only_outside_the_ratio():
     assert _attach(PLAN, _card((20e6, 30e6, 30e6))).fcf_is_latest is False
 
 
+def test_a_loss_year_puts_the_mean_in_the_plan():
+    p = _attach(PLAN, _card((60e6, -10e6, 40e6)))
+    assert (p.fcf_base, p.fcf_is_latest, p.fcf_is_mean) == (30e6, False, True)
+    assert "the average of the last years, which include a year without" in tp.lines(p, "BUY")[4]
+    assert tp.from_record(dataclasses.asdict(p)) == p
+
+
 @pytest.mark.parametrize("plan, reason", [
     (None, tp.NO_NUMBERS), ("text", tp.NO_NUMBERS), ([], tp.NO_NUMBERS), ({}, tp.NO_NUMBERS),
     (_with(bear=None), tp.NO_NUMBERS), (_with(bear="5%"), tp.NO_NUMBERS),
@@ -96,7 +103,8 @@ def test_the_range_limits_and_equal_assumptions_are_accepted():
     (_card(mcap=None), tp.NO_PRICE), (_card(mcap=0.0), tp.NO_PRICE),
     (_card(fcf=(-1e6, None)), tp.NO_FCF), (_card(fcf=(None, None)), tp.NO_FCF_DATA),
     (_card(fcf=()), tp.NO_FCF_DATA), (_card(fcf=(-1e6, 30e6)), tp.LATEST_NOT_POSITIVE),
-    (_card(fcf=(0.0, 30e6)), tp.LATEST_NOT_POSITIVE), (None, None)])
+    (_card(fcf=(0.0, 30e6)), tp.LATEST_NOT_POSITIVE),
+    (_card(fcf=(30e6, -40e6)), tp.TOTAL_NOT_POSITIVE), (None, None)])
 def test_abstains_on_the_card(card, reason):
     if card is None:
         call = ScreeningCall(stance="BUY")
@@ -256,7 +264,7 @@ def test_the_plan_and_the_base_rate_are_not_filing_text():
 def test_the_prompt_names_the_base_that_the_code_uses():
     from shortlist.research.prompt_text import PLAN_SYSTEM_ADDENDUM
     assert "starts from the latest FCF when" in PLAN_SYSTEM_ADDENDUM
-    assert "from the median FCF base in that line otherwise" in PLAN_SYSTEM_ADDENDUM
+    assert "from the FCF base that the line names otherwise" in PLAN_SYSTEM_ADDENDUM
 
 
 def test_a_plan_beside_the_call_is_read_and_the_one_inside_wins():

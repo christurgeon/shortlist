@@ -282,10 +282,14 @@ def _price_implied_line(card, m, cfg: Optional[dict]) -> str:
     what an owner can take out of a bank, an insurer or a REIT, so those get none."""
     if getattr(card, "sic_bucket", None) in expectations.MASKED_BUCKETS:
         return ""
-    ig = reverse_dcf.implied_growth(
-        reverse_dcf.fcf_column(getattr(m, "financial_series", None)),
-        getattr(m, "market_cap", None), cfg)
+    series = getattr(m, "financial_series", None)
+    fcf, years = reverse_dcf.fcf_column(series), reverse_dcf.year_column(series)
+    ig = reverse_dcf.implied_growth(fcf, getattr(m, "market_cap", None), cfg, years)
     if ig is None:
+        base = reverse_dcf.fcf_base(fcf, cfg, years) if reverse_dcf.terms(cfg) else None
+        if base is not None and base.losses and base.amount <= 0:
+            return (f"Price-implied FCF growth: not given. The FCF of the last {base.n_years} years is not "
+                    "positive in total, so there is no base for a value.")
         return ""
     return reverse_dcf.format_line(ig, expectations.card_base_rate(card))
 

@@ -112,7 +112,9 @@ quote-verification haystack, so a computed value can never pass itself off as a 
 - **Price-implied FCF growth** (`research/reverse_dcf.py`): the constant yearly FCF growth for
   `years`, then `terminal_growth`, that makes the present value equal to the market cap, at
   `discount_rate` and at `second_discount_rate`. The FCF base is the median of the last
-  `base_years` positive years. When the latest FCF is positive and differs from that base by more
+  `base_years` positive years. When the latest year is positive and one of the newest `base_years` years is not, the
+  base is the mean of those years, and the latest FCF is never the base; a mean that is not positive gives no rate. The line
+  names the years. Otherwise, when the latest FCF is positive and differs from that base by more
   than a factor of `run_rate_flag_ratio`, up or down, the line also gives the rates on the latest
   FCF. When the latest FCF is not positive, the line says so. A result outside -50% to +100% prints as
   "below -50%" or "over 100%". The line ends with the base rate of
@@ -528,7 +530,8 @@ industry points and the news.
   An answer without a valid stance or without one "wrong if" item is refused. Code does **not** check that a
   source supports the point.
 - **What bounds it.** `guards.py:apply_guards`, then the trade plan on the decision's own growth
-  assumptions. One more rule: a buy above the plan's own base value becomes HOLD.
+  assumptions. Two more rules: a buy above the plan's own base value becomes HOLD, and so does a buy when the
+  latest FCF is positive but the FCF of the last `base_years` years is not positive in total.
 - **What it is not.** Not a score, gate or flag. The prompt, the screening call and the brief's cache key are identical
   with the section on or off.
 - **Storage.** A `<key>.decision.json` file beside the brief, with all the evidence, and a marked block above the
@@ -545,7 +548,8 @@ assumption for 10-year FCF growth, a reason for each, and one review event.
 `research/trade_plan.py` computes the value per share of each: the price times present value ÷
 market cap, at `research.reverse_dcf.discount_rate`, with the same formula as the price-implied
 growth line. The FCF base is the latest FCF when it differs from the median by more than a factor
-of `run_rate_flag_ratio`, up or down, else the median.
+of `run_rate_flag_ratio`, up or down, else the median. With a loss year among the newest years it is
+their mean (see the price-implied growth line).
 
 - **Shown** for a final BUY or STRONG_BUY only, in the markdown brief and the Telegram report: the
   loss case (the bear value against the price), "buy below" (the base value), the bull value, and
@@ -554,7 +558,7 @@ of `run_rate_flag_ratio`, up or down, else the median.
   the price is above "buy below", the brief says so. A rule that uses it to change a stance needs
   its own pre-registration.
 - **Abstention.** No values for banks, insurers and REITs, without a price, a market cap or a
-  positive FCF year, when the latest FCF is not positive, or when the assumptions are missing, not numbers, not in percent, out of order
+  positive FCF year, when the latest FCF or the mean base is not positive, or when the assumptions are missing, not numbers, not in percent, out of order
   or outside -50% to +60%. The brief gives the reason. A bad plan never costs the brief.
 - **Not filing text.** The assumptions and the values never enter the haystack. Code checks the
   arithmetic, not the assumptions.

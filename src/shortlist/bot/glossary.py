@@ -386,9 +386,10 @@ GLOSSARY: list[Entry] = [
           "The constant yearly free-cash-flow growth that today's price needs "
           "for 10 years, with 3% a year after that: a two-stage reverse DCF, "
           "solved so that the present value equals the market cap. The "
-          "discount rate is an assumption shown with the number. The cash "
-          "flow base is the median of the last positive years; 'latest FCF "
-          "above/below base' adds the rate on the latest year. Past growth over a "
+          "discount rate is an assumption shown with the number. The base is "
+          "the median of the last positive years, or the 3-year average "
+          "with a loss year; 'latest FCF above/below base' adds the rate "
+          "on the latest year. Past growth over a "
           "few years does not show that growth will last 10 years, and a high "
           "rate alone does not show overvaluation. The range is -50% to 100%. "
           "Research-only context, never scored."),

@@ -621,6 +621,17 @@ def test_quant_context_includes_reverse_dcf_line():
     assert "Price-implied FCF growth:" in out
 
 
+def test_the_line_names_the_loss_years_or_says_why_there_is_no_rate():
+    from shortlist.research.prompt import _quant_context
+    card = _dcf_card()
+    for fcf, text in (((90e6, -30e6, 30e6), "mean of the last 3 years (FY2025, FY2024, FY2023), $30M"),
+                      ((90e6, -300e6, 30e6), "Price-implied FCF growth: not given.")):
+        card.metrics.financial_series = [{"fiscal_year": 2025 - i, "free_cash_flow": f}
+                                         for i, f in enumerate(fcf)]
+        assert text in _quant_context(card, "", _RDCFG)
+        assert "not given" not in _quant_context(card, "", {**_RDCFG, "enabled": False})
+
+
 def test_quant_context_omits_reverse_dcf_when_disabled():
     from shortlist.research.prompt import _quant_context
     out = _quant_context(_dcf_card(), "", {"enabled": False})

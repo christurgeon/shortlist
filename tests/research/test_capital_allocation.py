@@ -284,6 +284,13 @@ def test_a_weak_year_stays_in_the_base():
     assert "17.0% a year on reported free cash flow, 29.1% after stock pay" in line
 
 
+def test_a_loss_year_uses_the_mean_of_the_same_years():
+    line = _pay(_pay_card([90, -20, 20], [3, 3, 3], cap=1000))[-1]
+    assert "Base: mean of FY2023, FY2024 and FY2025." in line
+    assert _pay(_pay_card([10, -50, 20], [1, 1, 1]))[-1] == (
+        NO_RATE + "free cash flow was not positive over the last 3 years in total).")
+
+
 def test_latest_year_negative_after_stock_pay():
     assert _pay(_pay_card([10, 9, 9], [11, 1, 1]))[-1] == (
         NO_RATE + "free cash flow after stock pay was not positive in the latest year).")
@@ -344,7 +351,7 @@ def test_a_latest_year_far_below_the_base_after_stock_pay_is_stated():
 
 
 def test_one_positive_year_is_named_alone():
-    line = _pay(_pay_card([10, -9, -9], [1, 1, 1], cap=200))[-1]
+    line = _pay(_pay_card([10, None, None], [1, 1, 1], cap=200))[-1]
     assert "Base: FY2025." in line
 
 

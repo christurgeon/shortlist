@@ -27,6 +27,7 @@ NO_PRICE = "the price or the market cap is missing"
 NO_FCF_DATA = "the data has no free cash flow for this company"
 NO_FCF = "there is no positive free cash flow to use as a base"
 LATEST_NOT_POSITIVE = "the latest free cash flow in the data is not positive"
+TOTAL_NOT_POSITIVE = "the free cash flow of the last years is not positive in total"
 NO_NUMBERS = "the model did not give three growth assumptions as numbers"
 NOT_PERCENT = "the model's growth assumptions are not in percent"
 OUT_OF_RANGE = "a growth assumption is outside -50% to +60% a year"
@@ -93,8 +94,9 @@ def _compute(plan: TradePlan, card, cfg: dict, terms: reverse_dcf.Terms) -> str:
     if base is None:
         return NO_FCF
     if base.run_rate is None:
-        return LATEST_NOT_POSITIVE
+        return LATEST_NOT_POSITIVE if base.latest <= 0 else TOTAL_NOT_POSITIVE
     plan.fcf_base, plan.fcf_is_latest = base.run_rate, base.use_latest
+    plan.fcf_is_mean = bool(base.losses)
     fault = _assumption_fault(plan)
     if fault:
         return fault
@@ -145,6 +147,7 @@ def from_record(raw: Any) -> Optional[TradePlan]:
         review_by=str(raw.get("review_by") or ""),
         not_shown=str(raw.get("not_shown") or ""),
         fcf_is_latest=raw.get("fcf_is_latest") is True,
+        fcf_is_mean=raw.get("fcf_is_mean") is True,
         years=int(finite_number(raw.get("years")) or 0))
     for name in _CASES:
         item = raw.get(name)
@@ -189,7 +192,9 @@ def lines(plan: Optional[TradePlan], stance: str) -> list[str]:
     change = bear.value / price - 1
     side = "above" if change > 0 else "below"
     verdict = ('is above "buy below"' if price > base.value else 'is not above "buy below"')
-    source = "the latest year with data" if plan.fcf_is_latest else "the median of the last positive years"
+    source = ("the average of the last years, which include a year without positive cash flow"
+              if plan.fcf_is_mean else "the latest year with data" if plan.fcf_is_latest
+              else "the median of the last positive years")
     return [
         f"Loss case: {_usd(bear.value)} a share, {abs(change):.0%} {side} the price of "
         f"{_usd(price)}. {_case_text(bear.growth, bear.reason, plan.years)}",

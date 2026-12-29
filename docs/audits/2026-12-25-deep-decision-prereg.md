@@ -62,6 +62,13 @@ because of an interim result. A change for another reason needs a dated amendmen
 - **2026-12-25, before any decision had a forward return.** After a share split, the last-year P/E, the usual P/E, and the EPS and
   share rows were on the old share basis. They are now restated. The SNDK decision of this date saw a P/E of 1.19, and not 9.5.
   It stays in the population. The prompt instructions, the guards and the pass rules do not change.
+- **2026-12-29, before any decision had a forward return: loss years in the FCF base.** The base was the median of the last 3
+  *positive* years, so a loss year disappeared. For SNDK (FCF $11,494M, -$120M, -$475M), one peak year became the base. When the latest
+  year is positive and one of the last 3 is not, the base is now the mean of the 3 years. If that mean is not positive, there is no
+  plan, and a buy becomes HOLD. The line names the years in the base, and the prompt tells the model not to count a change
+  that the base already contains (seen in the CVX bear case). This corrects arithmetic; no return was read. In a replay of the saved
+  decisions, only SNDK and WDC get a new base. The fault was found by a look at SNDK and CVX, so they are not
+  independent evidence. Past calls stay in the population, and the pass rules do not change.
 
 ## Known limits
 

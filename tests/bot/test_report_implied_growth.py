@@ -57,6 +57,11 @@ def test_cell_says_on_which_side_of_the_base_the_latest_fcf_is():
     assert " · latest FCF below base: " in _text(_metrics([4e9, 9e9, 8e9]))
 
 
+def test_cell_says_that_the_base_is_an_average_with_a_loss_year():
+    text = _text(_metrics([20e9, -5e9, 9e9]))
+    assert text.endswith(" · base: 3-yr average with a loss year") and "latest FCF" not in text
+
+
 def test_cell_abstains_when_disabled_or_unconfigured():
     m = _metrics([10e9, 9e9, 8e9], revenue_cagr=0.06)
     assert _text(m, cfg={**_CFG, "enabled": False}) is None
