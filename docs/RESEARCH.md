@@ -530,8 +530,10 @@ industry points and the news.
   An answer without a valid stance or without one "wrong if" item is refused. Code does **not** check that a
   source supports the point.
 - **What bounds it.** `guards.py:apply_guards`, then the trade plan on the decision's own growth
-  assumptions. Two more rules: a buy above the plan's own base value becomes HOLD, and so does a buy when the
-  latest FCF is positive but the FCF of the last `base_years` years is not positive in total.
+  assumptions. Then the value rule: a buy becomes HOLD when the base value is less than 1.25 times the price
+  (`MIN_VALUE_RATIO`), and when there is no computed value. Banks, insurers and REITs are the exception to the second part,
+  because FCF does not measure them. The rule can only stop a buy. The ratio is not in the prompt, so that the model cannot
+  fit its growth to it. It is a judgment, not a measured value.
 - **What it is not.** Not a score, gate or flag. The prompt, the screening call and the brief's cache key are identical
   with the section on or off.
 - **Storage.** A `<key>.decision.json` file beside the brief, with all the evidence, and a marked block above the
@@ -552,11 +554,11 @@ of `run_rate_flag_ratio`, up or down, else the median. With a loss year among th
 their mean (see the price-implied growth line).
 
 - **Shown** for a final BUY or STRONG_BUY only, in the markdown brief and the Telegram report: the
-  loss case (the bear value against the price), "buy below" (the base value), the bull value, and
+  loss case (the bear value against the price), "buy below" (the base value; in the decision, the base value ÷ 1.25), the bull value, and
   "review by" (6 months after the call, or the event if it is earlier).
-- **Not a guard.** It runs after the guards and changes neither the stance nor the conviction. If
-  the price is above "buy below", the brief says so. A rule that uses it to change a stance needs
-  its own pre-registration.
+- **Not a guard for the screening call.** It runs after the guards and changes neither the stance nor the
+  conviction. If the price is above "buy below", the brief says so. Only the decision section has a rule that uses the
+  plan to change a stance. A new rule needs its own pre-registration.
 - **Abstention.** No values for banks, insurers and REITs, without a price, a market cap or a
   positive FCF year, when the latest FCF or the mean base is not positive, or when the assumptions are missing, not numbers, not in percent, out of order
   or outside -50% to +60%. The brief gives the reason. A bad plan never costs the brief.

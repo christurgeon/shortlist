@@ -40,6 +40,19 @@ def test_a_buy_above_its_own_plan_says_so():
     assert "the plan itself does not support a buy now" in _html(_record(base=90.0))
 
 
+def _gap_record(stance, price=100.0, base=150.0):
+    rec = _record(stance, price, base)
+    rec["screening_call"]["plan"]["buy_below"] = base / 1.25
+    return rec
+
+
+def test_the_card_shows_buy_below_with_the_safety_gap():
+    html = _html(_gap_record("BUY"))
+    assert "(buy below)" not in html and "As expected" in html and "$150.00" in html
+    assert "The price is not above the “buy below” value. That value is $120.00" in html
+    assert "the plan itself does not support a buy now" in _html(_gap_record("BUY"), price=130.0)
+
+
 def test_the_verdict_uses_the_price_now_not_the_price_at_the_call():
     html = _html(_record(), price=160.0)
     assert "The price was $100.00 at the call." in html and "Price $160.00" in html

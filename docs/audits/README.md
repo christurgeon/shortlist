@@ -131,8 +131,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   wider list can support a HIGH conviction, so it is a change to the buy verdict. Each dropped entry
   is logged. Reopen: a pre-registered forward test on `shortlist-calls`.
 - **screening-call-value-rule** — declined (2026-12-25): no rule turns a screening-call BUY into a HOLD
-  when the price is above the plan's bull value. The decision already does this at the lower base
-  value, and a second rule would change the call it is measured against. Reopen: the verdict of
+  when the price is above the plan's bull value. The decision already does this at a
+  lower limit, and a second rule would change the call it is measured against. Reopen: the verdict of
   the decision test. → `2026-12-25-deep-decision-prereg.md`
 
 ### Data layer and extraction
@@ -225,6 +225,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-29 | `2026-12-29-estimate-first-prereg.md` — does the final `/deep` call change less on identical evidence when the prompt asks for the estimate before the stance? Six names, 4 repeats, stability only | pre-registration |
 | 2026-12-28 | `2026-12-28-idea-feed.md` — sources and rules of the `/ideas` feed | design + evidence |
 | 2026-12-25 | `2026-12-25-pit-price-universe-verdict.md` — `risk` and `momentum` on ~6,600 names that include 2,144 later-dead ones, 2017-09 to 2026-10. Both inconclusive; survivors alone understate `risk` | verdict |
 | 2026-12-25 | `2026-12-25-value-pe-prereg.md` — should `pe_vs_history` use the EPS of the last 12 months and not of the last fiscal year? Paired rank IC on both universes, one run. No rule passed; the score does not change | pre-registration + verdict |

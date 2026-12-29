@@ -148,6 +148,7 @@ def from_record(raw: Any) -> Optional[TradePlan]:
         not_shown=str(raw.get("not_shown") or ""),
         fcf_is_latest=raw.get("fcf_is_latest") is True,
         fcf_is_mean=raw.get("fcf_is_mean") is True,
+        buy_below=finite_number(raw.get("buy_below")),
         years=int(finite_number(raw.get("years")) or 0))
     for name in _CASES:
         item = raw.get(name)
@@ -182,23 +183,25 @@ def lines(plan: Optional[TradePlan], stance: str) -> list[str]:
     stance is a buy, and [] for a record without a plan."""
     if plan is None or stance not in SHOWN_FOR:
         return []
-    price, bear, base, bull = plan.price, plan.bear, plan.base, plan.bull
+    price, bear, base, bull, limit = plan.price, plan.bear, plan.base, plan.bull, plan.buy_limit
     if (plan.not_shown or not price or plan.fcf_base is None
             or plan.discount_rate is None or plan.terminal_growth is None
             or bear.growth is None or bear.value is None
-            or base.growth is None or base.value is None
+            or base.growth is None or base.value is None or limit is None
             or bull.growth is None or bull.value is None):
         return [f"No trade plan: {plan.not_shown or FAILED}."]
     change = bear.value / price - 1
     side = "above" if change > 0 else "below"
-    verdict = ('is above "buy below"' if price > base.value else 'is not above "buy below"')
+    verdict = ('is above "buy below"' if price > limit else 'is not above "buy below"')
+    gap = (f", which is the base value of {_usd(base.value)} less a safety gap"
+           if plan.buy_below is not None else "")
     source = ("the average of the last years, which include a year without positive cash flow"
               if plan.fcf_is_mean else "the latest year with data" if plan.fcf_is_latest
               else "the median of the last positive years")
     return [
         f"Loss case: {_usd(bear.value)} a share, {abs(change):.0%} {side} the price of "
         f"{_usd(price)}. {_case_text(bear.growth, bear.reason, plan.years)}",
-        f"Buy below: {_usd(base.value)} a share. The price of {_usd(price)} {verdict}. "
+        f"Buy below: {_usd(limit)} a share{gap}. The price of {_usd(price)} {verdict}. "
         f"{_case_text(base.growth, base.reason, plan.years)}",
         f"Bull value: {_usd(bull.value)} a share. {_case_text(bull.growth, bull.reason, plan.years)}",
         _review_text(plan),

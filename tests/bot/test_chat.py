@@ -211,7 +211,7 @@ def _filings_only(stance="BUY", **over):
 
 
 def test_a_buy_above_its_own_buy_below_value_says_so():
-    plan = SimpleNamespace(price=100.0, base=SimpleNamespace(value=70.0))
+    plan = SimpleNamespace(price=100.0, buy_limit=70.0)
     def seen(stance, price):
         ld = _nke(_filings_only(stance, call_plan_values=plan), metrics=MetricsVM(price=price))
         return _visible(chat.deep_message(report_vm([ld]), {}, None).html)

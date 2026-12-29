@@ -13,11 +13,12 @@ from shortlist.backtest import calls as C
 from shortlist.bot.glossary import lookup
 from shortlist.bot.report.html import HtmlBuilder
 from shortlist.bot.report.sections import _Calls, _Research, _Stock
-from shortlist.bot.report.viewmodel import _assessment_vm
+from shortlist.bot.report.viewmodel import MetricsVM, _assessment_vm
 from shortlist.models import ScoreCard, StockMetrics
-from shortlist.research import cachekey, decision, industry
+from shortlist.research import cachekey, decision, industry, trade_plan
 from shortlist.research.claude_cli import CliResult
 from shortlist.research.consensus import ConsensusRow, ConsensusSection
+from shortlist.research.expectations import MASKED_BUCKETS
 from shortlist.research.industry import GuidanceRow, IndustryPoint, IndustrySection
 from shortlist.research.models import (FilingBundle, FilingText, Finding, Moat,
                                        QualitativeAssessment, ScreeningCall, Thesis)
@@ -29,7 +30,7 @@ RDCF = {"enabled": True, "discount_rate": 0.10, "years": 10, "terminal_growth": 
         "base_years": 3, "run_rate_flag_ratio": 1.5}
 
 
-def _card(price=50.0, gates=(), confidence=0.9):
+def _card(price=40.0, gates=(), confidence=0.9):
     m = StockMetrics(ticker="INTU", name="Intuit", price=price, market_cap=price * 100.0,
                      financial_series=[{"free_cash_flow": 300.0}] * 3)
     return ScoreCard("INTU", 70.0, *[None] * 7, metrics=m, gates=list(gates),
@@ -138,7 +139,7 @@ def test_same_evidence_is_not_decided_again_and_new_evidence_is(tmp_path, monkey
     runner = Runner(_answer())
     r = _run(tmp_path, monkeypatch, runner)
     before = _md(r)
-    _run(tmp_path, monkeypatch, runner, card=_card(price=50.5))   # a live price move is not evidence
+    _run(tmp_path, monkeypatch, runner, card=_card(price=40.2))   # a live price move is not evidence
     assert len(runner.prompts) == 1 and _md(r) == before
     section = IndustrySection(industry.SHOWN, points=[IndustryPoint("ADP", "demand", "Weak.", "q")])
     Path(r.brief_path).with_suffix(".industry.json").write_text(json.dumps(dataclasses.asdict(section)))
@@ -200,12 +201,62 @@ def _decide(card, tmp_path, **kw):
                            now=datetime(2026, 12, 25, tzinfo=timezone.utc))
 
 
+def _at_ratio(tmp_path, ratio):
+    """A decision whose base value is `ratio` times the price."""
+    value = _decide(_card(price=50.0), tmp_path).call.plan.base.value
+    return _decide(_card(price=value / ratio), tmp_path)
+
+
+def test_a_buy_needs_the_safety_gap(tmp_path):
+    near = _at_ratio(tmp_path, 1.249)
+    assert near.call.plan.base.value > near.call.plan.price > near.call.plan.buy_below
+    assert (near.call.stance, near.value_clamped, near.call.clamp_note) == ("HOLD", True, decision.VALUE_NOTE)
+    enough = _at_ratio(tmp_path, 1.251)
+    assert (enough.call.stance, enough.value_clamped) == ("BUY", False)
+    plan = enough.call.plan
+    assert plan.buy_below == pytest.approx(plan.base.value / 1.25) and plan.price < plan.buy_below
+    values = dict(decision.details(enough))["Values"]
+    assert values[1].startswith(f"Buy below: ${plan.buy_below:,.2f} a share, which is the base value of ")
+    assert 'is not above "buy below"' in values[1]
+
+
+def test_the_ratio_is_not_in_the_prompt():
+    assert "1.25" not in decision.SYSTEM_PROMPT and "25%" not in decision.SYSTEM_PROMPT
+
+
+def test_a_hold_stays_a_hold_when_the_value_is_high(tmp_path):
+    s = _decide(_card(price=10.0), tmp_path, stance="HOLD")
+    assert (s.call.stance, s.value_clamped, s.call.stance_clamped) == ("HOLD", False, False)
+
+
+@pytest.mark.parametrize("plan, reason", [
+    ({}, trade_plan.NO_NUMBERS), (None, trade_plan.NO_NUMBERS),
+    ({c: {"fcf_growth_pct": 0.05} for c in ("bear", "base", "bull")}, trade_plan.NOT_PERCENT)])
+def test_a_buy_without_a_computed_value_becomes_hold(tmp_path, plan, reason):
+    s = _decide(_card(), tmp_path, plan=plan)
+    assert (s.call.stance, s.value_clamped, s.call.clamp_note) == ("HOLD", True, reason)
+
+
+def test_a_buy_without_a_price_becomes_hold(tmp_path):
+    card = _card()
+    card.metrics.price = None
+    s = _decide(card, tmp_path)
+    assert (s.call.stance, s.call.clamp_note) == ("HOLD", trade_plan.NO_PRICE)
+
+
+def test_a_bank_can_stay_a_buy_without_a_value(tmp_path):
+    card = _card()
+    card.sic_bucket = sorted(MASKED_BUCKETS)[0]
+    s = _decide(card, tmp_path)
+    assert (s.call.stance, s.value_clamped, s.call.plan.not_shown) == ("BUY", False, trade_plan.SECTOR)
+
+
 def test_a_buy_above_its_own_base_value_becomes_hold(tmp_path):
     s = _decide(_card(price=90.0), tmp_path)
     assert s.call.plan.base.value < 90.0
     assert (s.call.stance, s.call.model_stance, s.call.conviction) == ("HOLD", "BUY", "MEDIUM")
     assert s.value_clamped and "A rule replaced the model's Buy" in dict(decision.details(s))["Why"][0]
-    cheap = _decide(_card(price=50.0), tmp_path)
+    cheap = _decide(_card(price=40.0), tmp_path)
     assert cheap.call.plan.base.value > 50.0
     assert (cheap.call.stance, cheap.value_clamped) == ("BUY", False)
 
@@ -273,6 +324,16 @@ def test_the_price_line_uses_the_plan_of_the_decision(tmp_path, monkeypatch):
     html = _Stock().render_html(vm, HtmlBuilder())
     card = html[html.index("What could the stock be worth?"):html.index("The numbers")]
     assert f"${plan.base.value:,.2f}" in card and "As expected" in card
+
+
+def test_a_hold_inside_the_gap_gives_the_price_that_a_buy_needs(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, Runner(_answer()), card=_card(price=45.0))
+    rec = _record_json(r.brief_path)
+    limit = rec["decision"]["call"]["plan"]["buy_below"]
+    assert rec["decision"]["call"]["stance"] == "HOLD" and limit < 45.0
+    vm = report_vm([leader_vm(assessment=_assessment_vm(rec), metrics=MetricsVM(price=45.0))], session=TODAY)
+    html = _Stock().render_html(vm, HtmlBuilder())
+    assert f"the gap is too small. A buy needs a price of ${limit:,.2f} or less." in html
 
 
 def test_a_rule_that_replaced_the_stance_leads_with_the_rule(tmp_path, monkeypatch):
