@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import re
 import sys
 import time
 from collections import Counter
@@ -15,6 +14,7 @@ from typing import Any
 from ..env import redact_secrets
 from . import leads, settings
 from .leads import Beat, Interest, LeadError, Quote
+from .sale_check import SaleCheckError, being_sold
 
 _BATCH = 5                  # stocks scored at one time: limits the memory
 _BATCH_GAP_S = 45.0         # about 8 Finnhub calls a stock, and 60 a minute are allowed
@@ -28,18 +28,6 @@ _EXCHANGES = frozenset({"NYSE", "Nasdaq"})
 # Filings about the sale of the company: the price then follows the offer.
 _DEAL_FORMS = frozenset({"DEFM14A", "PREM14A", "DEFM14C", "PREM14C", "SC TO-T", "SC 14D9", "SC 13E3"})
 _OFFER_FORMS = frozenset({"SC TO-T", "SC 13E3"})     # the buyer has them in its list too
-# {n} is the first word of the company name. A purchase of shares or of one unit is not a sale of the company.
-_DEAL_NEWS = "|".join((
-    r"\b{n}s?\b.{{0,25}}\bto be (acquired|bought|taken private)\b",
-    r"\b{n}s?\b.{{0,25}}\b(go(es|ing)?[- ]private|taken private|sell itself)\b",
-    r"\b{n}s?\b.{{0,50}}\b(takeover|buyout|acquisition)\b.{{0,20}}\b(by|from)\b",
-    r"\btak(e|es|ing) {n}\b.{{0,20}}\bprivate\b",
-    r"\b(acquires?|acquiring|buyout of|takeover of|acquisition of|merger with|(agrees|deal|offer|bid|talks) to buy)"
-    r" (the )?{n}\b{whole}",
-    r"\b(buys?|buying) (the )?{n}\b{whole}.{{0,30}}(\bfor|\bin an?|\bin) (about |nearly )?\$",
-))
-_WHOLE = (r"(?!( (inc|corp|co|company|group)\b\.?)? (stakes?|shares?|stock|bonds?|debt|units?|business|brands?|division|"
-          r"assets|plants?|stores?)\b)")
 _NEWS_WAIT_S = 60           # the news use the same minute limit as the score
 # Advisory flags in the score, but reason enough not to suggest a stock that nobody asked about.
 _BAD_FLAGS = frozenset({"restatement_8k", "listing_deficiency", "late_filing", "altman_distress",
@@ -137,15 +125,6 @@ def filing_problem(sub: dict, today: date) -> str | None:
     return None
 
 
-def sale_news(headline: str, name: str) -> bool:
-    """True when the headline says that somebody buys this company."""
-    words = leads.name_words(name)
-    if not words:
-        return False
-    text = headline.replace("'", "").replace("’", "")       # as in name_words
-    return re.search(_DEAL_NEWS.format(n=re.escape(words[0]), whole=_WHOLE), text, re.I) is not None
-
-
 def _has_statements(card: Any) -> bool:
     """False when the hard filters had no financial statements to look at. The SIC code is a separate
     request, so it proves nothing about them. The cash filter does not apply to a bank."""
@@ -170,9 +149,9 @@ def score_problem(card: Any, cfg: dict, min_cap: float) -> str | None:
     return None if card.composite >= cfg["min_score"] else "a low score"
 
 
-def choose(ideas: list[Idea], n: int, check: Callable[[Idea], bool]) -> list[Idea]:
+def choose(ideas: list[Idea], n: int) -> list[Idea]:
     """At most `n`: two reasons before one, then the higher score. Each source gets a place when it has
-    a stock, and no industry comes twice. `check` is the last, costly test."""
+    a stock, and no industry comes twice."""
     order = sorted(ideas, key=lambda x: (-len(x.lead.sources), -x.card.composite))
     industries: Counter = Counter()
     huge, out, seen = 0, [], set()
@@ -185,8 +164,6 @@ def choose(ideas: list[Idea], n: int, check: Callable[[Idea], bool]) -> list[Ide
         if industries[group] >= _MAX_PER_INDUSTRY or (big and huge >= _MAX_HUGE):
             return False
         seen.add(id(idea))
-        if not check(idea):
-            return False
         industries[group] += 1
         huge += big
         out.append(idea)
@@ -263,10 +240,40 @@ def _with_filings(found: list[Lead], companies: dict[str, tuple[str, int]], toda
     return ranked
 
 
+def _without_sales(good: list[Idea], names: dict[str, str], config: dict, cfg: dict, news_fn: Callable,
+                   sale_fn: Callable, gaps: list[str]) -> tuple[list[Idea], set[str]]:
+    """(the ideas to send, the tickers that are being sold). Another stock takes the place of a sold one,
+    and only stocks that get a place are checked."""
+    sold: set[str] = set()
+    checked: set[str] = set()
+    while True:
+        picks = choose([x for x in good if x.card.ticker not in sold], cfg["max_ideas"])
+        new = [x for x in picks if x.card.ticker not in checked]
+        if not new:
+            return picks, sold
+        headlines: dict[str, list[str]] = {}
+        for idea in new:
+            ticker, section = idea.card.ticker, news_fn(idea.card, config)
+            checked.add(ticker)
+            if section.status == "unavailable":
+                gaps.append(f"the news about {ticker}")
+            headlines[ticker] = [x.headline for x in section.items]
+            idea.news = max(section.items, key=lambda x: (x.reports, x.date), default=None)
+        try:
+            found = sale_fn(headlines, names, cfg)
+        except SaleCheckError as e:
+            _log("sale check", e)
+            gaps.append(f"if the news says that somebody buys {' or '.join(t for t, x in headlines.items() if x)}")
+            continue
+        for ticker, headline in found.items():
+            _log(ticker, f"a sale of the company: {headline}")
+        sold |= set(found)
+
+
 def find(config: dict, today: date, known: set[str], progress: Callable[[str], None] = lambda _t: None, *,
          companies_fn=_companies, results_fn=leads.results, map_fn=leads.article_map,
          views_fn=leads.page_views, quotes_fn=leads.quotes, submissions_fn=_submissions,
-         screen_fn=_screen, news_fn=_news) -> Found:
+         screen_fn=_screen, news_fn=_news, sale_fn=being_sold) -> Found:
     """The ideas for today. `known` has the tickers to leave out. One lead source can fail and becomes
     a gap; without both, or without the company list or the prices, this raises LeadError."""
     cfg, out = settings(config), Found()
@@ -330,24 +337,13 @@ def find(config: dict, today: date, known: set[str], progress: Callable[[str], N
             if missing[problem]:
                 out.gaps.append(f"{what} of {missing[problem]} of {len(ranked)} stocks")
 
-    being_sold: set[str] = set()
-
-    def check(idea: Idea) -> bool:
-        section = news_fn(idea.card, config)
-        if section.status == "unavailable":
-            out.gaps.append(f"the news about {idea.card.ticker}")
-        if any(sale_news(x.headline, companies[idea.card.ticker][0]) for x in section.items):
-            _log(idea.card.ticker, "news about a sale of the company")
-            being_sold.add(idea.card.ticker)
-            return False
-        idea.news = max(section.items, key=lambda x: (x.reports, x.date), default=None)
-        return True
-
-    out.ideas = choose(good, cfg["max_ideas"], check)
+    progress("Looking for stock ideas: reading the news…")
+    out.ideas, sold = _without_sales(good, {t: n for t, (n, _) in companies.items()}, config, cfg,
+                                     news_fn, sale_fn, out.gaps)
     sent = {x.card.ticker for x in out.ideas}
     out.rows = [{"day": today.isoformat(), "ticker": x.card.ticker, "sent": x.card.ticker in sent,
                  "sources": x.lead.sources, "score": round(x.card.composite, 1),
                  "price": prices[x.card.ticker].price, "spy": prices["SPY"].price,
                  "price_day": prices["SPY"].closes[-1][0]}
-                for x in good if x.card.ticker not in being_sold]
+                for x in good if x.card.ticker not in sold]
     return out

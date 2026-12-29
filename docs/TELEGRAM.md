@@ -113,7 +113,7 @@ each lost button, except the reminder.
 
 `/ideas on` sends at most `ideas.max_ideas` stocks that can be worth a `/deep`. It is off by default. An idea is
 a lead, not a buy signal, and no test shows yet that the ideas do better than the market. One run
-makes no Claude call and no FMP call, and never starts a `/deep`.
+makes no FMP call and one small Claude call (step 5), and never starts a `/deep`.
 
 1. **Two lead sources** (`ideas/leads.py`):
    - *Results:* profit and sales were clearly above the forecast in the last `results_days` days (Finnhub),
@@ -126,8 +126,10 @@ makes no Claude call and no FMP call, and never starts a `/deep`.
 3. **The normal score** without FMP. A stock must pass the hard filters and reach `min_score`. A score without SEC
    financial statements does not count, because the hard filters did not see the numbers.
 4. **The choice:** a stock with both reasons first, then the higher score; one place for each source, one
-   stock per industry, and at most one company above $200 billion. A stock leaves the list when a headline says
-   that somebody buys the company.
+   stock per industry, and at most one company above $200 billion.
+5. **The news** (`ideas/sale_check.py`): Claude reads the headlines of the chosen stocks and says which company is
+   being sold. Such a stock leaves the list, and the next one is checked in one more call. Without a clear answer, the
+   message names the stocks that it could not check.
 
 The text comes from fixed sentences and computed numbers (`bot/idea_chat.py`). WallStreetBets talk
 is only a warning. A source that fails is named in the message, so an outage does not look like a quiet week.

@@ -11,11 +11,11 @@ from shortlist.ideas.find import (
     find,
     one_ticker,
     rank_leads,
-    sale_news,
     score_problem,
     tradable,
 )
 from shortlist.ideas.leads import Beat, Interest, LeadError, Quote
+from shortlist.ideas.sale_check import SaleCheckError
 from shortlist.models import ScoreCard, StockMetrics
 
 TODAY = date(2026, 12, 28)
@@ -100,8 +100,8 @@ def _idea(ticker, score, source="results", sic=None, cap=2e9):
     return Idea(lead, _card(ticker, score, cap=cap))
 
 
-def _names(ideas, n=3, check=lambda i: True):
-    return [i.card.ticker for i in choose(ideas, n, check)]
+def _names(ideas, n=3):
+    return [i.card.ticker for i in choose(ideas, n)]
 
 
 def test_each_source_gets_a_place():
@@ -119,16 +119,7 @@ def test_one_very_large_company():
                    _idea("C", 45, sic="3000")]) == ["A", "C"]
 
 
-def test_the_last_check_runs_once_a_stock_and_only_while_there_is_room():
-    seen = []
-    def check(idea):
-        seen.append(idea.card.ticker)
-        return idea.card.ticker != "A"
-    ideas = [_idea("A", 90, sic="1000"), _idea("B", 80, sic="2000"), _idea("C", 70, sic="3000")]
-    assert _names(ideas, 1, check) == ["B"] and seen == ["A", "B"]
-
-
-def _find(known=frozenset(), headlines=None, **over):
+def _find(known=frozenset(), headlines=None, config=CONFIG, **over):
     names = ("R1", "R2", "I1")
     news = headlines or {}
     fakes = dict(
@@ -141,8 +132,9 @@ def _find(known=frozenset(), headlines=None, **over):
         submissions_fn=lambda cik: _sub(sic=f"{cik + 1}000"),
         screen_fn=lambda tickers, config, cfg: [_card(t) for t in tickers],
         news_fn=lambda card, config: NS(status="shown", items=[NS(headline=h, date="2026-12-20", reports=n, url="")
-                                               for h, n in news.get(card.ticker, [])]))
-    return find(CONFIG, TODAY, set(known), **{**fakes, **over})
+                                               for h, n in news.get(card.ticker, [])]),
+        sale_fn=lambda headlines, names, cfg: {t: h[0] for t, h in headlines.items() if h and "acquired" in h[0]})
+    return find(config, TODAY, set(known), **{**fakes, **over})
 
 
 def test_find_from_leads_to_ideas(monkeypatch):
@@ -173,32 +165,6 @@ def test_a_shared_article_goes_to_the_most_traded_class_and_never_to_two_compani
     articles = {"BRK.B": "Berkshire", "BRK.A": "Berkshire", "ARCC": "Ares", "ARES": "Ares"}
     prices = {t: _quote(volume=v) for t, v in (("BRK.A", 1), ("BRK.B", 9), ("ARCC", 1), ("ARES", 1))}
     assert one_ticker(articles, companies, prices) == {"Berkshire": "BRK.B"}
-
-
-@pytest.mark.parametrize("headline,sale", [
-    ("Mars to acquire Kellanova for $36 billion", True), ("Kellanova to be acquired by Mars", True),
-    ("Kellanova agrees to $36 billion takeover by Mars", True), ("KKR to take Kellanova private", True),
-    ("Kellanova may go private", True), ("Mars completes acquisition of Kellanova", True),
-    ("Kellanova to acquire Snack Co", False), ("Kellanova sales rise 5%", False), ("Kellanova buys back shares", False)])
-def test_sale_news(headline, sale):
-    assert sale_news(headline, "Kellanova") is sale
-
-
-@pytest.mark.parametrize("name,headline,sale", [
-    ("NIKE, Inc.", "Berkshire Hathaway buys Nike stake", False),
-    ("NIKE, Inc.", "Fund acquires Nike Inc. shares", False),
-    ("Uber Technologies, Inc", "Analyst says buy Uber as deal nears", False),
-    ("Uber Technologies, Inc", "Uber takes stake in private startup", False),
-    ("CISCO SYSTEMS, INC.", "Splunk to be acquired by Cisco for $28 billion", False),
-    ("CISCO SYSTEMS, INC.", "Splunk agrees to takeover by Cisco", False),
-    ("Splunk Inc", "Splunk to be acquired by Cisco for $28 billion", True),
-    ("Splunk Inc", "Cisco buys Splunk for $28 billion", True),
-    ("Splunk Inc", "Cisco to acquire Splunk for $157 a share", True),
-    ("Macy's, Inc.", "Company X to acquire Macy's for $5 billion", True),
-    ("Macy's, Inc.", "Company X to acquire Macy’s", True),
-    ("LOWES COMPANIES INC", "Home Depot in talks to buy Lowe's", True)])
-def test_sale_news_knows_the_buyer_and_a_share_purchase(name, headline, sale):
-    assert sale_news(headline, name) is sale
 
 
 def test_a_news_outage_is_told(monkeypatch):
@@ -252,3 +218,22 @@ def test_an_sec_outage_stops_the_requests(monkeypatch):
     found = _find(companies_fn=lambda: {t: (t, i) for i, t in enumerate(many)}, map_fn=lambda c, t: {},
                   results_fn=lambda today, cfg: {t: Beat("2026-12-15", .1, .1) for t in many}, submissions_fn=broken)
     assert len(asked) == 3 and "SEC service did not answer" in found.gaps[0]
+
+
+def test_only_chosen_stocks_are_checked_and_the_next_one_takes_a_free_place(monkeypatch):
+    monkeypatch.setattr("shortlist.ideas.leads.rising", lambda v, r, m: {})
+    asked = []
+    def sale(headlines, names, cfg):
+        asked.append(sorted(headlines))
+        return {"R1": "x"} if "R1" in headlines else {}
+    config = {**CONFIG, "ideas": {"max_ideas": 1}}
+    found = _find(config=config, sale_fn=sale)
+    assert asked == [["R1"], ["R2"]] and [i.card.ticker for i in found.ideas] == ["R2"]
+    assert [r["ticker"] for r in found.rows] == ["R2"]
+
+
+def test_a_failed_sale_check_is_told(monkeypatch):
+    monkeypatch.setattr("shortlist.ideas.leads.rising", lambda v, r, m: {})
+    def broken(*a): raise SaleCheckError("limit")
+    found = _find(headlines={"R1": [("News", 1)]}, sale_fn=broken)
+    assert found.gaps == ["if the news says that somebody buys R1"] and len(found.ideas) == 2

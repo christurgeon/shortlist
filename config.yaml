@@ -661,6 +661,8 @@ ideas:
   min_sales_beat: 0.01
   min_interest: 1.5         # Wikipedia page views against the expected number
   min_views: 50             # normal views a day; below this the ratio is noise
+  sale_check_model: claude-haiku-5-5  # one small call: do the headlines say that a company is being sold?
+  sale_check_timeout_s: 90
   state: state/ideas.json   # on/off, the cadence and the last run
   log: state/ideas.jsonl    # each stock that passed, sent or not
 
