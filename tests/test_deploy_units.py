@@ -356,6 +356,16 @@ def test_the_forecast_panel_has_its_own_unit_and_timer() -> None:
     assert "shortlist-forecast" not in _heredoc("shortlist-accumulate.service")
 
 
+def test_the_world_data_job_starts_after_the_capture_and_alerts() -> None:
+    svc = _unit_sections(_heredoc("shortlist-world.service"))
+    assert ONFAILURE in svc["Unit"]
+    assert "ExecStart=$DEST/.venv/bin/shortlist-world run" in svc["Service"]
+    timer = _unit_sections(_heredoc("shortlist-world.timer"))["Timer"]
+    assert "OnCalendar=*-*-* 22:35:00 UTC" in timer and "Persistent=true" in timer
+    assert "shortlist-world.timer" in next(
+        ln for ln in INSTALLER.read_text().splitlines() if ln.startswith("systemctl enable --now shortlist-f"))
+
+
 def test_the_updater_can_restart_the_bot_without_root() -> None:
     """The updater only stops the bot process, so systemd must start the bot after a clean stop."""
     text = INSTALLER.read_text()

@@ -24,7 +24,8 @@ from ..env import load_env, redact_secrets
 from .jobs import DEFAULT_PATH, JobStore
 
 _BOT = "shortlist-bot.service"
-_NIGHTLY = ("shortlist-forecast.service", "shortlist-accumulate.service")
+_NIGHTLY = ("shortlist-forecast.service", "shortlist-accumulate.service",
+            "shortlist-world.service")
 _STOP_FILE, _STATE_FILE = "state/STOP_UPDATE", "state/update.json"
 _FREEZE_S = 1800            # above the whole install; a dead updater cannot stop the jobs for longer
 _FETCH_ALARM = 100          # failed runs in a row: most of a day

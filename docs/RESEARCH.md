@@ -369,7 +369,7 @@ cannot lose its share. With no daily cap the reserve does nothing.
 The vendor answers most failures with HTTP 200: a quota or premium notice is a JSON body with
 an `Information`, `Note` or `Error Message` key, an unknown symbol is `{}`, and a quarter with
 no call is an empty `transcript` list. Each real request is recorded in the health ledger
-(`shortlist/source_health.py`, `alphavantage.health_path`). After each command the bot sends
+(`shortlist/source_health.py`, `alphavantage.health_path`). Each minute, between requests, the bot sends
 one Telegram message for each source that is refused (key or premium), returns an unexpected
 shape, or fails three times in a row (network, HTTP or "Invalid API call"), at most once per UTC day, and one more when it recovers.
 A used-up quota is never alerted.

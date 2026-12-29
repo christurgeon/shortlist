@@ -185,6 +185,39 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+# Economic and market numbers. It is a no-op while config.yaml world.enabled is false. It starts
+# after the 21:30 capture has ended (TimeoutStartSec=1800).
+cat > "$UNIT_DIR/shortlist-world.service" <<UNIT
+[Unit]
+Description=shortlist daily economic and market numbers
+After=network-online.target
+Wants=network-online.target
+OnFailure=shortlist-alert-failure@%n.service
+
+[Service]
+Type=oneshot
+User=$RUN_USER
+Group=$RUN_GROUP
+WorkingDirectory=$DEST
+Environment=HOME=$RUN_HOME
+Environment=PATH=$DEST/.venv/bin:$RUN_HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+Nice=10
+MemoryMax=400M
+ExecStart=$DEST/.venv/bin/shortlist-world run
+TimeoutStartSec=900
+UNIT
+cat > "$UNIT_DIR/shortlist-world.timer" <<'UNIT'
+[Unit]
+Description=Daily shortlist economic and market numbers
+
+[Timer]
+OnCalendar=*-*-* 22:35:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 # The updater runs as $RUN_USER, so it cannot restart a unit. It stops the bot process, and
 # Restart=always starts the bot again. A drop-in, because the bot unit itself is installed by hand.
 mkdir -p "$UNIT_DIR/shortlist-bot.service.d"
@@ -226,7 +259,7 @@ WantedBy=timers.target
 UNIT
 
 systemctl daemon-reload
-systemctl enable --now shortlist-forecast.timer shortlist-update.timer
+systemctl enable --now shortlist-forecast.timer shortlist-world.timer shortlist-update.timer
 
 
 # --- OPTIONAL: daily snapshot accumulation (OFF by default) -------------------
@@ -291,7 +324,7 @@ systemctl try-restart shortlist-bot.service 2>/dev/null \
 echo
 echo "===== DONE. Unit status: ====="
 systemctl --no-pager status shortlist-bot.service --lines=0 2>/dev/null | head -3 || true
-systemctl list-timers shortlist-accumulate.timer shortlist-forecast.timer shortlist-update.timer --no-pager || true
+systemctl list-timers shortlist-accumulate.timer shortlist-forecast.timer shortlist-world.timer shortlist-update.timer --no-pager || true
 echo
 echo "Next:"
 echo "  - Watch the bot:  journalctl -u shortlist-bot.service -f"

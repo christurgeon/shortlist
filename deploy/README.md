@@ -21,6 +21,11 @@ Systemd units for shortlist's background jobs, plus the installer that wires the
   (`/home/chris/vps-backups/backup.sh`), together with the `/deep` records in `research/`.
   It exits 1, and so alerts, only when a ready target waited 21 days or errors repeat on 3
   runs. Read a few dry runs first: `shortlist-forecast inputs JPM`.
+- **`shortlist-world.{service,timer}`** — daily economic and market numbers, at 22:35 UTC. Generated and
+  enabled on every deploy; the off switch is `world.enabled` in `config.yaml`. It appends to
+  `world.output_root` (`~/.local/share/shortlist/world`). `shortlist-world status` prints each number and its
+  age. A source that changes its format, stops or refuses us causes a bot alert (`shortlist/source_health.py`).
+  The unit fails only when all sources fail.
 
 ---
 
@@ -52,7 +57,7 @@ cause and re-run, or roll back: `cd /opt/shortlist && sudo git checkout -- .`
 Every 10 minutes, except in the hours in which the forecast and the capture start, `shortlist-update`
 (`bot/update.py`) looks at `main` on GitHub. It runs as the user of the bot, without root.
 
-1. It installs the newest commit only when CI passed on it, and no request, forecast or capture runs.
+1. It installs the newest commit only when CI passed on it, and no request, forecast, capture or world-data job runs.
 2. A change in `deploy/` (Markdown files excepted) is not installed: it can need root. The bot sends the install command once.
 3. It moves the checkout to the commit, runs `uv sync --frozen` and the smoke test, and then stops the bot
    process. systemd starts the bot again. No request starts during this time.
