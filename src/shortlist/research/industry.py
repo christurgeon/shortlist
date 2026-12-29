@@ -182,9 +182,10 @@ def _row(raw: Any, docs: list[_Doc], fy_end: Optional[date]) -> Optional[Guidanc
         else "", current=g["current"], previous=g["previous"], change=g["change"].lower(),
         basis=g["basis"], quote=quote)
     computed = None if end else gt.fiscal_period_end(_norm(row.period), row.period_type, fy_end)
-    if computed is not None:
+    # A computed end means that the label names a period.
+    if computed is not None and (named := _row_period(row)) is not None:
         row.period_end = computed.isoformat()
-        row.period_type = row.period_type or _row_period(row).kind
+        row.period_type = row.period_type or named.kind
     metric, period, value = _norm(row.metric), _row_period(row), _value(row.current)
     source = next((d for d in docs if _in(quote, d)
                    and _quoted_value(d, quote, value, metric, period)), None)
@@ -262,7 +263,8 @@ def build(payload: Any, own: list[EightKText], others: dict[str, list[EightKText
     industry = payload.get("industry") if isinstance(payload, dict) else None
     raw_points = industry.get("points") if isinstance(industry, dict) else None
     raw_rows = payload.get("guidance") if isinstance(payload, dict) else None
-    if not isinstance(raw_points, list) or not isinstance(raw_rows, list):
+    if (not isinstance(industry, dict) or not isinstance(raw_points, list)
+            or not isinstance(raw_rows, list)):
         raise ValueError("no 'points' or 'guidance' list")
     s = IndustrySection(status=SHOWN, companies=list(others))
 

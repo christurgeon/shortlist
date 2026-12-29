@@ -139,7 +139,7 @@ def _mid(o: dict) -> Optional[float]:
 def _spread_pct(o: dict) -> Optional[float]:
     bid, ask = finite_number(o.get("bid")), finite_number(o.get("ask"))
     mid = _mid(o)
-    return (ask - bid) / mid * 100 if mid else None
+    return (ask - bid) / mid * 100 if mid and bid is not None and ask is not None else None
 
 
 def build_surface(payload: dict, today: datetime.date,
@@ -191,16 +191,17 @@ def _build_surface(payload: dict, today: datetime.date,
                                  "atm_iv": None, "straddle_pct": None,
                                  "atm_spread_pct": None}
         if call and put:
-            ivs = [finite_number(call.get("iv")), finite_number(put.get("iv"))]
-            entry["atm_iv"] = round(sum(ivs) / 2, 4)
+            call_atm_iv, put_atm_iv = finite_number(call.get("iv")), finite_number(put.get("iv"))
+            if call_atm_iv is not None and put_atm_iv is not None:  # `_tradeable` needs both
+                entry["atm_iv"] = round((call_atm_iv + put_atm_iv) / 2, 4)
             spread = _spread_pct(call)
             entry["atm_spread_pct"] = round(spread, 1) if spread is not None else None
-            mids = _mid(call), _mid(put)
+            call_mid, put_mid = _mid(call), _mid(put)
             # The straddle is the ONE item priced off a premium mid, so it alone takes
             # the spread guard. A mid whose bid-ask is wider than itself is not a price.
-            if all(m is not None for m in mids) and spot and \
+            if call_mid is not None and put_mid is not None and spot and \
                     spread is not None and spread <= max_spread:
-                entry["straddle_pct"] = round((mids[0] + mids[1]) / spot * 100, 2)
+                entry["straddle_pct"] = round((call_mid + put_mid) / spot * 100, 2)
         surface.expiries.append(entry)
 
     _apply_skew(surface, by_expiry, today, tolerance)
@@ -282,7 +283,7 @@ def _earnings_clause(surface: OptionsSurface, m: Any, cfg: dict,
                      earnings_moves: Optional[list]) -> Optional[str]:
     days = getattr(m, "earnings_days_to_next", None)
     picked = select_earnings_expiry(surface.expiries, days, cfg)
-    if picked is None:
+    if picked is None or days is None:
         return None
     uncertainty = int(cfg.get("earnings_date_uncertainty_days", 8))
     gap = picked["dte"] - days

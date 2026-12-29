@@ -160,7 +160,8 @@ class _NameIndexedSource(_LoadOnce, Source):
         if self._load_error:
             res.errors.append(f"{self.name}: {self._load_error}")
             return res, snap, None
-        title = (self._name_index or {}).get(ticker.upper())
+        index = self._name_index or {}
+        title = index.get(ticker.upper())
         res.raw = {"resolved_name": title or None}
         if not title:
             return res, snap, None
@@ -169,7 +170,7 @@ class _NameIndexedSource(_LoadOnce, Source):
             return res, snap, None
         names = [strip_sec_qualifiers(title) or title]
         for tk, extra in self._aliases.items():
-            if self._name_index.get(tk) == title:   # share classes share one title
+            if index.get(tk) == title:   # share classes share one title
                 names.extend(extra)
         # Deduped by spelling, not by normalized form: upstream search is
         # spelling-sensitive, so "ExxonMobil" and "ExxonMobil Holdings Corp" are two queries.

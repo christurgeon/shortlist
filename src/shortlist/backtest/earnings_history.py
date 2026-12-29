@@ -174,8 +174,8 @@ def earnings_asof(rows: list, close: date) -> Optional[Earnings]:
     newest LIVE_QUARTERS reports public by then, surprises newest first with unusable ones
     skipped. `close` must be a trading day (the forward return starts at its close). None
     when no report is public yet."""
-    dated = sorted(((d, r) for r in rows if isinstance(r, dict)
-                    and (d := _day(r.get("reportedDate"))) is not None and _known(d, r, close)
+    parsed = ((_day(r.get("reportedDate")), r) for r in rows if isinstance(r, dict))
+    dated = sorted(((d, r) for d, r in parsed if d is not None and _known(d, r, close)
                     and _num(r.get("reportedEPS")) is not None),
                    key=lambda x: x[0], reverse=True)[:LIVE_QUARTERS]
     if not dated:

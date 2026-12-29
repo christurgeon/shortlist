@@ -264,6 +264,7 @@ def get_default_cache():
     global _default_cache
     if _default_cache is None:
         configure_default_cache()
+    assert _default_cache is not None  # every branch of the configure call sets it
     return _default_cache
 
 

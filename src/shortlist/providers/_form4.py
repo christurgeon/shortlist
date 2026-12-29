@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Iterable, Optional
+from typing import AbstractSet, Any, Iterable, Optional
 
 # SEC Form 4 aggregation for EdgarSource. A dependency-free leaf: it imports nothing
 # from `edgar`/edgartools (it duck-types already-fetched objects) and nothing from the
@@ -152,7 +152,7 @@ def _trade_key(r: Any) -> Optional[tuple]:
     return key
 
 
-def _already_reported(key: Optional[tuple], owners: set[int],
+def _already_reported(key: Optional[tuple], owners: AbstractSet[int],
                       seen: dict[tuple, set[int]]) -> bool:
     """True when an earlier filing recorded `key` in `seen` (key -> reporting-owner CIKs)
     and the row is indirect or that filing shares a reporting owner with `owners`."""

@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import contextlib
 import json
+from enum import Enum
 from pathlib import Path
-from typing import Optional
+from typing import Final, Optional
 
 from .._util import atomic_write_text
 from ..edgar.cik_tickers import fetch_company_tickers_raw
@@ -51,10 +52,14 @@ def _write_cache(cp: Path, payload: dict) -> None:
         atomic_write_text(cp, json.dumps(payload))
 
 
-_MISS = object()
+class _Miss(Enum):
+    MISS = 0
 
 
-def _cached_facts(cp: Path):
+_MISS: Final = _Miss.MISS
+
+
+def _cached_facts(cp: Path) -> "dict | None | _Miss":
     """The cached payload, None for the no-us-gaap marker, or _MISS when the file is
     absent or corrupt."""
     try:

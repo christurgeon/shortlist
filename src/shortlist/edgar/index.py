@@ -13,7 +13,7 @@ from __future__ import annotations
 import warnings
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import Callable
+from typing import Callable, TypeVar
 
 from ..env import redact_secrets
 from ._ticker_rules import real_ticker as _is_real_ticker
@@ -22,9 +22,11 @@ from .models import Emission
 from .quality import is_affiliate_filing, is_initial_13d, is_spac_or_shell, marquee_activist
 from .sec_throttle import sec_throttle
 
+_Row = TypeVar("_Row")
+
 
 def _walk_back_to_published(session: date, lookback: int,
-                            fetch_day: Callable[[date], list[dict]]) -> tuple[list[dict], date]:
+                            fetch_day: Callable[[date], list[_Row]]) -> tuple[list[_Row], date]:
     """Walk-back for every "most-recent published SEC daily index" scanner. The index
     for `session` is not published until ~02:00 UTC, so an empty result means "not
     published yet", not "no activity". Calls `fetch_day` for `session`, then walks back

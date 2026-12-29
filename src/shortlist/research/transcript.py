@@ -213,7 +213,7 @@ def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estima
         cfg = config_block(config)
         fy = fy_end_month(estimate_rows)
         ends = _held_quarters(estimate_rows, now.date()) if fy else []
-        if not ends:
+        if not fy or not ends:
             return TranscriptSection(UNAVAILABLE, calendar_reason or "Not shown: no fiscal "
                                      "calendar for this company.", as_of)
         need = float(cfg["timeout_s"]) + _WRITE_MARGIN_S + _FETCH_ALLOWANCE_S
@@ -225,6 +225,7 @@ def fetch_section(card: Any, config: Optional[dict], client: "av.Client", estima
             if res.status != av.EMPTY:
                 end = e
                 break
+        assert res is not None  # `ends` is not empty
         quarter = fiscal_quarter(end, fy)
         label = f"FY{quarter[:4]} Q{quarter[-1]} call (quarter ended {end.isoformat()})"
         if res.status == av.EMPTY:

@@ -8,14 +8,14 @@ quote-verification as a filing fact — the reverse_dcf discipline). Pure; no I/
 from __future__ import annotations
 
 import math
-from typing import Optional
+from typing import Optional, TypeGuard
 
 
 def _money_b(x: float) -> str:
     return f"${x / 1e9:,.1f}B" if abs(x) >= 1e9 else f"${x / 1e6:,.0f}M"
 
 
-def _material(x: Optional[float]) -> bool:
+def _material(x: Optional[float]) -> TypeGuard[float]:
     """True when `x` is finite and does not render as "$0M" in magnitude."""
     return x is not None and math.isfinite(x) and _money_b(abs(x)) != "$0M"
 

@@ -63,7 +63,7 @@ def _roles(raw: str | None) -> frozenset[str]:
 
 def _num(raw: str | None) -> float | None:
     try:
-        return float(raw) if (raw or "").strip() else None
+        return float(raw) if raw is not None and raw.strip() else None
     except ValueError:
         return None
 
@@ -165,7 +165,7 @@ def ensure_quarters(quarters, cache_dir: str, identity: str) -> list[Path]:
                 # httpx quotes an illegal header value in its error, and stray whitespace
                 # makes one. Bytes, because httpx accepts only ASCII in a str value.
                 agent = " ".join(identity.split()).encode("latin-1")
-                with httpx.stream("GET", dera_zip_url(q), headers={"User-Agent": agent},
+                with httpx.stream("GET", dera_zip_url(q), headers={b"User-Agent": agent},
                                   timeout=120, follow_redirects=True) as r:
                     r.raise_for_status()
                     with tmp.open("wb") as fh:

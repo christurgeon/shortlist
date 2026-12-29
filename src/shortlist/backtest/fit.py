@@ -116,7 +116,7 @@ def fit_weights(rows: list[FitRow], prior: dict[str, float], *, min_periods: int
         ic = _ic_for_weights(test, w)
         ic_prior = _ic_for_weights(test, prior)
         ic_shrunk = _ic_for_weights(test, w_shrunk)
-        if None in (ic, ic_prior, ic_shrunk):
+        if ic is None or ic_prior is None or ic_shrunk is None:
             continue                              # unpaired fold — exclude from OOS stats
         oos_ics.append(ic)
         prior_oos_ics.append(ic_prior)
@@ -127,9 +127,9 @@ def fit_weights(rows: list[FitRow], prior: dict[str, float], *, min_periods: int
     else:
         avg = dict(prior)
     final = _normalize({k: shrink * avg[k] + (1 - shrink) * prior[k] for k in prior})
-    oos = aggregate_ic(oos_ics).mean if oos_ics else None
-    prior_oos = aggregate_ic(prior_oos_ics).mean if prior_oos_ics else None
-    shrunk_oos = aggregate_ic(shrunk_oos_ics).mean if shrunk_oos_ics else None
+    oos = agg.mean if (agg := aggregate_ic(oos_ics)) else None
+    prior_oos = agg.mean if (agg := aggregate_ic(prior_oos_ics)) else None
+    shrunk_oos = agg.mean if (agg := aggregate_ic(shrunk_oos_ics)) else None
     insample = _ic_for_weights(rows, _coordinate_ascent(rows, prior))
     return FitResult(weights=final, oos_ic=oos, in_sample_ic=insample,
                      n_periods=len(periods), fitted_weights=_normalize(avg),
