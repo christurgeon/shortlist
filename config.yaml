@@ -683,6 +683,12 @@ macro:
   risk_off: { hy_oas: 5.0, t10y2y: 0.0, vix: 25.0 }   # any one trips risk-off
   risk_on:  { hy_oas: 3.5, vix: 18.0 }
 
+# Daily numbers about the economy and the markets (src/shortlist/world/). Saved only: nothing reads
+# them yet. The oil price also needs EIA_API_KEY in .env.
+world:
+  enabled: true
+  output_root: ~/.local/share/shortlist/world   # the first-seen dates cannot be made again: keep it backed up
+
 # The hidden EPS forecast panel (docs/audits/2026-12-15-hidden-forecast-prereg.md). Only
 # operational limits live here; every pre-registered rule is a constant in forecast/rules.py.
 forecast:

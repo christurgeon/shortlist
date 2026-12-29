@@ -98,6 +98,14 @@ backtest panel, so it needs a new measurement of the affected legs.
 
 ---
 
+# 12. Daily economic and market numbers (2026-12-29)
+
+- **Oil price key.** Status: waits for the owner. Get a free key at https://www.eia.gov/opendata/register.php, and
+  add `EIA_API_KEY=` to `/opt/shortlist/.env`. Without it, `shortlist-world` skips the oil price.
+- **Use the numbers in `/deep`, or remove the job.** Status: waits for a decision of the owner: display only, or
+  also an input of the final call. The second needs a dated amendment to
+  `docs/audits/2026-12-25-deep-decision-prereg.md`.
+
 # 5. Discoverability (2026-10-19)
 
 - **Add a screenshot** of the Telegram PNG dashboard to the README, and set it as the GitHub

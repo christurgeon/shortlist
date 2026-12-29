@@ -2,7 +2,7 @@
 
 A failed vendor call in a `/deep` section only prints "unavailable" in that one brief, so a
 revoked key or an endpoint that turns premium is otherwise silent. Each client records the
-outcome of each real call here; the bot reads `pending_alerts()` after each command and sends
+outcome of each real call here; the bot reads `pending_alerts()` each minute and sends
 one Telegram message per failing source per UTC day, plus one when it recovers.
 
 Never raises: a broken ledger must not break a brief.
@@ -25,14 +25,17 @@ from .env import redact_secrets
 DEFAULT_PATH = home_cache("source_health.json")
 
 OK, QUOTA, DENIED, SCHEMA, ERROR = "ok", "quota", "denied", "schema", "error"
+STALE = "stale"
 # QUOTA is expected on a free tier and is never alerted. ERROR (network, HTTP 5xx) alerts
 # only after this many in a row, so one timeout does not page anyone.
 _ERROR_STREAK = 3
-_ALERTING = (DENIED, SCHEMA, ERROR)
+_ALERTING = (DENIED, SCHEMA, STALE, ERROR)
 
 _MEANING = {
     DENIED: "the vendor refused the request (key rejected or the endpoint is now premium)",
-    SCHEMA: "the response no longer has the expected shape",
+    SCHEMA: ("the response no longer has the expected shape. The reader probably needs a code "
+             "update"),
+    STALE: "the source answers, but its newest value is too old",
     ERROR: f"{_ERROR_STREAK}+ requests in a row failed (network or HTTP error)",
 }
 
@@ -108,8 +111,8 @@ def pending_alerts(*, path: str = DEFAULT_PATH, now: Optional[datetime] = None) 
                 if _alerting(e):
                     if e.get("alerted_day") != day:
                         out.append(f"⚠️ {source}: {_MEANING[e['status']]}, since {e.get('since')}. "
-                                   f"Last detail: {e.get('detail') or 'none'}. Sections that use "
-                                   f"{source} show as unavailable until it recovers.")
+                                   f"Last detail: {e.get('detail') or 'none'}. Data from {source} "
+                                   f"is missing or old until it recovers.")
                         e["alerted_day"] = day
                 elif e.get("alerted_day") and e.get("status") == OK:
                     out.append(f"✅ {source}: requests succeed again (since {e.get('since')}).")

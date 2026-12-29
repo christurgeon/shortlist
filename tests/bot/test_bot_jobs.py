@@ -329,6 +329,14 @@ def _run_loop(bot, until):
     assert until() and not t.is_alive()
 
 
+def test_a_source_alert_goes_out_without_a_command(store):
+    from shortlist import alphavantage, source_health
+    source_health.record("US Treasury", source_health.SCHEMA, "no column",
+                         path=alphavantage.config_block({})["health_path"])
+    bot = job_bot(store)
+    _run_loop(bot, lambda: any("US Treasury" in str(entry) for entry in bot.notifier.log))
+
+
 def test_the_runner_retries_a_crash_and_then_runs_the_next_job(store):
     ran = []
     def spawn(job_id):

@@ -654,6 +654,7 @@ class TelegramBot:
                     checked = time.monotonic()
                     self._send_unsent()
                     self._send_reminders(utc_today())
+                    self._send_health_alerts()
                     self._start_due_ideas(datetime.now(timezone.utc))
                 job = self.store.take()
                 if job is not None:
@@ -731,7 +732,7 @@ class TelegramBot:
                 self.store.remind(ticker, day, where)
 
     def _send_health_alerts(self) -> None:
-        """Vendor-source failures recorded during the command (source_health). Never raises."""
+        """Source failures that a command or a daily job recorded (source_health). Never raises."""
         try:
             from .. import alphavantage, source_health
             path = alphavantage.config_block(self.config)["health_path"]
