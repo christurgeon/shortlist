@@ -148,6 +148,7 @@ uv run shortlist-bot
 | `NKE` | A ticker alone: buttons for the quick score or full research |
 | `/deep tsla` | Full research in one message, plus an HTML report |
 | `/screen nvda, lmt, msft` | Ranked scores in seconds |
+| `/ideas on` | Sends a few stock ideas on a schedule |
 | `/recent` | Opens a saved report again |
 | `/explain 13d` | What a term in these reports means |
 
@@ -174,7 +175,7 @@ Three optional [Claude Code](https://code.claude.com/docs) skills ship in
 
 - **`/run`** — screen a list: run the CLI, then explain the scores, gates and data gaps.
 - **`/prospect`** — web research that finds 5–8 new candidates to feed into the screener.
-  The package itself has no market-wide scan; you bring the tickers.
+  The Telegram bot can also send a few ideas on a schedule (`/ideas`).
 - **`/plain`** — explain a plan, a result or a finance term without finance knowledge.
 
 ## Docs

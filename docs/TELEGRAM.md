@@ -41,6 +41,7 @@ TELEGRAM_CHAT_ID=987654321            # your chat id (see below)
 | `NKE` (a ticker alone) | The company name and two buttons: "Quick score" and "Full research", and "Open report of <date>" when there is one. Nothing runs before a tap. |
 | `/deep tsla` | Full research, up to 3 stocks (several minutes): one chat message, then the HTML report. |
 | `/screen nvda, lmt, msft` | Quick score in seconds: a score table, then the HTML report. |
+| `/ideas` | Stock ideas on a schedule: `on`, `off`, `daily`, `weekly`, a number of days, or `now`. |
 | `/recent`, `/recent nke` | Opens a saved `/deep` report again, with no new work. |
 | `/status` | Research ready or paused, the requests that run or wait, and a used-up analyst data limit. |
 | `/explain 13d` | Plain-English definition of a term, gate or flag appearing in these reports. |
@@ -105,8 +106,40 @@ each lost button, except the reminder.
   sender cannot change it. The job keeps this id and the chat, so the answer goes to the chat where the request was made.
 - **Limits:** `bot.user_day_limit` and `bot.group_day_limit` in `config.yaml` count stocks for each UTC day. The owner has no
   limit. A failed request does not count. Reuse of a saved brief on the same day does count.
-- Each person in the group can open the saved reports and see `/status`. Alerts and update messages go only to the owner.
+- Each person in the group can open the saved reports and see `/status`. Alerts, update messages and stock ideas go only to the owner.
 - Commands need the slash in a group. To stop the use, remove the bot from the group.
+
+### The idea feed
+
+`/ideas on` sends at most `ideas.max_ideas` stocks that can be worth a `/deep`. It is off by default. An idea is
+a lead, not a buy signal, and no test shows yet that the ideas do better than the market. One run
+makes no FMP call and one small Claude call (step 5), and never starts a `/deep`.
+
+1. **Two lead sources** (`ideas/leads.py`):
+   - *Results:* profit and sales were clearly above the forecast in the last `results_days` days (Finnhub),
+     and the stock did better than SPY since then (Alpaca prices). After results that came when the market was closed for
+     the day, the count starts at that close.
+   - *Public interest:* the Wikipedia page of the company has at least `min_interest` times its expected views: its normal
+     number times the change that all companies had. The middle day of the week counts. Wikidata gives the page of each ticker.
+2. **Cheap checks** (`ideas/find.py`): price, traded value, a main US exchange, a recent 10-K and no
+   filing about a sale of the company. A company that makes an offer for another one stays in.
+3. **The normal score** without FMP. A stock must pass the hard filters and reach `min_score`. A score without SEC
+   financial statements does not count, because the hard filters did not see the numbers.
+4. **The choice:** a stock with both reasons first, then the higher score; one place for each source, one
+   stock per industry, and at most one company above $200 billion.
+5. **The news** (`ideas/sale_check.py`): Claude reads the headlines of the chosen stocks and says which company is
+   being sold. Such a stock leaves the list, and the next one is checked in one more call. Without a clear answer, the
+   message names the stocks that it could not check.
+
+The text comes from fixed sentences and computed numbers (`bot/idea_chat.py`). WallStreetBets talk
+is only a warning. A source that fails is named in the message, so an outage does not look like a quiet week.
+
+- The feed works only in the private chat of the owner, not in a group. A sent stock, and a stock with a new `/deep`
+  report, does not come again for `cooldown_days`.
+- A run takes about 3 to 7 minutes, and a `/deep` that comes in the meantime waits for it.
+- `state/ideas.json` holds the schedule. `state/ideas.jsonl` holds each stock that passed, sent or not, with its
+  price and the SPY price, so that a later test can compare the two groups. A stock that the headlines removed is not in it.
+- The feed needs `FINNHUB_API_KEY`, `SEC_IDENTITY` and the Alpaca keys (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`).
 
 ### How the HTML report is laid out
 

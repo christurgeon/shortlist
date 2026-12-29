@@ -28,6 +28,7 @@ venv/
 /scout/
 state/scout_state.json
 state/jobs.sqlite*
+state/ideas.json*
 
 # Prospect skill artifacts (weekly idea-hunt briefs)
 /prospect/

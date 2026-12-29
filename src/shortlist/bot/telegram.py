@@ -26,15 +26,18 @@ import httpx
 from .._util import utc_today
 from ..config import ConfigError, load_config
 from ..env import load_env, redact_secrets
+from ..ideas import settings as idea_settings
+from ..ideas import state as idea_state
 from ..research import claude_cli
 from ..validation import no_data, partition_format, valid_format
-from . import chat, jobs, saved_reports
+from . import chat, idea_chat, jobs, saved_reports
 from .jobs import Job, JobStore
 
 # The command menu, in the order that Telegram shows it.
 _COMMANDS = [
     ("deep", "Full research on 1 to 3 stocks: /deep NKE"),
     ("screen", "Quick score in seconds: /screen NKE, LULU"),
+    ("ideas", "Stock ideas on a schedule: /ideas on"),
     ("recent", "Open a saved report again"),
     ("status", "What the bot does now, and its limits"),
     ("explain", "What a term means: /explain 13d"),
@@ -50,7 +53,7 @@ _ERROR_WAIT_S = 5
 _UNSAVED = "The bot could not save this request, so it did not start. Try again."
 DAMAGED = ("⚠️ The file with the saved requests was damaged. Requests that waited and reminders "
            "are lost.")
-_TAPS = {"s": "screen", "d": "deep", "r": "recent"}     # callback data is "<letter>:<TICKER>"
+_TAPS = {"s": "screen", "d": "deep", "r": "recent", "i": "ideas"}     # callback data is "<letter>:<TICKER>", or "i:<ON|OFF|NOW>"
 _SPLIT = re.compile(r"[,\s]+")
 
 
@@ -147,6 +150,7 @@ _HELP = (
     "Shortlist bot. Send a ticker, for example NKE, and tap a button.\n\n"
     "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
     "/screen NKE, LULU — quick score in seconds\n"
+    "/ideas — send me stocks worth a look, on a schedule\n"
     "/recent — open a saved report again\n"
     "/status — what the bot does now, and its limits\n"
     "/explain 13d — what a term in these reports means\n"
@@ -181,7 +185,7 @@ def _company_names() -> dict[str, str]:
 
 class TelegramBot:
     def __init__(self, notifier, config, *, screen_fn=None, report_fn=None,
-                 research_fn=None, deliver_fn=None, names_fn=None, client=None,
+                 research_fn=None, deliver_fn=None, names_fn=None, ideas_fn=None, client=None,
                  store: JobStore | None = None, spawn_fn=None,
                  config_path: "str | Path | None" = None):
         self._owner_notifier = notifier
@@ -202,6 +206,8 @@ class TelegramBot:
         self._research = research_fn
         self._deliver = deliver_fn
         self._names = names_fn or _company_names
+        self._ideas = ideas_fn
+        self.idea_cfg = idea_settings(config)
         self.reports_root = (config.get("research") or {}).get("output_root", "research")
         self._status_id: int | None = None      # the message that becomes the answer (child process only)
         self._job: Job | None = None            # set only in the child process
@@ -259,6 +265,12 @@ class TelegramBot:
         from ..research.phase import research_phase
         return research_phase
 
+    def _ideas_fn(self):
+        if self._ideas:
+            return self._ideas
+        from ..ideas.find import find
+        return find
+
     # --- shared handler scaffolding ---
     @staticmethod
     def _fetch_macro(config):
@@ -311,7 +323,9 @@ class TelegramBot:
             if status is not None:
                 self.notifier.edit_rich(status, chat.status_message("The answer is below.").html)
             return True
-        return (status is not None and self.notifier.edit_rich(status, msg.html, msg.buttons)
+        if status is None:
+            return self._reply(msg)
+        return (self.notifier.edit_rich(status, msg.html, msg.buttons)
                 or self.notifier.send_message(_plain(msg)))
 
     @staticmethod
@@ -345,6 +359,10 @@ class TelegramBot:
             self._do_deep(cmd.tickers)
         elif cmd.name == "choose":
             self._do_choose(cmd.tickers[0])
+        elif cmd.name == "ideas" and self._job is not None:
+            self._find_ideas()
+        elif cmd.name == "ideas":
+            self._do_ideas(cmd.tickers)
         elif cmd.name == "recent":
             self._do_recent(cmd.tickers)
         elif cmd.name == "status":
@@ -491,6 +509,61 @@ class TelegramBot:
                 self.notifier.send_document(path.read_bytes(), f"shortlist-{ticker}-{path.name[:10]}.html",
                                             f"{ticker} · {path.name[:10]}")
 
+    # --- the idea feed ---
+    def _change_ideas(self, **changes) -> idea_state.Schedule:
+        return idea_state.change(self.idea_cfg["state"], self.idea_cfg["every_days"], **changes)
+
+    def _do_ideas(self, words: tuple[str, ...]) -> None:
+        """/ideas and its settings. It answers at once; NOW saves a job."""
+        cfg, note, text = self.idea_cfg, "", " ".join(words)
+        days = idea_chat.parse_cadence(text)
+        if text == "NOW":
+            self._ideas_now()
+            return
+        if text in ("ON", "OFF"):
+            self._change_ideas(on=text == "ON")
+        elif days is not None:
+            self._change_ideas(on=True, every_days=days)
+        elif text:
+            note = f"I do not know “/ideas {text.lower()}”."
+        schedule = idea_state.read(cfg["state"], cfg["every_days"])
+        self._reply(idea_chat.status_message(schedule, cfg["hour_utc"], utc_today(), note))
+
+    def _ideas_now(self) -> None:
+        job_id = self.store.add("ideas")
+        if job_id is None:
+            self.notifier.send_message("I am already looking for stock ideas. They will come in this chat.")
+            return
+        status = self.notifier.send_rich(chat.status_message(
+            "Looking for stock ideas. This takes about 5 minutes, after the work that already runs.").html)
+        self._announced.append((job_id, status))
+        with contextlib.suppress(sqlite3.Error):        # the runner tries again
+            self._open_waiting()
+        self._wake.set()
+
+    def _start_due_ideas(self, now: datetime) -> None:
+        cfg = self.idea_cfg
+        if not idea_state.read(cfg["state"], cfg["every_days"]).due(now, cfg["hour_utc"]):
+            return
+        self._change_ideas(last=now.date().isoformat())     # first, so that an error cannot repeat it
+        self.store.add("ideas", queued=True)
+
+    def _find_ideas(self) -> None:
+        """The job behind the feed (child process)."""
+        cfg, today = self.idea_cfg, utc_today()
+        first = today - timedelta(days=cfg["cooldown_days"])
+        known = idea_state.sent_since(cfg["log"], first) | {
+            t for t, day in saved_reports.recent(self.reports_root, 10_000) if day >= first.isoformat()}
+        found = self._ideas_fn()(self.config, today, known, self._progress)
+        try:
+            idea_state.record(cfg["log"], found.rows)
+        except OSError as e:            # the worst case is an idea that comes twice
+            print(f"shortlist-bot: ideas not recorded ({e})", file=sys.stderr)
+        self._finish(idea_chat.ideas_message(found, idea_state.read(cfg["state"], cfg["every_days"]), today))
+
+    def _failed(self, name: str, tickers: tuple[str, ...]) -> chat.ChatMessage:
+        return idea_chat.failed_message() if name == "ideas" else chat.failed_message(name, self._kept(name, tickers))
+
     def _do_explain(self, term: str) -> None:
         from .glossary import entry_text, index_text, lookup, suggest
         if not term:
@@ -512,8 +585,8 @@ class TelegramBot:
         except Exception as e:  # noqa: BLE001 — one bad command must not kill the worker
             print(f"shortlist-bot: /{cmd.name} failed ({type(e).__name__}: {redact_secrets(e)})",
                   file=sys.stderr)
-            if cmd.name in _JOBS:
-                self._finish(chat.failed_message(cmd.name, self._kept(cmd.name, cmd.tickers)))
+            if cmd.name in _JOBS or (cmd.name == "ideas" and self._job is not None):
+                self._finish(self._failed(cmd.name, cmd.tickers))
             else:
                 self.notifier.send_message(f"I could not finish /{cmd.name}. Try again.")
 
@@ -580,6 +653,7 @@ class TelegramBot:
                     checked = time.monotonic()
                     self._send_unsent()
                     self._send_reminders(utc_today())
+                    self._start_due_ideas(datetime.now(timezone.utc))
                 job = self.store.take()
                 if job is not None:
                     self._run_child(job)
@@ -619,10 +693,12 @@ class TelegramBot:
     def _tell_failed(self, job: Job) -> None:
         with self._in_chat(job.chat):
             self._deliver_answer(job, job.status_id,
-                                 chat.failed_message(job.name, self._kept(job.name, job.tickers)))
+                                 self._failed(job.name, job.tickers))
 
     def _waiting(self, job: Job, before: int) -> chat.ChatMessage | None:
-        """What a job waits for, or None when it can run now."""
+        """What a job waits for. None when it can run now, and for a search for ideas."""
+        if job.name not in _JOBS:
+            return None
         kept = self._kept(job.name, job.tickers)
         until = self.store.paused_until() if job.name == "deep" else None
         if until is not None:
@@ -725,6 +801,9 @@ class TelegramBot:
 
     def _accept(self, uid: int, cmd: Command, caller: Caller | None = None) -> tuple[bool, str]:
         """Save a job, or pass a quick command to the worker. (accepted, a short notice)."""
+        if cmd.name == "ideas" and cmd.chat:
+            self._skip(uid)
+            return False, "Stock ideas work only in the private chat of the owner."
         if cmd.name not in _JOBS:
             self._skip(uid)
             self._queue.put(cmd)

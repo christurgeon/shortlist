@@ -47,9 +47,10 @@ this price?** The second answer is a forecast.
   `docs/ROADMAP.md` → Paid sources to consider later permits.
 - **Keep the "screening triage" disclaimers** in the `/deep` prompt, the brief and the glossary.
   An edit to the prompt text regenerates every brief.
-- **Discovery is the user's own research** (`/prospect`, then `/screen` and `/deep`). The package
-  has no universe scan. Do not rebuild an automated originator (13D, 13F, insider, buyback, 8-K)
-  without new evidence: `docs/audits/2026-08-11-scout-retirement.md`.
+- **Discovery gives leads, never a buy signal.** The user asked for one automated feed (`/ideas`,
+  `ideas/`): keep it small, and never let it touch a score. Do not rebuild a retired originator
+  (13D, 13F, insider, buyback, 8-K) without new evidence:
+  `docs/audits/2026-08-11-scout-retirement.md`.
 
 ## Commands
 
@@ -102,6 +103,7 @@ this file are relative to `src/shortlist/`.
 | Backtest, `/deep` call scorecard, snapshot capture (`shortlist-backtest`, `-calls`, `-accumulate`) | `docs/BACKTEST.md` |
 | Hidden EPS forecast panel (`shortlist-forecast`) | `docs/audits/2026-12-15-hidden-forecast-prereg.md` |
 | Telegram bot (`shortlist-bot`) | `docs/TELEGRAM.md` |
+| Idea feed (`/ideas`) | `docs/TELEGRAM.md` → The idea feed; the reasons are in `docs/audits/2026-12-28-idea-feed.md` |
 | Deploy | `deploy/README.md` |
 | Open work; ideas and literature | `TODO.md`; `docs/ROADMAP.md` |
 

@@ -49,7 +49,7 @@ class Job:
 
 
 def _order(job: Job) -> tuple:
-    return job.state != "running", job.name == "deep", job.id
+    return job.state != "running", {"screen": 0, "deep": 1}.get(job.name, 2), job.id
 
 
 class JobStore:
@@ -111,6 +111,15 @@ class JobStore:
                              f"VALUES (?, ?, ?, ?, ?, date('now'), ? AND {_PAUSED})",
                              (update_id, name, json.dumps(tickers), chat, user, name == "deep"))
             return cur.lastrowid if cur.rowcount else None
+
+    def add(self, name: str, *, queued: bool = False) -> int | None:
+        """Save a job of the owner that has no tickers and no Telegram update behind it. None when one
+        of this kind already waits or runs. `queued`: it needs no status message."""
+        with self._db() as db:
+            if self._jobs(db, f"name = ? AND {_ACTIVE}", (name,)):
+                return None
+            return db.execute("INSERT INTO jobs (name, tickers, state) VALUES (?, '[]', ?)",
+                              (name, "queued" if queued else "new")).lastrowid
 
     def skip(self, update_id: int) -> None:
         with self._db() as db:
