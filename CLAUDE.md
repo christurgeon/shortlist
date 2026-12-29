@@ -57,7 +57,7 @@ this price?** The second answer is a forecast.
 uv sync --extra edgar --extra bot    # what CI installs; plain `uv sync` is core + dev
 uv run ruff check src tests          # the CI lint gate
 uv run basedpyright                  # the CI type gate; old errors are in its baseline
-uv run pytest                        # full suite, offline
+uv run pytest -n 2 --dist loadfile   # full suite, offline; one run at a time on the server
 uv run pytest tests/test_scoring.py::test_norm_endpoints_midpoint_and_clamp
 uv run shortlist --demo              # offline, no keys
 SEC_IDENTITY=you@example.com uv run pytest -m live   # real API calls, skipped by default

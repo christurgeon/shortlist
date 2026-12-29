@@ -25,4 +25,4 @@ jobs:
       - name: Types (basedpyright; fails only on errors that are not in the baseline)
         run: uv run basedpyright
       - name: Tests (hermetic; live tests are deselected by addopts)
-        run: uv run pytest -q
+        run: uv run pytest -q -n auto --dist loadfile
