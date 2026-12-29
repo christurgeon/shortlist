@@ -149,6 +149,7 @@ uv run shortlist-bot
 | `/deep tsla` | Full research in one message, plus an HTML report |
 | `/screen nvda, lmt, msft` | Ranked scores in seconds |
 | `/ideas` | Sends a few stock ideas on a schedule; `/ideas off` stops it |
+| `/market` | Interest rates, prices, oil and more: what changed, and what it usually means |
 | `/recent` | Opens a saved report again |
 | `/explain 13d` | What a term in these reports means |
 

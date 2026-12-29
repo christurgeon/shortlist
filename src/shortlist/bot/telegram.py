@@ -30,7 +30,7 @@ from ..ideas import settings as idea_settings
 from ..ideas import state as idea_state
 from ..research import claude_cli
 from ..validation import no_data, partition_format, valid_format
-from . import chat, idea_chat, jobs, saved_reports
+from . import chat, idea_chat, jobs, market_chat, saved_reports
 from .jobs import Job, JobStore
 
 # The command menu, in the order that Telegram shows it.
@@ -38,6 +38,7 @@ _COMMANDS = [
     ("deep", "Full research on 1 to 3 stocks: /deep NKE"),
     ("screen", "Quick score in seconds: /screen NKE, LULU"),
     ("ideas", "Stock ideas on a schedule: on, off, how often"),
+    ("market", "Interest rates, prices, oil and more: what changed"),
     ("recent", "Open a saved report again"),
     ("status", "What the bot does now, and its limits"),
     ("explain", "What a term means: /explain 13d"),
@@ -151,6 +152,7 @@ _HELP = (
     "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
     "/screen NKE, LULU — quick score in seconds\n"
     "/ideas — send me stocks worth a look, on a schedule\n"
+    "/market — the economy in 12 numbers, and what they mean\n"
     "/recent — open a saved report again\n"
     "/status — what the bot does now, and its limits\n"
     "/explain 13d — what a term in these reports means\n"
@@ -364,6 +366,8 @@ class TelegramBot:
             self._find_ideas()
         elif cmd.name == "ideas":
             self._do_ideas(cmd.tickers)
+        elif cmd.name == "market":
+            self._do_market()
         elif cmd.name == "recent":
             self._do_recent(cmd.tickers)
         elif cmd.name == "status":
@@ -494,6 +498,10 @@ class TelegramBot:
         line = [(j.name, self._kept(j.name, j.tickers), j.state == "running") for j in self.store.line()]
         self._reply(chat.bot_status_message(line, self.store.paused_until(), len(self.store.today("deep")),
                                             bool(cfg["enabled"]) and alphavantage.at_limit(cfg)))
+
+    def _do_market(self) -> None:
+        from ..world.cli import config_block
+        self._reply(market_chat.market_message(config_block(self.config)["output_root"], utc_today()))
 
     def _do_recent(self, tickers: tuple[str, ...]) -> None:
         if not tickers:
@@ -806,6 +814,9 @@ class TelegramBot:
         if cmd.name == "ideas" and cmd.chat:
             self._skip(uid)
             return False, "Stock ideas work only in the private chat of the owner."
+        if cmd.name == "market" and cmd.chat:       # one source has no reuse terms: do not share its number
+            self._skip(uid)
+            return False, "The market page works only in the private chat of the owner."
         if cmd.name not in _JOBS:
             self._skip(uid)
             self._queue.put(cmd)

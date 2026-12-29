@@ -47,7 +47,7 @@ def test_loop_discards_backlog_then_dispatches_and_stops():
     assert bot._offset == 102
     assert any(m.startswith("Shortlist bot") for m in notifier.messages)
     assert not any("Unknown command" in m for m in notifier.messages)
-    assert [c for c, _ in notifier.commands] == ["deep", "screen", "ideas", "recent", "status", "explain", "help"]
+    assert [c for c, _ in notifier.commands] == ["deep", "screen", "ideas", "market", "recent", "status", "explain", "help"]
 
 
 def test_loop_ignores_foreign_chat_no_send():
