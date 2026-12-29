@@ -111,7 +111,7 @@ each lost button, except the reminder.
 
 ### The idea feed
 
-The feed sends at most `ideas.max_ideas` stocks that can be worth a `/deep`. It is on by default: `/ideas off` stops it, and
+The feed sends at most `ideas.max_ideas` stocks that can be worth a `/deep`. It is on by default, once a day: `/ideas off` stops it, and
 `ideas.enabled` sets the default. An idea is
 a lead, not a buy signal, and no test shows yet that the ideas do better than the market. One run
 makes no FMP call and one small Claude call (step 5), and never starts a `/deep`.

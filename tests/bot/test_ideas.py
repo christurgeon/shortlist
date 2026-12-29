@@ -108,7 +108,7 @@ def _schedule(bot):
 
 def test_the_commands_change_the_schedule(bot):
     assert "are off" in _say(bot, "/ideas")[2] and not _schedule(bot).on
-    assert "every week" in _say(bot, "/ideas on")[2] and _schedule(bot).on
+    assert "every day" in _say(bot, "/ideas on")[2] and _schedule(bot).on
     _say(bot, "/ideas off")
     assert not _schedule(bot).on
     for text, days in (("/ideas 3", 3), ("/ideas daily", 1), ("/ideas every 5 days", 5), ("/ideas every day", 1),
