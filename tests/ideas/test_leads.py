@@ -143,3 +143,18 @@ def test_an_http_error_never_shows_the_key(monkeypatch):
     with pytest.raises(LeadError) as e:
         leads.get_json("https://finnhub.io/api", {}, {"X-Finnhub-Token": "SECRET"})
     assert "SECRET" not in str(e.value) and "401" in str(e.value)
+
+
+@pytest.mark.parametrize("contact,agent,gap", [
+    ("https://example.org/bot", "stock-idea-bot/1.0 (https://example.org/bot)", 0.5),
+    ("me@example.org", "stock-idea-bot/1.0 (me@example.org)", 0.5),
+    ("", None, 6.5), ("not a contact", None, 6.5), ("https://x.test/\r\nX: 1", None, 6.5)])
+def test_a_contact_allows_more_wikipedia_requests(monkeypatch, tmp_path, contact, agent, gap):
+    seen, waits = [], []
+    def get(url, params, headers=None):
+        seen.append((headers or {}).get("User-Agent"))
+        return {"query": {"pages": []}}
+    monkeypatch.setattr(leads, "get_json", get)
+    monkeypatch.setenv("WIKIMEDIA_CONTACT", contact)
+    leads.page_views(["Nike"], TODAY, sleep=waits.append, cache=tmp_path)
+    assert seen == [agent] and waits == [gap]

@@ -10,6 +10,7 @@ from shortlist.bot import idea_chat
 from shortlist.bot import job as child
 from shortlist.bot.jobs import JobStore
 from shortlist.bot.telegram import TelegramBot, caller_of, parse_tap
+from shortlist.config import load_config
 from shortlist.ideas import state
 from shortlist.ideas.find import Found, Idea, Lead
 from shortlist.ideas.leads import Beat, Interest
@@ -102,7 +103,7 @@ def _say(bot, text, uid=1):
 
 
 def _schedule(bot):
-    return state.read(bot.idea_cfg["state"], 7)
+    return state.read(bot.idea_cfg["state"], Schedule())
 
 
 def test_the_commands_change_the_schedule(bot):
@@ -174,6 +175,16 @@ def test_research_goes_before_ideas(bot):
     job = bot.store.accept(5, "deep", ("NKE",))
     bot.store.ready(job, None)
     assert bot.store.take().name == "deep" and bot.store.take().name == "ideas"
+
+
+def test_the_feed_is_on_by_default_and_a_setting_changes_that(tmp_path):
+    now = datetime(2026, 12, 20, 14, tzinfo=timezone.utc)
+    for enabled in (True, False):
+        cfg = {"ideas": {"enabled": enabled, "state": str(tmp_path / f"{enabled}.json")}}
+        b = TelegramBot(Notifier(), cfg, store=JobStore(tmp_path / f"{enabled}.sqlite"))
+        b._start_due_ideas(now)
+        assert len(b.store.line()) == enabled
+    assert load_config("config.yaml")["ideas"]["enabled"] is True
 
 
 def test_the_schedule_starts_one_job_a_period(bot):
