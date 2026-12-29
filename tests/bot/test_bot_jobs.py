@@ -191,13 +191,20 @@ def test_the_end_of_a_job_also_ends_a_process_in_another_session(store, tmp_path
             f"open({str(pid_file)!r}, 'w').write(str(p.pid))\n")     # the child ends, sleep stays
     subprocess.run([sys.executable, "-c", code], env={**os.environ, **bot._mark(3)}, check=True)
     stat = Path(f"/proc/{pid_file.read_text()}/stat")
+
+    def alive() -> bool:
+        try:
+            return " Z " not in stat.read_text()
+        except OSError:                 # it can end between any two calls
+            return False
+
     bot._kill_job(33)
-    assert stat.exists() and " S " in stat.read_text()
+    assert alive()
     bot._kill_job(3)
     end = time.monotonic() + 5
-    while stat.exists() and " Z " not in stat.read_text() and time.monotonic() < end:
+    while alive() and time.monotonic() < end:
         time.sleep(0.02)
-    assert not stat.exists() or " Z " in stat.read_text()
+    assert not alive()
 
 
 def test_a_status_that_could_not_be_saved_does_not_block_the_job(store, monkeypatch):
