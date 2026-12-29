@@ -75,10 +75,8 @@ scripts/worktree.sh new feat/short-name    # ready environment; prints the path
 scripts/worktree.sh done feat/short-name   # after the merge; refuses if work would be lost
 ```
 
-- Work in the printed path: start each command with `cd <path> &&`. Use this script, not a built-in
-  worktree tool, because `.claude/worktrees` is inside the repo.
-- `.githooks/pre-commit` blocks a commit in the main checkout. `.githooks/pre-push` runs `ruff` and
-  `basedpyright`. Use `--no-verify` only if the user asks for it.
+- Start each command with `cd <path> &&`. Use this script, not a built-in worktree tool.
+- Hooks refuse an edit (Claude) or a commit (Git) in the main checkout. Use `--no-verify` only if the user asks.
 - Base each branch on `origin/main`. Never stack a pull request on another branch.
 
 ## Where the authority lives
@@ -121,7 +119,6 @@ internal history. Link the document that owns the detail.
   Exception: the production `/deep` ROIC-persistence section (`durability.py`) uses the backtest
   extractor on purpose, because its study did.
 - **Shared GAAP tags** are in `providers/_gaap_tags.py`. An edit there changes both extractors.
-- **One process-wide sec.gov throttle** (`edgar/sec_throttle.py`). Never give a client its own.
 - **Redact before you print.** Pass each error string that can contain a request URL through
   `env.py:redact_secrets()` before you print, log or store it.
 - **Gates and flags.** A gate is a hard filter and sets `passed`. A flag is advisory and must never
@@ -131,29 +128,23 @@ internal history. Link the document that owns the detail.
   penalizes a name for a data gap.
 - **`/deep` grounding is per-segment.** Keep prompt text that is *not* filing text out of the
   quote-verification haystack. If not, a computed value can pass as a filing fact.
-- **`config.yaml` has one key per name at each level.** To set two `value` knobs, use one `value:`
-  block with two children. `config.py:load_config` rejects a duplicate key.
-- **Run one bot instance.** Two `getUpdates` pollers get HTTP 409.
-- **The deploy smoke test stays read-only.** `shortlist --demo` must not write to `state/`, or each
-  deploy pollutes live data.
 
 ## Comments
 
-This section applies to code comments, docstrings and `config.yaml` comments. The default is no
-comment. Write one only if, without it, a reader can make a mistake that the code does not show: a
-constraint, an invariant, a trap, a unit or sign convention, or the reason for a surprising choice.
+This applies to code comments, docstrings and `config.yaml` comments. The default is no comment. Write
+one only if, without it, a reader can make a mistake that the code does not show: a constraint, a trap,
+a unit or sign convention, or the reason for a surprising choice.
 
-- **Length:** one to three lines, true of the code as it is now.
-- **No history, dates or review stories.** Put them in the commit message or `docs/audits/`.
-- **No measurements** (universe sizes, test counts, hit rates, IC values). Link the audit.
-- **No references that can break:** no line numbers and no `docs/superpowers/` paths. Cite a
-  document or symbol by name, and only when it is the authority for the constraint.
-- **No repetition** of the signature, the config key or a caveat from a nearby comment.
-- **Docstrings** give the contract (inputs, outputs, `None` semantics, side effects) in one or two
-  sentences. Put the design rationale in `docs/`.
-- **Edit, do not append.** When you change code, update or delete the comments that it affects.
-- **Trim old comments only in code that you already change.** The old comment density is not a
-  target. A separate pull request that changes only comments is acceptable.
+- **One to three lines,** true of the code as it is now. Update or delete it when you change the code.
+- **No history, dates or measurements.** Put them in the commit message or `docs/audits/`, and link the audit.
+- **No line numbers and no `docs/superpowers/` paths.** Cite a document or a symbol by name.
+- **Docstrings** give the contract (inputs, outputs, `None` semantics, side effects) in one or two sentences.
+- **Trim old comments only in code that you already change,** or in a pull request that changes only comments.
+
+## Open work
+
+`TODO.md` holds open work only. In the pull request that finishes an item, delete the item. Add an item
+only for work that you cannot finish now, with a Status line that says why. Never record finished work there.
 
 ## Deploying
 
@@ -185,12 +176,3 @@ writing rule about background information and technical terms.
 Use full technical depth in analysis, code, specs, reviews, and subagent prompts and reports. If
 you are a subagent, your report is not a message to the user. `/plain` gives the user a simpler
 explanation on request.
-
-## Writing style
-
-Write responses, comments, commit messages and documents in ASD-STE100 Simplified Technical
-English (STE).
-
-- Use at most 20 words in an instruction and at most 25 words in a description.
-- Use the active voice, simple tenses, and one term for one concept.
-- Do not change code, commands, file paths, error messages or quoted text to follow these rules.

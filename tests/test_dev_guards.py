@@ -1,6 +1,7 @@
-"""Git hooks and `scripts/worktree.sh`, on throwaway repositories with stub `uv` and `gh`."""
+"""Git hooks, the Claude edit hook and `scripts/worktree.sh`, on throwaway repositories with stub `uv` and `gh`."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -150,3 +151,26 @@ def test_pre_push_stops_on_a_failed_check(repo, tool):
 def test_pre_push_ignores_a_branch_deletion(repo):
     assert _push(repo, ZERO).returncode == 0
     assert repo.log.read_text() == ""
+
+
+def _edit(repo, path: Path | str, key: str = "file_path") -> int:
+    hook = ROOT / ".claude/hooks/block-main-checkout-edits.sh"
+    return repo.call(str(hook), stdin=json.dumps({"tool_input": {key: str(path)}}),
+                     CLAUDE_PROJECT_DIR=str(repo.main)).returncode
+
+
+def test_claude_edits_files_only_in_a_worktree(repo, tmp_path):
+    path = repo.new()
+    for name in ("scripts/worktree.sh", "new.txt", "new/dir/x.py"):
+        assert _edit(repo, repo.main / name) == 2, name
+        assert _edit(repo, path / name) == 0, name
+    assert _edit(repo, repo.main / "x.ipynb", "notebook_path") == 2
+    assert _edit(repo, repo.main / ".env") == 0             # gitignored
+    assert _edit(repo, tmp_path / "memory/note.md") == 0    # not in a repository
+    assert _edit(repo, ROOT / "README.md") == 0             # another repository
+
+
+def test_the_claude_edit_hook_is_registered():
+    hooks = json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]
+    [entry] = [h for h in hooks if "block-main-checkout-edits.sh" in h["hooks"][0]["command"]]
+    assert set(entry["matcher"].split("|")) == {"Edit", "Write", "NotebookEdit"}

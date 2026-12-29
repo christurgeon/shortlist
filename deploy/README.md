@@ -56,6 +56,7 @@ Every 10 minutes, except in the hours in which the forecast and the capture star
 2. A change in `deploy/` (Markdown files excepted) is not installed: it can need root. The bot sends the install command once.
 3. It moves the checkout to the commit, runs `uv sync --frozen` and the smoke test, and then stops the bot
    process. systemd starts the bot again. No request starts during this time.
+   The smoke test (`shortlist --demo`) must never write to `state/`, or each update changes live data.
 4. If a step fails, or the new bot gets no answer from Telegram in 3 minutes, the previous commit comes back. That version is not
    tried again, but the next one is.
 5. The bot sends one message with the version and the change titles, or with the failure.
