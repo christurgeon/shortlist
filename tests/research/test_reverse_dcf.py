@@ -67,9 +67,9 @@ def test_the_range_limits_themselves_are_solved():
 
 def test_the_base_is_the_median_of_the_last_positive_years():
     ig = implied_growth([100.0, 100.0, 10.0, 9000.0], 2000.0, CFG)
-    assert ig.base.median_fcf == 100.0 and ig.base.n_years == 3
+    assert ig.base.amount == 100.0 and ig.base.n_years == 3
     ig = implied_growth([-50.0, 0.0, 80.0], 2000.0, CFG)
-    assert ig.base.n_years == 1 and ig.base.median_fcf == 80.0 and ig.base.latest == -50.0
+    assert ig.base.n_years == 1 and ig.base.amount == 80.0 and ig.base.latest == -50.0
     assert "median of 1 positive year, " in format_line(ig)
 
 
@@ -119,7 +119,7 @@ def test_abstains_on_degenerate_inputs():
 
 
 def test_nonfinite_fcf_cells_are_filtered_not_fatal():
-    assert implied_growth([float("nan"), 100.0, 100.0], 2000.0, CFG).base.median_fcf == 100.0
+    assert implied_growth([float("nan"), 100.0, 100.0], 2000.0, CFG).base.amount == 100.0
 
 
 @pytest.mark.parametrize("bad", [{"discount_rate": 0.03}, {"discount_rate": 0.02}, {"years": 0},
@@ -160,3 +160,43 @@ def test_rate_text_never_shows_a_negative_zero():
     assert rd.rate_text(-0.0001) == "0.0%"
     assert rd.rate_text(-0.001, decimals=0, sign=True) == "0%"
     assert rd.rate_text(0.14, decimals=0, sign=True) == "+14%"
+
+
+SNDK = [11494e6, -120e6, -475e6]
+
+
+def test_a_loss_year_makes_the_base_the_mean_and_never_the_latest_peak():
+    ig = implied_growth(SNDK, 99392e6, CFG, ["FY2026", "FY2025", "FY2024"])
+    assert ig.base.amount == ig.base.run_rate == pytest.approx(3633e6)
+    assert ig.base.losses == 2 and not ig.base.use_latest and ig.latest_rate is None
+    assert round(ig.rate * 100, 1) == 11.4
+    line = format_line(ig)
+    assert ("FCF base: mean of the last 3 years (FY2026, FY2025, FY2024), $3,633M, because 2 of them "
+            "had no positive FCF.") in line
+    assert "The latest FCF, $11,494M, is only one of these years" in line
+    assert "On the latest FCF" not in line
+
+
+@pytest.mark.parametrize("series, amount, losses", [
+    ([100.0, 90.0, 80.0, -500.0], 90.0, 0),          # the loss is older than the window
+    ([300.0, None, -60.0, 90.0], 110.0, 1),          # a missing year does not use a place
+    ([60.0, -30.0], 15.0, 1),
+    ([90.0, 0.0, 30.0], 40.0, 1),
+    ([-50.0, 100.0, 120.0], 110.0, 0),               # a latest loss keeps its own rule
+])
+def test_which_years_make_the_base(series, amount, losses):
+    base = rd.fcf_base(series, CFG)
+    assert (base.amount, base.losses) == (pytest.approx(amount), losses)
+
+
+def test_a_mean_that_is_not_positive_has_no_rate():
+    assert implied_growth([50.0, -100.0, 20.0], 2000.0, CFG) is None
+    assert rd.fcf_base([50.0, -100.0, 20.0], CFG).run_rate is None
+
+
+def test_the_line_names_the_median_year_only_when_one_year_is_the_median():
+    years = ["FY2025", "FY2024", "FY2023"]
+    assert "median of 3 positive years, $110M, which is FY2024." in format_line(
+        implied_growth([100e6, 110e6, 120e6], 2000e6, CFG, years))
+    assert "which is" not in format_line(implied_growth([100e6, 110e6], 2000e6, CFG, years))
+    assert "which is" not in format_line(implied_growth([100e6, 110e6, 120e6], 2000e6, CFG))

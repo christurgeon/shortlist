@@ -207,6 +207,8 @@ def _implied_growth_text(mvm: MetricsVM) -> "str | None":
     if cagr is not None:
         txt += f", vs {_signed_pct(cagr)} past rev CAGR"
     txt += f" · {pct(t.disc)} disc"
+    if ig.base.losses:
+        txt += f" · base: {ig.base.n_years}-yr average with a loss year"
     if ig.latest_rate is not None:
         latest = rate_text(ig.latest_rate, decimals=0, sign=True)
         side = "above" if ig.base.above_base else "below"

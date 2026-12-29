@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from statistics import median
+from statistics import fmean, median
 from typing import Optional, Sequence
 
 from .._util import is_finite_number
@@ -29,31 +29,36 @@ class Terms:
 
 @dataclass(frozen=True)
 class FcfBase:
-    median_fcf: float              # median of the newest positive years
-    n_years: int                   # how many positive years are in the median
+    amount: float                  # median of the newest positive years, or a mean when `losses`
+    n_years: int                   # how many years are in `amount`
     latest: float                  # newest finite FCF; can be negative
-    above_base: bool               # latest > run_rate_flag_ratio x median_fcf
-    below_base: bool               # median_fcf > run_rate_flag_ratio x latest
+    above_base: bool               # latest > run_rate_flag_ratio x amount
+    below_base: bool               # amount > run_rate_flag_ratio x latest
+    losses: int = 0                # years without positive FCF in the mean; 0 for a median
+    years: tuple[str, ...] = ()    # labels of the years in `amount`, newest first, when known
+    middle: str = ""               # label of the one year that is the median, when known
 
     @property
     def use_latest(self) -> bool:
-        """The latest FCF is far from the median, and a growth rate can start from it."""
-        return self.latest > 0 and (self.above_base or self.below_base)
+        """The latest FCF is far from the median, and a growth rate can start from it. Never
+        with a loss year: the latest year can then be the peak that the mean must correct."""
+        return self.latest > 0 and not self.losses and (self.above_base or self.below_base)
 
     @property
     def run_rate(self) -> Optional[float]:
-        """The latest FCF when it is far from the median, else the median. None when the
-        latest FCF is not positive: the median would then hide the fall."""
-        if self.latest <= 0:
+        """The FCF that growth starts from: `latest` with `use_latest`, else `amount`. None when
+        the latest FCF is not positive, because the median would then hide the fall, and when
+        the mean is not positive."""
+        if self.latest <= 0 or self.amount <= 0:
             return None
-        return self.latest if self.use_latest else self.median_fcf
+        return self.latest if self.use_latest else self.amount
 
 
 @dataclass(frozen=True)
 class ImpliedGrowth:
     """Rates are yearly fractions for `terms.years`, or -inf / +inf below / above the solver's
     range. Print them with `rate_text` only."""
-    rate: float                          # on the median base, at terms.disc
+    rate: float                          # on base.amount, at terms.disc
     second_rate: Optional[float]         # same, at terms.second_disc
     latest_rate: Optional[float]         # on the latest FCF; None unless base.use_latest
     latest_second_rate: Optional[float]
@@ -113,38 +118,57 @@ def fcf_column(series: Optional[Sequence]) -> list:
     return [row.get("free_cash_flow") for row in (series or [])]
 
 
-def fcf_base(fcf_series: Optional[Sequence], cfg: Optional[dict]) -> Optional[FcfBase]:
-    """The normalized FCF from a newest-first series, or None without a positive year."""
+def year_column(series: Optional[Sequence]) -> list[str]:
+    """A label for each row of a newest-first financial_series; "" without a fiscal year."""
+    return [f"FY{y}" if (y := row.get("fiscal_year")) else "" for row in (series or [])]
+
+
+def fcf_base(fcf_series: Optional[Sequence], cfg: Optional[dict],
+             labels: Optional[Sequence[str]] = None) -> Optional[FcfBase]:
+    """The normalized FCF from a newest-first series, or None without a positive year.
+
+    The median of the newest positive years. When the latest year is positive and one of the
+    newest `base_years` is not, the mean of those years, which can be zero or negative."""
     cfg = cfg or {}
-    finite = [f for f in (fcf_series or []) if is_finite_number(f)]
-    window = [f for f in finite if f > 0][:int(cfg.get("base_years", 3))]
-    if not window:
+    names = list(labels or [])
+    finite = [(f, names[i] if i < len(names) else "")
+              for i, f in enumerate(fcf_series or []) if is_finite_number(f)]
+    size = int(cfg.get("base_years", 3))
+    newest, positive = finite[:size], [x for x in finite if x[0] > 0][:size]
+    if not positive:
         return None
-    mid = median(window)
-    if not is_finite_number(mid):
+    latest = finite[0][0]
+    losses = sum(f <= 0 for f, _ in newest) if latest > 0 else 0
+    window = newest if losses else positive
+    values = [f for f, _ in window]
+    amount = fmean(values) if losses else median(values)
+    if not is_finite_number(amount):
         return None
-    ratio, latest = float(cfg.get("run_rate_flag_ratio", 1.5)), finite[0]
-    return FcfBase(median_fcf=mid, n_years=len(window), latest=latest,
-                   above_base=latest > ratio * mid, below_base=mid > ratio * latest)
+    years = tuple(n for _, n in window)
+    middle = "" if losses else next((n for f, n in window if f == amount), "")
+    ratio = float(cfg.get("run_rate_flag_ratio", 1.5))
+    return FcfBase(amount=amount, n_years=len(window), latest=latest,
+                   above_base=latest > ratio * amount, below_base=amount > ratio * latest,
+                   losses=losses, years=years if all(years) else (), middle=middle)
 
 
-def implied_growth(fcf_series: Optional[Sequence], market_cap,
-                   cfg: Optional[dict]) -> Optional[ImpliedGrowth]:
+def implied_growth(fcf_series: Optional[Sequence], market_cap, cfg: Optional[dict],
+                   labels: Optional[Sequence[str]] = None) -> Optional[ImpliedGrowth]:
     """The growth that the price needs, or None on any degenerate input. `fcf_series` is
     newest-first free_cash_flow."""
     t = terms(cfg)
     if t is None or not is_finite_number(market_cap) or market_cap <= 0:
         return None
-    base = fcf_base(fcf_series, cfg)
-    if base is None:
+    base = fcf_base(fcf_series, cfg, labels)
+    if base is None or base.amount <= 0:
         return None
 
     def solve(fcf: float, disc: Optional[float]) -> Optional[float]:
         return None if disc is None else solve_growth(fcf, market_cap, disc, t.years, t.terminal)
 
     return ImpliedGrowth(
-        rate=solve_growth(base.median_fcf, market_cap, t.disc, t.years, t.terminal),
-        second_rate=solve(base.median_fcf, t.second_disc),
+        rate=solve_growth(base.amount, market_cap, t.disc, t.years, t.terminal),
+        second_rate=solve(base.amount, t.second_disc),
         latest_rate=solve(base.latest, t.disc) if base.use_latest else None,
         latest_second_rate=solve(base.latest, t.second_disc) if base.use_latest else None,
         base=base, terms=t)
@@ -169,6 +193,17 @@ def money_m(x: float) -> str:
     return f"${x / 1e6:,.{0 if abs(x) >= 1e6 else 2}f}M"
 
 
+def base_text(b: FcfBase) -> str:
+    """What the base is, with its years when they are known."""
+    if b.losses:
+        years = f" ({', '.join(b.years)})" if b.years else ""
+        return (f"mean of the last {b.n_years} years{years}, {money_m(b.amount)}, because "
+                f"{b.losses} of them had no positive FCF")
+    middle = f", which is {b.middle}" if b.middle and b.n_years > 1 else ""
+    return (f"median of {b.n_years} positive {'year' if b.n_years == 1 else 'years'}, "
+            f"{money_m(b.amount)}{middle}")
+
+
 def format_line(ig: ImpliedGrowth, base_rate: str = "") -> str:
     """The prompt line. `base_rate` is a finished `expectations.base_rate_line`, or ""."""
     t, b = ig.terms, ig.base
@@ -180,13 +215,15 @@ def format_line(ig: ImpliedGrowth, base_rate: str = "") -> str:
 
     line = (f"Price-implied FCF growth: the price needs FCF growth of {rate_text(ig.rate)} a year "
             f"for {t.years} years, then {pct(t.terminal)} a year, for a yearly return of "
-            f"{pct(t.disc)}.{second(ig.second_rate)} FCF base: median of {b.n_years} positive "
-            f"{'year' if b.n_years == 1 else 'years'}, {money_m(b.median_fcf)}.")
+            f"{pct(t.disc)}.{second(ig.second_rate)} FCF base: {base_text(b)}.")
     if ig.latest_rate is not None:
         side = "above" if b.above_base else "below"
         line += (f" The latest FCF, {money_m(b.latest)}, is well {side} that base. On the latest FCF, "
                  f"the price needs {rate_text(ig.latest_rate)} a year for a yearly return of "
                  f"{pct(t.disc)}.{second(ig.latest_second_rate)}")
+    elif b.losses:
+        line += (f" The latest FCF, {money_m(b.latest)}, is only one of these years, so the "
+                 "growth does not start from it.")
     elif b.latest <= 0:
         line += (f" The latest FCF, {money_m(b.latest)}, is not positive, so FCF must first recover "
                  "to that base.")

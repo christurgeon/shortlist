@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import sys
 from datetime import date
-from statistics import median
+from statistics import fmean, median
 from typing import Any, Optional
 
 from .._util import finite_number
@@ -207,16 +207,17 @@ def _after_pay_growth_line(m: Any, fs: list, cfg: Optional[dict]) -> Optional[st
     rows = [r for r in fs if isinstance(r, dict) and finite_number(r.get("free_cash_flow")) is not None]
     base = reverse_dcf.fcf_base(reverse_dcf.fcf_column(rows), cfg)
     if base is None or base.run_rate is None:
-        when = "" if base is None else " in the latest year"
+        when = ("" if base is None else " in the latest year" if base.latest <= 0
+                else f" over the last {base.n_years} years in total")
         return f"{_NO_AFTER_PAY_RATE}free cash flow was not positive{when})."
-    used = (rows[:1] if base.use_latest
+    used = (rows[:1] if base.use_latest else rows[:base.n_years] if base.losses
             else [r for r in rows if r["free_cash_flow"] > 0][:base.n_years])
     if any(finite_number(r.get("stock_comp")) is None for r in (rows[0], *used)):
         return f"{_NO_AFTER_PAY_RATE}stock pay is not on file for each year used)."
     if rows[0]["free_cash_flow"] <= rows[0]["stock_comp"]:
         return (f"{_NO_AFTER_PAY_RATE}free cash flow after stock pay was not positive in the latest "
                 "year).")
-    after = median(r["free_cash_flow"] - r["stock_comp"] for r in used)
+    after = (fmean if base.losses else median)([r["free_cash_flow"] - r["stock_comp"] for r in used])
     if after <= 0:
         return f"{_NO_AFTER_PAY_RATE}free cash flow after stock pay was not positive)."
     names = [_when((y, _end(r.get("period_end")))) if (y := _year(r.get("fiscal_year"))) is not None
@@ -226,7 +227,7 @@ def _after_pay_growth_line(m: Any, fs: list, cfg: Optional[dict]) -> Optional[st
     elif len(names) == 1:
         text = names[0]
     else:
-        text = f"median of {', '.join(names[:-1])} and {names[-1]}"
+        text = f"{'mean' if base.losses else 'median'} of {', '.join(names[:-1])} and {names[-1]}"
 
     def needed(fcf: float) -> str:
         return reverse_dcf.rate_text(reverse_dcf.solve_growth(fcf, cap, t.disc, t.years, t.terminal))

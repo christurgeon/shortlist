@@ -210,6 +210,15 @@ def test_a_buy_above_its_own_base_value_becomes_hold(tmp_path):
     assert (cheap.call.stance, cheap.value_clamped) == ("BUY", False)
 
 
+def test_a_buy_becomes_hold_when_the_last_years_lost_cash_in_total(tmp_path):
+    card = _card()
+    card.metrics.financial_series = [{"free_cash_flow": f} for f in (300.0, -500.0, 100.0)]
+    s = _decide(card, tmp_path)
+    assert (s.call.stance, s.call.model_stance, s.value_clamped) == ("HOLD", "BUY", True)
+    assert ("A rule replaced the model's Buy: the free cash flow of the last years is not positive in "
+            "total.") in dict(decision.details(s))["Why"][0]
+
+
 def test_the_gate_clamp_applies(tmp_path):
     s = _decide(_card(gates=["negative_fcf"]), tmp_path)
     assert s.call.stance == "HOLD" and not s.value_clamped and s.brief_stance == "HOLD"

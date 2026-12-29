@@ -337,7 +337,8 @@ class TradePlan:
     price: Optional[float] = None
     market_cap: Optional[float] = None
     fcf_base: Optional[float] = None
-    fcf_is_latest: bool = False           # else the median of the last positive years
+    fcf_is_latest: bool = False           # else a median of positive years, or `fcf_is_mean`
+    fcf_is_mean: bool = False             # the mean of the last years, with a loss year in it
     discount_rate: Optional[float] = None
     years: int = 0
     terminal_growth: Optional[float] = None

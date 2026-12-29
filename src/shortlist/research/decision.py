@@ -67,7 +67,7 @@ Return ONLY a JSON object:
 "exit_if":["an observable event that would prove this decision wrong"],
 "plan":{"bear":{"fcf_growth_pct":0,"reason":""},"base":{"fcf_growth_pct":0,"reason":""},"bull":{"fcf_growth_pct":0,"reason":""},"review_event":{"event":"","date":""}}}
 "evidence" lists the ids that support the item. "view" compares your expectation for earnings or revenue with the consensus evidence; use "cannot_tell" when there is none. At most 4 changes, 3 catalysts and 3 exit_if items, the most important first; give at least one exit_if.
-Each "fcf_growth_pct" is your assumption for the constant yearly free cash flow growth over the next 10 years, as a number in percent: 8 means 8% a year. The growth starts from the latest FCF when the 'Price-implied FCF growth' line gives a rate on the latest FCF, and from the median FCF base in that line otherwise. Keep bear <= base <= bull, each between -50 and 60. Code computes the values per share, so do not state a price target."""
+Each "fcf_growth_pct" is your assumption for the constant yearly free cash flow growth over the next 10 years, as a number in percent: 8 means 8% a year. The growth starts from the latest FCF when the 'Price-implied FCF growth' line gives a rate on the latest FCF, and from the FCF base that the line names otherwise. Do not count a change that this base already contains. Keep bear <= base <= bull, each between -50 and 60. Code computes the values per share, so do not state a price target."""
 
 
 @dataclass
@@ -94,7 +94,7 @@ class DecisionSection:
     as_of: str = ""
     # Not named `screening_call`: `shortlist-calls` scores each record that has that key.
     call: Optional[ScreeningCall] = None
-    value_clamped: bool = False             # VALUE_NOTE, not a gate, replaced a buy
+    value_clamped: bool = False             # a value rule, not a gate, replaced a buy
     view: str = "cannot_tell"
     view_point: Point = field(default_factory=lambda: Point(""))
     changes: list[Point] = field(default_factory=list)
@@ -248,8 +248,8 @@ def build(payload: Any, evidence: list[Evidence], today: date) -> DecisionSectio
 
 
 def _guard(s: DecisionSection, payload: dict, rec: dict, card: Any, config: dict) -> None:
-    """The screening call's guards and trade plan, then one more rule: a buy above the plan's
-    own base value becomes HOLD."""
+    """The screening call's guards and trade plan, then two value rules. A buy becomes HOLD
+    above the plan's own base value, and when the FCF of the last years is not positive in total."""
     def checks(key: str) -> list:
         return [SimpleNamespace(verified=bool(x.get("verified")), verdict=x.get("verdict"))
                 for x in _dicts(rec.get(key))]
@@ -261,11 +261,16 @@ def _guard(s: DecisionSection, payload: dict, rec: dict, card: Any, config: dict
     trade_plan.attach(call, {"plan": payload.get("plan")}, card,
                       (config.get("research") or {}).get("reverse_dcf"), s.as_of)
     plan = call.plan
-    if (call.stance in _BUYS and plan is not None and not plan.not_shown
+    note = ""
+    if plan is not None and plan.not_shown == trade_plan.TOTAL_NOT_POSITIVE:
+        note = plan.not_shown
+    elif (plan is not None and not plan.not_shown
             and plan.price and plan.base.value is not None and plan.price > plan.base.value):
+        note = VALUE_NOTE
+    if call.stance in _BUYS and note:
         call.model_stance, call.stance = call.stance, "HOLD"
         call.stance_clamped = s.value_clamped = True
-        call.clamp_note = VALUE_NOTE
+        call.clamp_note = note
         if call.conviction == "HIGH":
             call.model_conviction, call.conviction, call.conviction_capped = "HIGH", "MEDIUM", True
 
@@ -458,8 +463,7 @@ def details(s: DecisionSection) -> list[tuple[str, list[str]]]:
     why = [c.rationale] if c.rationale else []
     if c.stance_clamped:
         was = stance_label(c.model_stance or "") or "stance"
-        reason = VALUE_NOTE if s.value_clamped else c.clamp_note
-        why.insert(0, f"A rule replaced the model's {was}: {reason}.")
+        why.insert(0, f"A rule replaced the model's {was}: {c.clamp_note}.")
     view = VIEWS[s.view]
     if s.view_point.text:
         view += f". {s.view_point.text}{_sources(s.view_point)}"

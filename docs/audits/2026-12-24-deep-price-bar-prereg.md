@@ -169,6 +169,12 @@ The check does not show that the new calls are better. Only the forward scorecar
   `shortlist-calls --prompt 6445ca40` scores the new version alone, as a diagnostic.
 - After release, make no other change to the prompt or the guards without a new note.
 
+## Amendment (2026-12-29): loss years in the base
+
+The base FCF rule changes when a loss year is among the last 3 years. The rule, the reason and the limits of the evidence are in the
+amendment of the same date in `2026-12-25-deep-decision-prereg.md`. The two prompts now say that growth starts from the base that
+the line names. The owner approved this before any run with the new text.
+
 ## Known limits
 
 - One growth rate for 10 years is a simple model. It ignores margins, stock compensation and new debt.
