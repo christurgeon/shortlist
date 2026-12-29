@@ -118,7 +118,7 @@ class _Api:
 def test_quotes_leave_out_symbols_that_would_refuse_the_request():
     api = _Api()
     got = leads.quotes({"AAA", "BRK.B", "BRK-B", "IOC)", "NONE"}, TODAY, api=api)
-    assert api.asked[0][0] == ["AAA", "BRK.B", "NONE"] and api.asked[0][1]["end"] == "2026-12-27"
+    assert api.asked[0][0] == ["AAA", "BRK.B", "NONE"] and api.asked[0][1]["end"] == "2026-12-27T23:00:00Z"
     assert set(got) == {"AAA", "BRK.B"} and got["AAA"].price == 12.0 and got["AAA"].dollar_volume == 1700
 
 

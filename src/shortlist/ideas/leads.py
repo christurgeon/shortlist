@@ -246,12 +246,13 @@ def quotes(tickers: Iterable[str], today: date, *, api: Any = None) -> dict[str,
 
     # One symbol that the service cannot read refuses the whole request.
     symbols = sorted({t for t in tickers if re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", t)})
-    end = (today - timedelta(days=1)).isoformat()
+    day = (today - timedelta(days=1)).isoformat()
+    end = f"{day}T23:00:00Z"        # a date alone ends at midnight in New York, which can be too recent for the plan
     out: dict[str, Quote] = {}
     try:
         api = api or AlpacaData()
         for i in range(0, len(symbols), _SYMBOLS):
-            got = api.bars(symbols[i:i + _SYMBOLS], timeframe="1Day", end=end, asof=end, adjustment="all",
+            got = api.bars(symbols[i:i + _SYMBOLS], timeframe="1Day", end=end, asof=day, adjustment="all",
                            start=(today - timedelta(days=_HISTORY_DAYS)).isoformat())
             for symbol, bars in got.items():
                 out[symbol] = Quote(bars[-1]["c"], statistics.median(b["c"] * b["v"] for b in bars),
