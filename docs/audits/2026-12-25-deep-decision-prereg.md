@@ -77,7 +77,8 @@ because of an interim result. A change for another reason needs a dated amendmen
   gap after 3 repeats each on SNDK, IT and UBER, so these names are not independent evidence. No return was read. 1.25 is a
   judgment. It is fixed: do not change it because of an interim result. Past calls stay in the population, and the
   pass rules and the floor of 30 do not change. Fewer buys make rule 2 slower: on the 14 saved names, buys fall from 2 to 1.
-  A prompt that asks for the estimate first is tested apart, for stability only: `2026-12-29-estimate-first-prereg.md`.
+  A prompt that asks for the estimate first was tested apart, for stability only, and not released:
+  `2026-12-29-estimate-first-prereg.md`.
 
 ## Known limits
 

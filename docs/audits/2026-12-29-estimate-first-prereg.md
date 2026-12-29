@@ -1,6 +1,7 @@
 # 2026-12-29 — pre-registration: does "estimate first" make the `/deep` decision steadier?
 
-Status: **pre-registered.** The author wrote these rules, both prompts and the script before the first run.
+Status: **measured on 2026-12-29: rule (a) failed, so the old prompt stays.** The author wrote these rules, both prompts and the
+script before the first run. The result is at the end.
 
 ## The question
 
@@ -34,3 +35,21 @@ price needs, then the stance. This test measures stability only. It says nothing
 If all pass, the new prompt is released. If one fails, or the result is uninformative, the old prompt stays. One run, and no
 correction of the prompt after it. The safety gap (amendment of 2026-12-29 in `2026-12-25-deep-decision-prereg.md`) does not depend on
 this test. Six names can show only a large effect.
+
+## Result (one run, 48 calls, $2.86)
+
+| Rule | Old prompt | New prompt | Pass |
+|---|---|---|---|
+| (a) disagreement before the value rules | 3 of 36 pairs | 4 of 36 pairs | **no** |
+| (b) old prompt and old rule, against new prompt and new rule | 4 of 36 | 0 of 36 | yes |
+| (c) usable answers | 24 of 24 | 24 of 24 | yes |
+| (d) qualifying names that keep a buy majority | INTU | INTU | yes |
+
+- **The new prompt is not released.** All the disagreement came from NVDA (3 of 4 buys with the old prompt, 2 of 4 with the new one).
+  The difference of one pair is noise, but the rule needs no more disagreement, and there is no sign of a large gain.
+- **The new prompt changed a call.** MELI was HOLD 4 of 4 with the old prompt and BUY 4 of 4 with the new one, because the
+  base growth rose (median base value 1.10 against 1.81 times the price). A prompt order is thus not neutral.
+- **For information, not a rule of this test:** the old prompt with the new value rule had 0 of 36 disagreements. The value rule
+  explains rule (b), not the prompt.
+
+Answers: `raw-2026-12-29-estimate-first/results.jsonl`. Six names cannot show a small effect.
