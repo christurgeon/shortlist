@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Callable, Optional
+from typing import Callable, Optional, cast
 
 import pandas as pd
 
@@ -107,6 +107,21 @@ class EdgarFinancials:
     beneish_indices: Optional[dict] = None
 
 
+# pandas types `df[key]` as a union of frame, series and array. These three state the real
+# type once; they do not change what pandas returns.
+def _column(df: pd.DataFrame, name: str) -> pd.Series:
+    return cast(pd.Series, df[name])
+
+
+def _where(df: pd.DataFrame, mask: pd.Series) -> pd.DataFrame:
+    return cast(pd.DataFrame, df[mask])
+
+
+def _levels(df: pd.DataFrame) -> pd.Series:
+    """The `level` column as numbers, NaN where it is not one."""
+    return cast(pd.Series, pd.to_numeric(df["level"], errors="coerce"))
+
+
 def _matching_columns(df: pd.DataFrame, pattern: re.Pattern) -> list[tuple[str, str]]:
     """[(iso_date, column_name)] for columns whose name matches `pattern`, newest-first.
 
@@ -143,12 +158,12 @@ def _value(row: pd.Series, col: str) -> Optional[float]:
 def _sum_rows(rows: list[Optional[pd.Series]], cols: list[tuple[str, str]]) -> list[float]:
     """Per column, the sum of the `rows` that have a value. Returns [] when any column
     has none (don't half-fill, matching _series)."""
-    rows = [r for r in rows if r is not None]
-    if not rows or not cols:
+    tagged = [r for r in rows if r is not None]
+    if not tagged or not cols:
         return []
     out = []
     for _, col in cols:
-        present = [v for r in rows for v in [_value(r, col)] if v is not None]
+        present = [v for r in tagged for v in [_value(r, col)] if v is not None]
         if not present:
             return []
         out.append(sum(present))
@@ -158,7 +173,7 @@ def _sum_rows(rows: list[Optional[pd.Series]], cols: list[tuple[str, str]]) -> l
 def _row_by_standard_concept(df: pd.DataFrame, concept: str) -> Optional[pd.Series]:
     if "standard_concept" not in df.columns:
         return None
-    hit = df[df["standard_concept"] == concept]
+    hit = _where(df, _column(df, "standard_concept") == concept)
     if hit.empty:
         return None
     # standard_concept is a lossy bucket. Two failure modes:
@@ -168,12 +183,12 @@ def _row_by_standard_concept(df: pd.DataFrame, concept: str) -> Optional[pd.Seri
     #   2. Nested child line items (e.g. working-capital children tagged as operating
     #      cash flow) hide the real subtotal. Prefer the minimum level.
     if "parent_abstract_concept" in hit.columns:
-        pac = hit["parent_abstract_concept"].astype(str).str.lower()
-        cash_flow = hit[~pac.str.contains("noncash|disclosure|supplemental", regex=True)]
+        pac = _column(hit, "parent_abstract_concept").astype(str).str.lower()
+        cash_flow = _where(hit, ~pac.str.contains("noncash|disclosure|supplemental", regex=True))
         if not cash_flow.empty:
             hit = cash_flow
     if "level" in hit.columns:
-        lvl = pd.to_numeric(hit["level"], errors="coerce")
+        lvl = _levels(hit)
         if lvl.notna().any():
             # Positional, not `.loc[lvl.idxmin()]`: on a duplicated index `.loc` returns a
             # DataFrame, which breaks `_series()` and silently drops the ticker's whole
@@ -189,7 +204,7 @@ def _row_net_income(df: pd.DataFrame) -> Optional[pd.Series]:
     tag no `NetIncomeLoss`, the parent's share available to common holders, and last
     `ProfitLoss`, which includes any noncontrolling interest."""
     if "concept" in df.columns:
-        hit = df[df["concept"].astype(str) == "us-gaap_NetIncomeLoss"]
+        hit = _where(df, _column(df, "concept").astype(str) == "us-gaap_NetIncomeLoss")
         if not hit.empty:
             return hit.iloc[0]
     for sc in ("NetIncome", "NetIncomeLoss"):
@@ -251,16 +266,17 @@ def _concept_family_latest(df: pd.DataFrame, suffixes: tuple[str, ...],
         return None
     rows = df.copy()
     if "dimension" in rows.columns:
-        rows = rows[rows["dimension"] != True]      # noqa: E712 — drop dimensional breakdowns
+        rows = _where(rows, _column(rows, "dimension") != True)      # noqa: E712 — drop dimensional breakdowns
     _, latest_col = cols[0]                          # cols are newest-first
     members = {f"us-gaap_{s}" for s in suffixes}
-    hit = rows[rows["concept"].astype(str).isin(members) & rows[latest_col].notna()]
+    hit = _where(rows, _column(rows, "concept").astype(str).isin(members)
+                 & _column(rows, latest_col).notna())
     if hit.empty:
         return None
     if "parent_concept" in hit.columns:
-        present = set(hit["concept"].astype(str))
-        hit = hit[~hit["parent_concept"].astype(str).isin(present)]
-        unparented = hit["parent_concept"].isna()
+        present = set(_column(hit, "concept").astype(str))
+        hit = _where(hit, ~_column(hit, "parent_concept").astype(str).isin(present))
+        unparented = _column(hit, "parent_concept").isna()
     else:
         unparented = pd.Series(True, index=hit.index)
     values: dict[str, float] = {}
@@ -273,10 +289,10 @@ def _concept_family_latest(df: pd.DataFrame, suffixes: tuple[str, ...],
                 strict=True)]
     parts = []
     for facts, lines in _overlap_groups(values, face):
-        if not facts:
+        combined = combine_family(facts)
+        if combined is None:
             parts.extend(lines)
             continue
-        combined = combine_family(facts)
         # Face lines add to each other; unparented facts that overlap them may repeat or
         # aggregate them, so the group counts once, by the larger reading.
         parts.append(max(magnitude_sum(lines), combined, key=abs) if lines else combined)
@@ -364,15 +380,15 @@ def _rows_by_concept(df: pd.DataFrame, concepts: tuple[str, ...]) -> list[pd.Ser
         return []
     rows = df
     if "dimension" in rows.columns:
-        rows = rows[rows["dimension"] != True]      # noqa: E712 — drop breakdowns
-    col = rows["concept"].astype(str)
+        rows = _where(rows, _column(rows, "dimension") != True)      # noqa: E712 — drop breakdowns
+    col = _column(rows, "concept").astype(str)
     out: list[pd.Series] = []
     for c in concepts:
-        hit = rows[col == c]
+        hit = _where(rows, col == c)
         if hit.empty:
             continue
         if "level" in hit.columns:
-            lvl = pd.to_numeric(hit["level"], errors="coerce")
+            lvl = _levels(hit)
             if lvl.notna().any():
                 hit = hit.iloc[(lvl.to_numpy() == lvl.min()).nonzero()[0]]
         out.extend(hit.iloc[i] for i in range(len(hit)))
@@ -462,12 +478,12 @@ def _extension_rows(df: pd.DataFrame, extension: re.Pattern) -> pd.DataFrame:
     """Non-dimensional, non-supplemental rows whose raw `concept` matches `extension`."""
     if "concept" not in df.columns:
         return df.iloc[0:0]
-    hit = df[df["concept"].astype(str).str.match(extension)]
+    hit = _where(df, _column(df, "concept").astype(str).str.match(extension))
     if "dimension" in hit.columns:
-        hit = hit[hit["dimension"] != True]      # noqa: E712 — drop breakdowns
+        hit = _where(hit, _column(hit, "dimension") != True)      # noqa: E712 — drop breakdowns
     if "parent_abstract_concept" in hit.columns:
-        pac = hit["parent_abstract_concept"].astype(str).str.lower()
-        hit = hit[~pac.str.contains("noncash|disclosure|supplemental", regex=True)]
+        pac = _column(hit, "parent_abstract_concept").astype(str).str.lower()
+        hit = _where(hit, ~pac.str.contains("noncash|disclosure|supplemental", regex=True))
     return hit
 
 
@@ -548,7 +564,7 @@ def _altman_balance(df: pd.DataFrame, col: str,
             if eq is not None:
                 tl = total_assets - eq
                 break
-    if total_assets is None or None in (ca, cl, tl, re_):
+    if total_assets is None or ca is None or cl is None or tl is None or re_ is None:
         return None
     return ca, cl, tl, re_
 
@@ -596,7 +612,7 @@ def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.
     inc, cf, bal = dict(inc_fy), dict(cf_fy), dict(bal_inst)
     if not all(e in cf and e in bal for e in ends):
         return None
-    ic, cc, bc = (tuple(m[e] for e in ends) for m in (inc, cf, bal))
+    ic, cc, bc = ((m[ends[0]], m[ends[1]]) for m in (inc, cf, bal))
     # Rows are picked on the two years M uses, so a gap in an older year does not abstain.
     inc2, cf2 = [(e, inc[e]) for e in ends], [(e, cf[e]) for e in ends]
 
@@ -607,9 +623,9 @@ def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.
         gross = (sales[0] - cogs[0], sales[1] - cogs[1]) if cogs else None
     sga = _abs_pair(_concept_pair(income_df, (SGA_TAG,), ic))
     if sga is None:
-        parts = [_concept_pair(income_df, (t,), ic) for t in SGA_PART_TAGS]
-        if None not in parts:
-            sga = tuple(abs(magnitude_sum([p[i] for p in parts])) for i in (0, 1))
+        parts = [p for t in SGA_PART_TAGS if (p := _concept_pair(income_df, (t,), ic)) is not None]
+        if len(parts) == len(SGA_PART_TAGS):
+            sga = (abs(magnitude_sum([p[0] for p in parts])), abs(magnitude_sum([p[1] for p in parts])))
     dep = _abs_pair(_concept_pair(cashflow_df, DEP_AMORT_TAGS, cc)
                     or _row_pair(_row_by_standard_concept(cashflow_df, "DepreciationExpense"), cc))
     ltd = (_concept_pair(balance_df, LONG_TERM_DEBT_NONCURRENT_TAGS, bc)
@@ -623,10 +639,11 @@ def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.
         "ppe": _concept_pair(balance_df, PPE_NET_TAGS, bc),
         "total_assets": _row_pair(_row_by_standard_concept(balance_df, "Assets"), bc),
     }
-    if any(p is None for p in pairs.values()):
+    found = {k: p for k, p in pairs.items() if p is not None}
+    if len(found) < len(pairs):
         return None
-    cur = {k: p[0] for k, p in pairs.items()}
-    prior = {k: p[1] for k, p in pairs.items()}
+    cur: dict[str, Optional[float]] = {k: p[0] for k, p in found.items()}
+    prior = {k: p[1] for k, p in found.items()}
 
     # TATA: continuing operations on both sides when the filer tags both, else the totals.
     ni = _instant_value(income_df, f"us-gaap_{CONTINUING_INCOME_TAG}", ic[0])
@@ -804,7 +821,6 @@ def diluted_shares_from_concept(payload: dict, fiscal_period_end: list[str]) -> 
             best[end] = (filed, val)
     if not fiscal_period_end:
         return []
-    out = [best.get(e) for e in fiscal_period_end]
-    if any(v is None for v in out):
+    if any(e not in best for e in fiscal_period_end):
         return []
-    return [v[1] for v in out]
+    return [best[e][1] for e in fiscal_period_end]

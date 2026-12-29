@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 
 # The annual span window (admits 52/53-week years, excludes quarters and stub periods)
 # is single-sourced in stats.py.
@@ -53,10 +53,10 @@ def _d(iso: str) -> date:
     return date.fromisoformat(iso)
 
 
-_Parsed = list[list[tuple[str, date, date, object]]]
+_Parsed = list[list[tuple[str, date, date, Any]]]
 
 
-def _annual_rows(facts: dict, concepts: list[str], *, instant: bool,
+def _annual_rows(facts: dict, concepts: Sequence[str], *, instant: bool,
                  units: tuple[str, ...]) -> _Parsed:
     """Per concept in priority order, its usable annual rows as (end_iso, filed, end, val)
     in SEC array order. Independent of any as-of date; `val` is not converted."""
@@ -117,7 +117,7 @@ def _select(parsed: _Parsed, as_of: date,
     return out
 
 
-def annual_series(facts: dict, concepts: list[str], as_of: date, *,
+def annual_series(facts: dict, concepts: Sequence[str], as_of: date, *,
                   instant: bool = False,
                   units: tuple[str, ...] = ("USD",)) -> dict[str, float]:
     """{fiscal_end_iso: value} via priority-with-fallback across `concepts`.
@@ -134,7 +134,7 @@ class AnnualFacts:
         self._facts = facts
         self._parsed: dict[tuple, _Parsed] = {}
 
-    def series(self, concepts: list[str], as_of: date, *, instant: bool = False,
+    def series(self, concepts: Sequence[str], as_of: date, *, instant: bool = False,
                units: tuple[str, ...] = ("USD",),
                filed_out: Optional[dict[str, date]] = None) -> dict[str, float]:
         concepts, units = tuple(concepts), tuple(units)
@@ -210,7 +210,7 @@ def sum_aligned(a: dict, b: dict) -> dict:
     return {e: a[e] + b[e] for e in a if e in b}
 
 
-def sum_family(facts: dict, concepts: list[str], as_of: date) -> dict:
+def sum_family(facts: dict, concepts: Sequence[str], as_of: date) -> dict:
     """{fiscal_end: total} over a us-gaap concept family. Unlike annual_series, every
     member reporting an end contributes (for example common + preferred repurchases),
     combined per end by `combine_family`."""
