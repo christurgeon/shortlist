@@ -274,7 +274,7 @@ def ensure(card: Any, bundle: Any, config: Optional[dict], brief_path: Any, *,
             return 0.0
         path, mark = Path(brief_path), fingerprint(config)
         section, cost = read_sidecar(path), 0.0
-        if refresh or not _is_final(section, mark):
+        if section is None or refresh or not _is_final(section, mark):
             new = fetch_section(card, bundle, config, deadline=deadline)
             cost = new.cost_usd
             if new.status == SHOWN:

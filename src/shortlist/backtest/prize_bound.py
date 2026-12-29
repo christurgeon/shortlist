@@ -192,7 +192,7 @@ def _verdict(bound: dict, candidates: dict, top_ns) -> str:
     return "PROCEED"
 
 
-def run_live(config: dict, *, universe_file: str = None) -> dict:
+def run_live(config: dict, *, universe_file: Optional[str] = None) -> dict:
     """Assemble real cards (cache-backed screen) + candidate closes (fetch_history),
     then call prize_bound. Yahoo-dependent (won't run on a Yahoo-blocked host).
 

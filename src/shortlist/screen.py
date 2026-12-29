@@ -110,12 +110,12 @@ def _print_plain(cards: list[ScoreCard]) -> None:
 
 
 def _print_coverage_notes(cards: list[ScoreCard]) -> None:
-    flagged = [c for c in cards if c.coverage is not None]
+    flagged = [(c.ticker, c.coverage) for c in cards if c.coverage is not None]
     if not flagged:
         return
     print("\nCoverage notes", file=sys.stderr)
-    for c in flagged:
-        print(coverage_note_line(c.ticker, c.coverage), file=sys.stderr)
+    for ticker, coverage in flagged:
+        print(coverage_note_line(ticker, coverage), file=sys.stderr)
 
 
 def _f(x: float | None) -> str:
@@ -232,7 +232,7 @@ def _run_research_phase(cards, config, n: int, refresh: bool, macro=None) -> dic
     except Exception as e:
         print(f"  ! research phase failed: {redact_secrets(e)}", file=sys.stderr)
         return {}
-    paths: dict[str, str] = {}
+    paths: dict[str, str | None] = {}
     total = 0.0
     if results:
         print("\nQualitative research", file=sys.stderr)

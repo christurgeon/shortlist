@@ -102,9 +102,9 @@ def gross_margin_stability(margins: list[float]) -> Optional[float]:
     return max(0.0, 1.0 - (pstdev(margins) / avg))
 
 
-def piotroski_f(*, net_income: list[Optional[float]], ocf: list[Optional[float]],
-                total_debt: list[Optional[float]], gross_profit: list[Optional[float]],
-                revenue: list[Optional[float]],
+def piotroski_f(*, net_income: Sequence[Optional[float]], ocf: Sequence[Optional[float]],
+                total_debt: Sequence[Optional[float]], gross_profit: Sequence[Optional[float]],
+                revenue: Sequence[Optional[float]],
                 most_recent_first: bool = True) -> tuple[Optional[int], Optional[int]]:
     """Core-6 Piotroski-inspired fundamental-quality score (asset-free, equity-free).
 
@@ -126,7 +126,7 @@ def piotroski_f(*, net_income: list[Optional[float]], ocf: list[Optional[float]]
     config (the floor is applied by consumers in scoring/backtest). A 1-year input
     yields (<=3, <=3) from the level legs; when NO leg is evaluable (all series empty)
     it returns (None, None) — the model's 'no data' sentinel. Pure; no I/O."""
-    def _series(s: Optional[list[Optional[float]]]) -> list[Optional[float]]:
+    def _series(s: Optional[Sequence[Optional[float]]]) -> list[Optional[float]]:
         s = list(s or [])
         return s if most_recent_first else list(reversed(s))
 

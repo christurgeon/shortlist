@@ -180,7 +180,7 @@ def fetch_eightk_range(start: date, end: date, *, identity: str,
         client = httpx.Client(timeout=timeout, headers=_efts_headers(identity))
         close = client.close
 
-        def get(params, _c=client):
+        def fetch_page(params, _c=client):
             resp = _c.get(EFTS_URL, params=params)
             if resp.status_code != 200:
                 return resp.status_code, None
@@ -188,6 +188,7 @@ def fetch_eightk_range(start: date, end: date, *, identity: str,
                 return 200, resp.json()
             except ValueError:
                 return 200, None
+        get = fetch_page
     try:
         return _range(start, end, get=get, throttle_s=throttle_s,
                       max_retries=max_retries, q=q, throttle=throttle)
@@ -270,9 +271,10 @@ def fetch_eightk_window(start: date, end: date, *, identity: str,
     for c_start, c_end in _month_spans(start, end):
         days = [c_start + timedelta(days=i) for i in range((c_end - c_start).days + 1)]
         cached = {d: _read_day_cache(d, cache_dir, today) for d in days}
-        if all(v is not None for v in cached.values()):
-            for d in days:
-                out.extend(cached[d])
+        hits = [v for v in cached.values() if v is not None]
+        if len(hits) == len(days):
+            for hit in hits:
+                out.extend(hit)
             continue
         rows = fetch_eightk_range(c_start, c_end, identity=identity, q=q, **fetch_kw)
         if rows is None:

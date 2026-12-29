@@ -110,7 +110,7 @@ def render_glance(vm: ReportVM) -> bytes:
 
 def _finish(img: Image.Image) -> bytes:
     w, h = img.size
-    img = img.resize((w // _SS, h // _SS), Image.LANCZOS)
+    img = img.resize((w // _SS, h // _SS), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()

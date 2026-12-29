@@ -31,7 +31,7 @@ from .base import _fetch_sections, _KeyedHttpSource
 _MAX_TRADES = 60
 
 
-def _sum_or_none(*vals: Optional[float]) -> Optional[float]:
+def _sum_or_none(*vals: Optional[int]) -> Optional[int]:
     """Sum values, treating None as 0. Returns None only when every value is None;
     a sum of real zeros (unanimous buy ratings) is complete data."""
     present = [v for v in vals if v is not None]

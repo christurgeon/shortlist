@@ -146,9 +146,11 @@ def build_events_section(records: list[dict], lookback_days: int,
     for r in records:
         form = r.get("form", "")
         filed = r.get("filed")
+        if not isinstance(filed, str):
+            continue
         try:
             in_window = date.fromisoformat(filed) >= cutoff
-        except (TypeError, ValueError):
+        except ValueError:
             continue
         if form.strip().upper() in ("10-Q", "10-K"):
             if report_filed is None or filed > report_filed:
@@ -192,9 +194,10 @@ class EdgarSource(Source):
 
     def __init__(self, identity: Optional[str] = None, lookback_days: int = 183,
                  config: Optional[dict] = None):
-        self.identity = identity or os.environ.get("SEC_IDENTITY")
-        if not self.identity:
+        identity = identity or os.environ.get("SEC_IDENTITY")
+        if not identity:
             raise RuntimeError("SEC_IDENTITY (a contact email) is required by the SEC")
+        self.identity = identity
         self.lookback_days = lookback_days
         ev = (config or {}).get("edgar_events", {})
         # 10-Q/10-K feed the SUE decay anchor, never the advisory `recent` list.
@@ -426,7 +429,7 @@ class EdgarSource(Source):
             if is_filed_about_another_issuer(getattr(f, "form", ""),
                                              getattr(f, "file_number", None)):
                 continue
-            fd = getattr(f, "filing_date", None)
+            fd: Any = getattr(f, "filing_date", None)
             out.append({
                 "form": getattr(f, "form", "") or "",
                 "filed": fd.isoformat() if hasattr(fd, "isoformat") else (fd or ""),
@@ -451,14 +454,16 @@ class EdgarSource(Source):
                 f"have renamed its symbol or been delisted/acquired. No EDGAR data "
                 f"(statements, insider, SIC, events) is available under this symbol."]
             return res
+        partial = res.partial
+        assert partial is not None
         # SIC is isolated. The partial Profile carries only sic; _merge_flat fills the rest.
         try:
             sic = self._fetch_sic(ticker)
             if sic:
-                if res.partial.profile is None:
-                    res.partial.profile = Profile(sic=sic)
+                if partial.profile is None:
+                    partial.profile = Profile(sic=sic)
                 else:
-                    res.partial.profile.sic = sic
+                    partial.profile.sic = sic
         except Exception as e:
             res.errors.append(f"edgar-sic: {redact_secrets(e)}")
         # Financials are isolated: a failure here must never drop the insider result.
@@ -466,14 +471,14 @@ class EdgarSource(Source):
             fin_snap = self._build_financials_snapshot(
                 ticker, self._fetch_financials_object(ticker), res.errors)
             if fin_snap.statements is not None:
-                res.partial.statements = fin_snap.statements
+                partial.statements = fin_snap.statements
         except Exception as e:
             res.errors.append(f"edgar-financials: {redact_secrets(e)}")
         # Events are isolated: a failure here must never drop insider/statements.
         try:
             ev = self._build_events_from_records(self._fetch_filings_index(ticker))
             if ev is not None:
-                res.partial.events = ev
+                partial.events = ev
         except Exception as e:
             res.errors.append(f"edgar-events: {redact_secrets(e)}")
         return res

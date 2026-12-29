@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from statistics import mean
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, TypeGuard
 
 from .models import ScoreCard, StockMetrics
 from .sectors import gate_applicable, leg_applicable, resolve_bucket
@@ -30,7 +30,7 @@ _SUE_SIGMA_FLOOR = 1.0
 _SUE_MIN_QUARTERS = 3
 
 
-def _present(value: Optional[float]) -> bool:
+def _present(value: Optional[float]) -> TypeGuard[float]:
     """False for None and NaN. NaN has no direction, and `min`/`max` would clamp it to 100."""
     return value is not None and value == value
 
@@ -59,12 +59,12 @@ def _avg(components: list[Optional[float]]) -> Optional[float]:
     return mean(present) if present else None
 
 
-def _enabled(block: Optional[dict]) -> bool:
+def _enabled(block: Optional[dict]) -> TypeGuard[dict]:
     """A config block is on when present and non-empty, unless it says `enabled: false`."""
     return bool(block) and bool(block.get("enabled", True))
 
 
-def _block_on(config: Optional[dict], section: str, key: str) -> bool:
+def _block_on(config: Optional[dict], section: str, key: str) -> TypeGuard[dict]:
     """True when the opt-in block `config[section][key]` is on (see _enabled)."""
     return _enabled(((config or {}).get(section) or {}).get(key))
 
@@ -138,7 +138,7 @@ def insider_score(m: StockMetrics, t: dict, config: Optional[dict] = None) -> Op
     conviction = _avg([cluster, role_press])
     if conviction is None or base is None:
         return base
-    return max(base, _avg([base, conviction]))
+    return max(base, mean([base, conviction]))
 
 
 def risk_score(m: StockMetrics, t: dict) -> Optional[float]:
@@ -327,7 +327,8 @@ def _eval_subscore(name: str, bucket: str, legs: list[_Leg], t: dict,
         abst.append({"field": name, "reason": "missing", "scope": "subscore"})
         return None, abst
 
-    return mean(_norm(lg.value, *t[lg.tkey]) for lg in present), abst
+    values = (_norm(lg.value, *t[lg.tkey]) for lg in present)
+    return mean(v for v in values if v is not None), abst
 
 
 def _sue_leg(m: StockMetrics, config: Optional[dict]) -> Optional[_Leg]:
@@ -345,7 +346,7 @@ def _sue_leg(m: StockMetrics, config: Optional[dict]) -> Optional[_Leg]:
     return _Leg("sue", v, "sue")
 
 
-def _upside_to_target_on(config: dict) -> bool:
+def _upside_to_target_on(config: Optional[dict]) -> bool:
     """OPT-OUT, unlike every other leg switch here: an absent key keeps the leg ON.
 
     Accepts both `{enabled: false}` and a bare `false`; reading only the dict form would
@@ -572,7 +573,7 @@ def _value_trap(x: _FlagInputs, blk: dict) -> bool:
     frac = None
     if pio and leg_applicable(x.bucket, "piotroski_f", x.config):
         frac = _piotroski_raw_fraction(x.m, pio.get("min_legs", 4))
-    if frac is None:
+    if frac is None or not pio:
         return base
     return (base or frac <= pio["confirm_at"]) and not (frac >= pio["suppress_at"])
 

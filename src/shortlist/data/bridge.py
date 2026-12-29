@@ -327,8 +327,9 @@ def _fill_pe(m: StockMetrics, st: Statements, pr: Optional[Price]) -> None:
     # FMP-gating fallback. pe_ttm uses the latest annual EPS as a TTM proxy.
     # pe_vs_history divides the two, so the median takes pe_ttm's source.
     eps, ends = st.diluted_eps, st.fiscal_period_end
-    ttm_from_edgar = m.pe_ttm is None and bool(pr and pr.price and eps and eps[0])
-    if ttm_from_edgar:
+    ttm_from_edgar = False
+    if m.pe_ttm is None and pr and pr.price and eps and eps[0]:
+        ttm_from_edgar = True
         m.pe_ttm = pr.price / eps[0]
         m.pe_median_5y = None
     if (m.pe_median_5y is None and (ttm_from_edgar or m.pe_ttm is None)
@@ -416,10 +417,10 @@ def _add_gov_contracts(m: StockMetrics, gc: GovContracts) -> None:
     m.gov_contract_recipient_count = gc.recipient_count
     m.gov_contract_truncated = gc.truncated
     m.gov_contract_total_txns = gc.total_txns
-    if gc.ttm_obligated is not None and (gc.prior_ttm_obligated or 0) > 0:
+    prior = gc.prior_ttm_obligated
+    if gc.ttm_obligated is not None and prior is not None and prior > 0:
         # > 0 excludes a zero or negative prior, which would flip the sign or blow up the ratio.
-        m.gov_contract_yoy_growth = (
-            (gc.ttm_obligated - gc.prior_ttm_obligated) / gc.prior_ttm_obligated)
+        m.gov_contract_yoy_growth = (gc.ttm_obligated - prior) / prior
     if gc.ttm_obligated is not None and m.revenue:  # truthy excludes 0/None
         m.gov_contract_to_revenue = gc.ttm_obligated / m.revenue
 

@@ -199,9 +199,11 @@ def _growth_line(p: DurabilityProfile, table: dict) -> str:
     inv = table["effects"]["investment"]
     low, high = cut_points(table)["investment"]
     share = inv["capital_share"]
-    return (f"- Capital growth: invested capital {_signed_pct(p.capital_growth, 1)} in the last "
+    growth, third = p.capital_growth, p.investment_third
+    assert growth is not None and third is not None  # `profile` sets both or neither
+    return (f"- Capital growth: invested capital {_signed_pct(growth, 1)} in the last "
             f"year, "
-            f"the {_GROWTH_THIRDS[p.investment_third]} third of top-fifth firms (slowest third: "
+            f"the {_GROWTH_THIRDS[third]} third of top-fifth firms (slowest third: "
             f"{_signed_pct(low, 1)} or less; fastest third: over {_signed_pct(high, 1)}; all "
             f"sectors pooled, not sector-adjusted). Within the same two-digit SIC sector and cohort "
             f"year, "
@@ -220,12 +222,14 @@ def _growth_line(p: DurabilityProfile, table: dict) -> str:
 def _steadiness_line(p: DurabilityProfile, table: dict) -> str:
     stab = table["effects"]["stability"]
     low, high = cut_points(table)["stability"]
+    spread, third = p.stability_spread, p.stability_third
+    assert spread is not None and third is not None  # `profile` sets both or neither
     years = ("its last 4 years" if p.years_seen == 4
              else f"the {p.years_seen} of its last 4 years that have a ROIC")
     return (f"- ROIC steadiness (a track-record line: a longer view of the same ROIC level, not "
             f"evidence of a separate trait): over {years} its ROIC percentile rank in the study's "
-            f"universe had a standard deviation of {_points(p.stability_spread, 1)} percentile "
-            f"points, the {_STEADY_THIRDS[p.stability_third]} third of top-fifth firms (steadiest "
+            f"universe had a standard deviation of {_points(spread, 1)} percentile "
+            f"points, the {_STEADY_THIRDS[third]} third of top-fifth firms (steadiest "
             f"third: {_points(low, 1)} or less; least steady third: over {_points(high, 1)}). With "
             f"the same controls, {_effect(stab, 'steadiest', 'least steady')}. The "
             f"{_span(stab['holdout']['years'])} result comes from the 2020 and 2021 cohorts; in "

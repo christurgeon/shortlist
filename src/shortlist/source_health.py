@@ -73,7 +73,8 @@ def record(source: str, status: str, detail: str = "", *, path: str = DEFAULT_PA
     try:
         ts = _now(now).strftime("%Y-%m-%d %H:%M UTC")
         with _locked(Path(path).expanduser()) as data:
-            e = data.get(source) if isinstance(data.get(source), dict) else {}
+            prior = data.get(source)
+            e = prior if isinstance(prior, dict) else {}
             prev = e.get("status")
             e["streak"] = (int(e.get("streak") or 0) + 1) if status == prev else 1
             if status != prev:

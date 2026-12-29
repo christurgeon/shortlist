@@ -9,7 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from statistics import mean, stdev
-from typing import Optional
+from typing import Optional, Sequence
 
 from .signals import Observation
 
@@ -43,8 +43,8 @@ def _pearson(a: list[float], b: list[float]) -> Optional[float]:
     return cov / math.sqrt(va * vb)
 
 
-def spearman_ic(signal: list[Optional[float]],
-                fwd: list[Optional[float]]) -> Optional[float]:
+def spearman_ic(signal: Sequence[Optional[float]],
+                fwd: Sequence[Optional[float]]) -> Optional[float]:
     """Spearman rank correlation between signal and forward return.
     Drops index-aligned pairs where either is None. None if < 3 usable pairs."""
     pairs = [(s, f) for s, f in zip(signal, fwd, strict=True) if s is not None and f is not None]

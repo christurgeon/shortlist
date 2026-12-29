@@ -20,7 +20,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Optional, TypeGuard
 
 from .._util import finite_number, run_with_deadline
 from .abstain import log_abstain
@@ -112,7 +112,8 @@ def market_cap_floor_m(config: Optional[dict], cfg: dict) -> float:
 
 
 def hidden_columns(cfg: dict, bucket: Optional[str]) -> set[str]:
-    masks = cfg.get("masks") if isinstance(cfg.get("masks"), dict) else {}
+    raw = cfg.get("masks")
+    masks = raw if isinstance(raw, dict) else {}
     keys = masks.get(bucket) if bucket in masks else masks.get("default")
     return {str(k) for k in (keys or [])}
 
@@ -226,7 +227,7 @@ def _ordinal(k: int) -> str:
 def row(col: Column, company: Optional[float], peer_values: list[Optional[float]]) -> PeerRow:
     """One measure: the company's value, the median of the peers that report it, and the
     company's rank among those peers plus itself. Ties share the better rank."""
-    def ok(v: Optional[float]) -> bool:
+    def ok(v: Optional[float]) -> TypeGuard[float]:
         if v is None or not col.nonneg_only:
             return v is not None
         return v > 0 if col.kind == "multiple" else v >= 0

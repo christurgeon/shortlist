@@ -126,8 +126,8 @@ def _run(rows: list, keys: tuple[str, ...]) -> list[tuple[Year, dict]]:
     for r in rows:
         y = _year(r.get("fiscal_year")) if isinstance(r, dict) else None
         vals = {k: finite_number(r.get(k)) for k in keys} if isinstance(r, dict) else {}
-        ok = y is not None and all(v is not None for v in vals.values())
-        if not ok or (out and y != out[-1][0][0] - 1):
+        ok = all(v is not None for v in vals.values())
+        if y is None or not ok or (out and y != out[-1][0][0] - 1):
             if out:
                 break
             continue

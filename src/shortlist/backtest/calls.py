@@ -358,6 +358,7 @@ def render(report: dict) -> str:
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
+    assert __doc__ is not None  # the module has a docstring
     ap = argparse.ArgumentParser(prog="shortlist-calls", description=__doc__.splitlines()[0])
     ap.add_argument("--root", help="research record root (default: config "
                     "research.output_root)")

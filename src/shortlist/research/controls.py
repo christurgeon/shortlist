@@ -78,7 +78,7 @@ def _norm(text: str) -> str:
 def _parse_as_of(raw: str) -> Optional[date]:
     m = re.match(r"([a-z]+) (\d{1,2}),? (\d{4})", raw, re.I)
     month = _MONTHS.get(m.group(1).lower()) if m else None
-    if month is None:
+    if m is None or month is None:
         return None
     try:
         return date(int(m.group(3)), month, int(m.group(2)))

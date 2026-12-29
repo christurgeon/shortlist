@@ -84,7 +84,7 @@ def _enrich_card(card, config: dict, root: str, refresh: bool,
         peer_table = None
         if peers_on:
             from . import peers
-        if peers_on and pcfg.get("in_prompt", False):
+        if peers_on and pcfg is not None and pcfg.get("in_prompt", False):
             fetched = peers.fetch_section(card, config)
             peer_table = replace(
                 fetched, in_prompt=peers.context_line(fetched) != "")

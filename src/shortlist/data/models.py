@@ -3,9 +3,12 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from dataclasses import dataclass, field, fields
-from typing import Any, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, Optional, Sequence, TypeVar
 
 from .._util import utcnow_iso
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 
 def _is_present(v: Any) -> bool:
@@ -60,31 +63,31 @@ class Statements:
     A merged instance (`_merge_statements`) may carry `None` holes in a backfilled
     series. Every consumer (`piotroski_f`, `bridge._financial_series`, `cagr`,
     `[0]`-as-latest) must tolerate `None`."""
-    fiscal_years: list[int] = field(default_factory=list)
-    revenue: list[float] = field(default_factory=list)
-    gross_profit: list[float] = field(default_factory=list)
-    net_income: list[float] = field(default_factory=list)
-    operating_cash_flow: list[float] = field(default_factory=list)
-    free_cash_flow: list[float] = field(default_factory=list)
-    total_debt: list[float] = field(default_factory=list)
-    total_equity: list[float] = field(default_factory=list)
-    diluted_eps: list[float] = field(default_factory=list)
-    diluted_shares: list[float] = field(default_factory=list)   # weighted-avg, newest-first
-    fiscal_period_end: list[str] = field(default_factory=list)  # ISO dates, newest-first
+    fiscal_years: Sequence[Optional[int]] = field(default_factory=list)
+    revenue: Sequence[Optional[float]] = field(default_factory=list)
+    gross_profit: Sequence[Optional[float]] = field(default_factory=list)
+    net_income: Sequence[Optional[float]] = field(default_factory=list)
+    operating_cash_flow: Sequence[Optional[float]] = field(default_factory=list)
+    free_cash_flow: Sequence[Optional[float]] = field(default_factory=list)
+    total_debt: Sequence[Optional[float]] = field(default_factory=list)
+    total_equity: Sequence[Optional[float]] = field(default_factory=list)
+    diluted_eps: Sequence[Optional[float]] = field(default_factory=list)
+    diluted_shares: Sequence[Optional[float]] = field(default_factory=list)   # weighted-avg, newest-first
+    fiscal_period_end: Sequence[str] = field(default_factory=list)  # ISO dates, newest-first
     # Leverage / coverage, absolute USD, newest-first.
-    operating_income: list[float] = field(default_factory=list)
-    dep_amort: list[float] = field(default_factory=list)
-    interest_expense: list[float] = field(default_factory=list)
-    ebitda: list[float] = field(default_factory=list)   # operating_income + D&A, date-aligned
-    cash_and_equivalents: list[float] = field(default_factory=list)
+    operating_income: Sequence[Optional[float]] = field(default_factory=list)
+    dep_amort: Sequence[Optional[float]] = field(default_factory=list)
+    interest_expense: Sequence[Optional[float]] = field(default_factory=list)
+    ebitda: Sequence[Optional[float]] = field(default_factory=list)   # operating_income + D&A, date-aligned
+    cash_and_equivalents: Sequence[Optional[float]] = field(default_factory=list)
     # Inventory balance, newest-first. /deep context only; never scored or flagged.
-    inventory: list[float] = field(default_factory=list)
+    inventory: Sequence[Optional[float]] = field(default_factory=list)
     # Stock-based compensation, USD. EDGAR only: FMP gives a missing value as 0, and the merge
     # would fill the gap with it. /deep context only; never scored or flagged.
-    stock_comp: list[float] = field(default_factory=list)
+    stock_comp: Sequence[Optional[float]] = field(default_factory=list)
     # asset_growth/accruals are pre-computed scalars: the source aligns NI/CFO/Assets
     # by their own statement dates, which the bridge cannot do, so the bridge copies them.
-    total_assets: list[float] = field(default_factory=list)
+    total_assets: Sequence[Optional[float]] = field(default_factory=list)
     asset_growth: Optional[float] = None
     accruals: Optional[float] = None
     # Shareholder-yield financing legs: latest-FY dollars. The bridge divides by
@@ -429,10 +432,10 @@ class TickerSnapshot:
         for name, klass in _AUX_DEFAULTS.items():
             setattr(snap, name, _build(klass, d.get(name)))
         ins = d.get("insider")
-        if snap.insider is not None and ins.get("recent"):
+        if snap.insider is not None and ins is not None and ins.get("recent"):
             snap.insider.recent = _build_list(InsiderTxn, ins["recent"])
         ev = d.get("events")
-        if snap.events is not None and ev.get("recent"):
+        if snap.events is not None and ev is not None and ev.get("recent"):
             snap.events.recent = _build_list(FilingEvent, ev["recent"])
         snap.raw = d.get("raw", {}) or {}
         snap.provenance = d.get("provenance", {}) or {}
@@ -468,10 +471,10 @@ class SourceResult:
     errors: list[str] = field(default_factory=list)
 
 
-T = TypeVar("T")
+T = TypeVar("T", bound="DataclassInstance")
 
 
-def _merge_flat(instances: list[tuple[str, T]]) -> tuple[Optional[T], list[str]]:
+def _merge_flat(instances: Sequence[tuple[str, Optional[T]]]) -> tuple[Optional[T], list[str]]:
     """Field-level merge of flat dataclasses in priority order: each field takes
     the first source with a present value (`_is_present`). Returns (merged,
     contributing_sources)."""
@@ -491,7 +494,7 @@ def _merge_flat(instances: list[tuple[str, T]]) -> tuple[Optional[T], list[str]]
     return merged, contributors
 
 
-def _pick_first(instances: list[tuple[str, T]]) -> tuple[Optional[T], list[str]]:
+def _pick_first(instances: Sequence[tuple[str, Optional[T]]]) -> tuple[Optional[T], list[str]]:
     for src, obj in instances:
         if obj is not None and _has_data(obj):
             return obj, [src]
@@ -507,14 +510,14 @@ def _has_data(obj: Any) -> bool:
 # join on the fiscal-year key. A positional join pairs one source's 2022 revenue
 # with another's 2023 share count.
 
-def _newest_year(years: list[Optional[int]]) -> Optional[int]:
+def _newest_year(years: Sequence[Optional[int]]) -> Optional[int]:
     """Newest fiscal year in a spine, ignoring None holes. None if there is none.
     Does not assume ordering."""
     real = [y for y in years if y is not None]
     return max(real) if real else None
 
 
-def _usable_years(st: "Statements") -> Optional[list[Optional[int]]]:
+def _usable_years(st: "Statements") -> Optional[Sequence[Optional[int]]]:
     """A Statements' fiscal-year spine, or None when it cannot be a join key:
     empty, or containing duplicates.
 
@@ -529,8 +532,8 @@ def _usable_years(st: "Statements") -> Optional[list[Optional[int]]]:
     return years
 
 
-def _reindex_by_year(donor_years: list[Optional[int]],
-                     donor_values: list, spine_years: list[Optional[int]]) -> list:
+def _reindex_by_year(donor_years: Sequence[Optional[int]],
+                     donor_values: Sequence, spine_years: Sequence[Optional[int]]) -> list:
     """Re-index a donor series onto the spine's fiscal years. The result is
     spine-length and spine-ordered, with None where the donor has no row. A None
     year is not a key. Returns [] when nothing lands. Tolerates ragged inputs."""
