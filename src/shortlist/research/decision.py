@@ -34,7 +34,10 @@ NOTE = ("A second model call made this decision from the brief and the newer evi
 NO_NEW_TEXT = "Not shown: no evidence was available beyond the brief."
 NO_TIME_TEXT = "Not shown: too little time was left."
 FAILED_TEXT = "The decision was unavailable for this brief."
-VALUE_NOTE = "the price is above the plan's own base value"
+# A buy needs a base value of at least this many times the price. Fixed by the pre-registration.
+# Never put it in the prompt: the model could fit its growth to it.
+MIN_VALUE_RATIO = 1.25
+VALUE_NOTE = f"the plan's own base value is not at least {MIN_VALUE_RATIO - 1:.0%} above the price"
 
 # Source names, as shown to the reader. The first five are what the screening call did not see.
 CONSENSUS, CALL, GUIDANCE, INDUSTRY, NEWS = (
@@ -248,8 +251,9 @@ def build(payload: Any, evidence: list[Evidence], today: date) -> DecisionSectio
 
 
 def _guard(s: DecisionSection, payload: dict, rec: dict, card: Any, config: dict) -> None:
-    """The screening call's guards and trade plan, then two value rules. A buy becomes HOLD
-    above the plan's own base value, and when the FCF of the last years is not positive in total."""
+    """The screening call's guards and trade plan, then the value rule. A buy becomes HOLD
+    without a computed value, except in a sector that FCF does not measure, and when the base value
+    is less than MIN_VALUE_RATIO times the price."""
     def checks(key: str) -> list:
         return [SimpleNamespace(verified=bool(x.get("verified")), verdict=x.get("verdict"))
                 for x in _dicts(rec.get(key))]
@@ -262,11 +266,13 @@ def _guard(s: DecisionSection, payload: dict, rec: dict, card: Any, config: dict
                       (config.get("research") or {}).get("reverse_dcf"), s.as_of)
     plan = call.plan
     note = ""
-    if plan is not None and plan.not_shown == trade_plan.TOTAL_NOT_POSITIVE:
-        note = plan.not_shown
-    elif (plan is not None and not plan.not_shown
-            and plan.price and plan.base.value is not None and plan.price > plan.base.value):
-        note = VALUE_NOTE
+    if plan is None or plan.not_shown or not plan.price or plan.base.value is None:
+        reason = plan.not_shown if plan is not None else ""
+        note = "" if reason == trade_plan.SECTOR else reason or trade_plan.FAILED
+    else:
+        plan.buy_below = plan.base.value / MIN_VALUE_RATIO
+        if plan.price > plan.buy_below:
+            note = VALUE_NOTE
     if call.stance in _BUYS and note:
         call.model_stance, call.stance = call.stance, "HOLD"
         call.stance_clamped = s.value_clamped = True

@@ -69,6 +69,16 @@ because of an interim result. A change for another reason needs a dated amendmen
   that the base already contains (seen in the CVX bear case). This corrects arithmetic; no return was read. In a replay of the saved
   decisions, only SNDK and WDC get a new base. The fault was found by a look at SNDK and CVX, so they are not
   independent evidence. Past calls stay in the population, and the pass rules do not change.
+- **2026-12-29, before any decision had a forward return: a safety gap, and no buy without a value.** This replaces
+  the value rule under Method, and its sentence "No other threshold comes from this plan". A buy now becomes HOLD (1) when
+  the plan's base value is less than **1.25 times** the price, before 1.00 times, and (2) when the plan has no computed value,
+  with the exception of banks, insurers and REITs. Both parts can only stop a buy. The reason is stability: on identical
+  evidence, repeats of the final call changed between BUY and HOLD for names with a value near the price. The author chose the
+  gap after 3 repeats each on SNDK, IT and UBER, so these names are not independent evidence. No return was read. 1.25 is a
+  judgment. It is fixed: do not change it because of an interim result. Past calls stay in the population, and the
+  pass rules and the floor of 30 do not change. Fewer buys make rule 2 slower: on the 14 saved names, buys fall from 2 to 1.
+  A prompt that asks for the estimate first was tested apart, for stability only, and not released:
+  `2026-12-29-estimate-first-prereg.md`.
 
 ## Known limits
 

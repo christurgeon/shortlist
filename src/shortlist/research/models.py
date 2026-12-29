@@ -343,6 +343,12 @@ class TradePlan:
     years: int = 0
     terminal_growth: Optional[float] = None
     not_shown: str = ""                   # why there are no values; "" when there are
+    buy_below: Optional[float] = None     # base value less the safety gap; only in a decision
+
+    @property
+    def buy_limit(self) -> Optional[float]:
+        """The highest price at which the plan supports a buy; None without values."""
+        return self.base.value if self.buy_below is None else self.buy_below
 
 
 @dataclass

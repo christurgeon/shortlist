@@ -135,7 +135,7 @@ def _notices(ld: LeaderVM, a: AssessmentVM) -> list[str]:
         out.append(lead.change)
     if lead.plan is not None and lead.stance in ("BUY", "STRONG_BUY"):
         price = ld.metrics.price if is_finite_number(ld.metrics.price) else lead.plan.price
-        value = lead.plan.base.value
+        value = lead.plan.buy_limit
         if price is not None and value is not None and price > value:
             out.append(plain.PLAN_AGAINST_BUY)
     if lead.decided and a.call_stance and a.call_stance != lead.stance:

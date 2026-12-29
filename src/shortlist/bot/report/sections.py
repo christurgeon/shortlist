@@ -679,7 +679,8 @@ def _plan_html(h, ld) -> str:
         return h.raw("div", title + h.raw("div", lines, _class="block"), _class="card")
     price = ld.metrics.price if is_finite_number(ld.metrics.price) else plan.price
     buy = lead.stance in ("BUY", "STRONG_BUY")
-    cases = [(getattr(plan, name), label + " (buy below)" * (buy and name == "base"), cls)
+    limit, gap = plan.buy_limit, plan.buy_below is not None
+    cases = [(getattr(plan, name), label + " (buy below)" * (buy and not gap and name == "base"), cls)
              for name, label, cls in _CASE_LABELS]
     values = [price, *(c.value for c, _, _ in cases)]
     lo, hi = min(values), max(values)
@@ -703,9 +704,14 @@ def _plan_html(h, ld) -> str:
               h.tag("span", f"{_signed(c.value / price - 1)} from the price", _class="diff"),
               _class="case")
         for c, label, cls in cases)
-    over = price > plan.base.value
+    over = price > (limit if buy else plan.base.value)
     if buy:
         verdict = plain.PLAN_AGAINST_BUY if over else "The price is not above the “buy below” value."
+        if gap:
+            verdict += f" That value is ${limit:,.2f}: “as expected” less a safety gap."
+    elif gap and limit < price <= plan.base.value:
+        verdict = (f"The price is not above the “as expected” value, but the gap is too small. A buy "
+                   f"needs a price of ${limit:,.2f} or less.")
     else:
         verdict = ("The price is above the “as expected” value." if over else
                    "The price is not above the “as expected” value, but the call is not to buy.")

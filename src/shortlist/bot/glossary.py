@@ -509,16 +509,17 @@ GLOSSARY: list[Entry] = [
           "A second /deep call that leads the report. It reads the brief and also the "
           "consensus, the earnings call, the guidance, the industry and the news, which "
           "the screening call ('filings-only call') does not see. The same guards apply, "
-          "and a buy above the plan's own base value becomes Hold. It has no track "
-          "record yet: both calls are recorded and scored forward. Not investment advice."),
+          "and a buy becomes Hold unless the plan's base value is at least 25% above the "
+          "price. It has no track record yet: both calls are recorded and scored "
+          "forward. Not investment advice."),
     Entry("trade plan", "Report mechanics", ("buy below", "loss case", "review by"),
           "Shown under a /deep Buy or Strong Buy. The model assumes a bear, a "
           "base and a bull rate of free-cash-flow growth for 10 years. Code "
           "computes the value per share of each one at a 10% yearly return. "
-          "'Loss case' is the bear value against the price, 'buy below' is the "
-          "base value, and 'review by' is 6 months after the call or an "
-          "earlier event. Code checks the arithmetic, not the assumptions. "
-          "The plan never changes the call. Not investment advice."),
+          "'Loss case' is the bear value against the price. 'Buy below' is the "
+          "base value, less a safety gap in the Decision. 'Review by' is 6 "
+          "months after the call or an earlier event. Code checks the "
+          "arithmetic, not the assumptions. Not investment advice."),
     Entry("gated", "Report mechanics", (),
           "At least one hard gate tripped (negative FCF, over-leverage, "
           "sub-scale market cap, heavy insider selling) — the name is "
