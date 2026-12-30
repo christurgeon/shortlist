@@ -135,6 +135,8 @@ class StockMetrics:
     # data.Statements). A plain list of dicts to avoid a core->data import. Research
     # context only; never read by the scorer.
     financial_series: Optional[list[dict]] = None
+    # Why free cash flow is absent, when the filing's capex rows are unclear. /deep only.
+    capex_gap: Optional[str] = None
     # /deep capital-allocation section only; never read by the scorer or the prompt.
     # {fiscal_year, period_end, nopat, invested_capital}, newest-first, on the computed-ROIC basis.
     invested_capital_series: Optional[list[dict]] = None

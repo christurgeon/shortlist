@@ -273,3 +273,9 @@ def test_a_plan_beside_the_call_is_read_and_the_one_inside_wins():
     assert call.plan.not_shown == "" and call.plan.base.growth == 0.08
     tp.attach(call, {"call": {"plan": PLAN}, "plan": _growths(1, 2, 3)}, _card(), CFG, AS_OF)
     assert call.plan.base.growth == 0.08
+
+
+def test_unclear_capital_spending_is_named_as_the_reason():
+    card = _card(fcf=())
+    card.metrics.capex_gap = "2025-12-31: unclear"
+    assert _attach(PLAN, card=card).not_shown == tp.CAPEX_UNCLEAR

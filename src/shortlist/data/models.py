@@ -106,6 +106,8 @@ class Statements:
     # stats.beneish_indices for the latest fiscal year, or None (never {}: {} reads as
     # present). The bridge computes M from it.
     beneish_indices: Optional[dict] = None
+    # Why EDGAR gives no free_cash_flow from some year on: the filing's capex rows are unclear.
+    capex_gap: Optional[str] = None
 
     def gross_margins(self) -> list[float]:
         # FMP can carry revenue with a None gross profit, so guard both sides.
@@ -339,7 +341,7 @@ _NON_SIGNAL_FIELDS = ("recent", "eps_ttm", "eps_last_year",
                       # Rating-revision deltas: only Finnhub with >=2 periods supplies them.
                       "rating_months", "buy_delta", "hold_delta", "sell_delta",
                       # /deep context only.
-                      "inventory", "stock_comp",
+                      "inventory", "stock_comp", "capex_gap",
                       # Shareholder-yield financing legs.
                       "dividends_paid", "repurchases", "debt_repayments", "debt_issuance",
                       # Altman Z balance inputs.
@@ -551,7 +553,7 @@ _STATEMENTS_LATEST_FY_SCALARS = (
     "asset_growth", "accruals", "dividends_paid", "repurchases",
     "debt_repayments", "debt_issuance",
     "balance_sheet_end", "current_assets", "current_liabilities",
-    "total_liabilities", "retained_earnings", "beneish_indices",
+    "total_liabilities", "retained_earnings", "beneish_indices", "capex_gap",
 )
 
 

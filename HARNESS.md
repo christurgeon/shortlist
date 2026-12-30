@@ -155,6 +155,10 @@ gives one error and no EDGAR data.
    `companyconcept` API. The fallback reads only 10-K rows, so it never fills a 20-F or 40-F
    filer's count. A 404 is treated as "tag not reported" while a known reporter's concept still
    resolves. Any other failure is recorded as `edgar-diluted-shares-concept`.
+   FCF needs capital spending, which filers split over rows and tag in their own way. The reader
+   (`providers/_edgar_capex.py`) adds the property rows only when the investing section adds up to its
+   printed total. If a large row stays unclear, FCF stops before that year and `statements.capex_gap`
+   gives the reason. Evidence: `docs/audits/2026-12-30-capex-rows.md`.
 3. **Filing-stream events** (`build_events_section`), built from one submissions-index read:
    8-K, `SC 13D`, `SC 13G`, Form 144 and the distress/dilution/accounting-integrity forms.
    13D/13G and Form 144 that the company filed as holder or seller of another issuer's stock
