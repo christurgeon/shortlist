@@ -206,8 +206,8 @@ uv run shortlist-accumulate status  --root snapshots   # both floors + SUE bread
   SUE and replay axes need. A total-outage snapshot is always skipped.
 - **Breadth vs the free tier.** The replay path needs ≥ 30 names/date to clear the trust
   floor, but `--max-tickers` defaults to 15, so a default run stays below it. Pass
-  `--max-tickers 42` (the `deploy/` sample does); the FMP free quota then leaves the rest THIN.
-  A paid FMP tier removes that limit (`TODO.md` §4).
+  `--max-tickers 42` (the timer does). The timer does not read FMP, because 42 stocks need twice
+  its free daily limit, so its snapshots have no `peg` or `upside_to_target`.
 - **`status` reports both floors:** distinct capture dates (≥ 24) and dates meeting the
   30-name breadth floor, plus SUE breadth and store size. READY needs both.
 - **Replay suppression is measured on large caps only.** Every stored large-cap snapshot

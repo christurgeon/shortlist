@@ -61,7 +61,8 @@ to help a human judge the name.
 
 ### Data and measurement
 
-- **The FMP quota** is over-subscribed: `TODO.md` §4.
+- **The FMP free quota is 250 requests a day,** about 20 names. It is kept for `/deep` and `/screen`, so
+  the nightly capture and `/ideas` do not read FMP.
 - **The Alpha Vantage free quota is 25 calls a day for the whole account**, already shared
   with `/deep` (`RESEARCH.md` → Alpha Vantage requests). A backtest pull must fit in the same
   file-backed budget or run on days the bot is idle.
@@ -89,7 +90,7 @@ price on the day you decide; these change.
 - **Survivorship-free daily prices** (EODHD, Norgate). Adds delisted names, so the backtest
   universes stop being an upper bound and `shortlist-calls` loses fewer tickers. The free
   Alpaca universe covers 2016 on. Paid data still adds history before 2016 and prices after a delisting.
-- **FMP Starter.** Clears the quota limit in `TODO.md` §4 and restores `gross_profit`. A daily
+- **FMP Starter.** Clears the quota limit, so the nightly capture can read FMP again and store `gross_profit`. A daily
   S&P 500 run needs it, or a warm HTTP cache.
 - **Transcript APIs** (FMP's top tier, ROIC.ai, Quartr). Only if the free Alpha Vantage route
   stops working.

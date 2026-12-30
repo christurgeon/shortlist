@@ -282,7 +282,7 @@ sources. If the source can fill the same fields as another source, add it to
 
 - Dataclasses, not pydantic: bad payloads normalize to `None` rather than failing loud.
 - The free-tier FMP daily quota, not per-call backoff, is the scale ceiling. A paid tier or a
-  warm cache is the fix (`TODO.md` §4).
+  warm cache is the fix. The free day does not start at 00:00 UTC, so test FMP around mid-day UTC.
 - FMP's free plan gates many symbols per-symbol with a 402, so coverage correctly drops to
   "thin" for those names.
 - Residual sector miscalibration (e.g. `net_margin` for banks) is tracked in

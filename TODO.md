@@ -106,13 +106,10 @@ not use it, remove the page and the job. An independent review said to keep them
 they explain a business better than they predict a price. The review also found faults in the value estimate, now corrected:
 loss years (#377), and a safety gap for a buy (#378, `docs/audits/2026-12-25-deep-decision-prereg.md` → Amendments).
 
-**Check first in the next session,** then delete this list:
+About the end of January 2027:
 
-- The snapshot run of 2026-12-29 at 21:30 UTC worked. It was the first run after two restarts of the server that day.
-- The first automatic `shortlist-world` run, 2026-12-29 at 22:35 UTC, worked: the logs, `shortlist-world status` and the source
-  alerts. The numbers saved before it came from a run by hand.
-- `/opt/shortlist` has the newest `main`, and `/market` answers in the private chat.
-- About the end of January 2027: ask the owner if they use `/market`.
+- Ask the owner if `/market` looks right in Telegram, and if they use it. If not, remove the page and the daily job.
+- Delete `NOT_WATCHED` in `data/source_check.py`. By then most captures in its window have no FMP data.
 
 In this order:
 
@@ -212,26 +209,6 @@ the top.
 
   **Status:** running nightly since 2026-12-15. Records are backed up nightly to the private
   `vps-backups` repo. Interim `score` output is not evidence.
-
----
-
-# 4. Data layer
-
-## FMP quota is over-subscribed — a config-or-money decision, not a build
-
-Accumulate (42 tickers) alone runs ~550 calls/day against a 250/day free limit, which is why
-**23 of 60 store dates have ZERO fmp-won statements** (re-measured 2026-08-21 over 2,146
-snapshots; FMP wins only 672 of them). This is the **sole** driver of the EDGAR-only
-`operating_income` gap — 100% of fmp-won snapshots carry it against 62.8% of EDGAR-only ones,
-and no EDGAR-side change can close more than 12% of that
-(`docs/audits/2026-08-21-operating-income-edgar-gap.md`). EDGAR supplies ~100% of production
-statements. Options: drop `--max-tickers` to ~18; remove `fmp` from the accumulate chain
-(the store then loses `gross_profit`, which only FMP supplies); or paid **Starter**
-(~$14–20/mo).
-
-The free window is **not calendar-UTC-day aligned** (measured 2026-07-31: still "Limit Reach"
-42 min after UTC midnight, drained by our own 21:30 accumulate timer). Retry probes in the
-**mid-day UTC window**.
 
 ---
 

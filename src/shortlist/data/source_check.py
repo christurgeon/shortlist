@@ -19,6 +19,8 @@ MIN_HISTORY = 10
 MIN_NAMES = 30
 USUAL = 0.5             # watch a field only when this share of the stocks usually has it
 CAPTURE = "Nightly stock data"
+# Only FMP supplies these, and the capture does not read FMP. Older captures still have them.
+NOT_WATCHED = {"fmp profile", "profile.beta", "profile.description", "profile.sector"}
 
 # Sources that the capture does not read: (source, a stock that always has data there, field).
 PROBES = (("finra", "LMT", "short_interest"), ("gov_contracts", "LMT", "gov_contracts"),
@@ -67,7 +69,8 @@ def lost(today: dict[str, float], earlier: Iterable[dict[str, float]]) -> list[s
     if len(past) < MIN_HISTORY:
         return []
     usual = {f: statistics.median(p.get(f, 0.0) for p in past) for f in {f for p in past for f in p}}
-    return sorted(f for f, share in usual.items() if share >= USUAL and today.get(f, 0.0) < share / 2)
+    return sorted(f for f, share in usual.items()
+                  if f not in NOT_WATCHED and share >= USUAL and today.get(f, 0.0) < share / 2)
 
 
 def check_capture(root: str | Path, day: str) -> tuple[str, str]:
