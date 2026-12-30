@@ -814,9 +814,6 @@ class TelegramBot:
         if cmd.name == "ideas" and cmd.chat:
             self._skip(uid)
             return False, "Stock ideas work only in the private chat of the owner."
-        if cmd.name == "market" and cmd.chat:       # one source has no reuse terms: do not share its number
-            self._skip(uid)
-            return False, "The market page works only in the private chat of the owner."
         if cmd.name not in _JOBS:
             self._skip(uid)
             self._queue.put(cmd)
