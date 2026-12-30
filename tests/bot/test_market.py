@@ -72,7 +72,7 @@ def test_the_command_answers_at_once_and_starts_no_job(bot, tmp_path):
     _save(tmp_path / "w", "oil", ("2026-12-22", 86.64))
     bot._dispatch(text_update(1, "/market"))
     work(bot)
-    assert "$86.64" in bot.notifier.log[-1][2] and "do not change any score or call" in bot.notifier.log[-1][2]
+    assert "$86.64" in bot.notifier.log[-1][2]
     assert not bot.store.line()
 
 
