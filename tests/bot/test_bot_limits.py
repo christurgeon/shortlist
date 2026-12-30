@@ -10,8 +10,9 @@ from shortlist.bot.jobs import JobStore
 from shortlist.bot.telegram import Command
 from shortlist.research import claude_cli
 
-SOON = datetime.now(timezone.utc) + timedelta(hours=2)
-AT = f"{SOON:%H:%M} UTC"
+NOW = datetime.now(timezone.utc)
+SOON = NOW + timedelta(hours=2)
+AT = f"{SOON:%H:%M} UTC" if SOON.date() == NOW.date() else f"{SOON:%Y-%m-%d %H:%M} UTC"     # the bot adds a day that is not today
 
 
 @pytest.fixture
