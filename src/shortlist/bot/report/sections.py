@@ -721,8 +721,9 @@ def _plan_html(h, ld) -> str:
     past = (f" In the past year, the stock fell {abs(fall):.0%} from a high to a low."
             if fall is not None and fall < 0 else "")
     floor = f"“If it goes badly” is not the lowest possible price. You can lose more.{past}"
-    basis = (f"These values say what the stock could be worth today, not where the price will go. The "
-             f"model chose the cash growth rates, for {plan.years} years. Code did the arithmetic.")
+    basis = (f"These values assume that you want a return of {pct(plan.discount_rate)} a year. They say what "
+             f"the stock could be worth today, not where the price will go. The model chose the cash "
+             f"growth rates, for {plan.years} years. Code did the arithmetic.")
     return h.raw("div", title + bar + moved + h.raw("div", cells, _class="cases") +
                  h.tag("p", verdict, _class="flagline" if over else "") +
                  h.tag("p", floor, _class="floor") + h.tag("p", basis, _class="muted") +
@@ -758,7 +759,8 @@ def _takeaway_open(a) -> bool:
 
 def _versus(a) -> str:
     """The filings-only call beside a shown decision, and if the two differ."""
-    end = "Both calls agree." if a.lead.stance == a.call_stance else "The two calls differ."
+    end = ("Both calls agree, but they share much of the same research, so this is weak support."
+           if a.lead.stance == a.call_stance else "The two calls differ.")
     return f"The call from the filings only is {a.call_label}. {end}"
 
 
@@ -919,6 +921,7 @@ class _Stock:
 
     def render_html(self, vm, h):
         out = []
+        researched = any(ld.assessment for ld in vm.leaders)
         for ld in vm.leaders:
             facts = ([f"${ld.metrics.price:,.2f} a share"] if is_finite_number(ld.metrics.price)
                      else [])
@@ -926,6 +929,8 @@ class _Stock:
                 facts.append(f"company value {_money(ld.metrics.market_cap)}")
             if not ld.scored:
                 facts.append("not scored: too little data")
+            if not ld.assessment and researched:
+                facts.append(f"scores only, no call yet (send /deep {ld.ticker})")
             head = h.tag("span", ld.ticker, _class="tk")
             if ld.name:
                 head += h.tag("span", ld.name, _class="nm")
