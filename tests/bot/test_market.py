@@ -1,4 +1,4 @@
-"""The /market command: the changes, the message and the private-chat rule."""
+"""The /market command: the changes, the message and what a group gets."""
 from datetime import date
 
 import pytest
@@ -76,11 +76,15 @@ def test_the_command_answers_at_once_and_starts_no_job(bot, tmp_path):
     assert not bot.store.line()
 
 
-def test_a_group_does_not_get_the_page(bot):
+def test_a_group_gets_the_page_without_the_number_that_we_cannot_share(bot, tmp_path):
+    _save(tmp_path / "w", "oil", ("2026-12-22", 86.64))
+    _save(tmp_path / "w", "equity_premium", ("2026-12-01", .0397))
     bot.store.set_fact("group", "-100")
     bot._owner_notifier.to = lambda chat: bot._owner_notifier
     update = text_update(1, "/market")
     update["message"]["chat"].update(id=-100, type="supergroup")
     bot._dispatch(update)
     work(bot)
-    assert "only in the private chat" in bot.notifier.text() and "Market page" not in bot.notifier.text()
+    text = bot.notifier.text()
+    assert "$86.64" in text and "3.97" not in text and "Extra return" not in text
+    assert "3.97%" in _line(tmp_path / "w", "Extra return from stocks")

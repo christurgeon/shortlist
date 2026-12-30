@@ -152,7 +152,7 @@ _HELP = (
     "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
     "/screen NKE, LULU — quick score in seconds\n"
     "/ideas — send me stocks worth a look, on a schedule\n"
-    "/market — the economy in 12 numbers, and what they mean\n"
+    "/market — the economy in numbers, and what they mean\n"
     "/recent — open a saved report again\n"
     "/status — what the bot does now, and its limits\n"
     "/explain 13d — what a term in these reports means\n"
@@ -367,7 +367,7 @@ class TelegramBot:
         elif cmd.name == "ideas":
             self._do_ideas(cmd.tickers)
         elif cmd.name == "market":
-            self._do_market()
+            self._do_market(bool(cmd.chat))
         elif cmd.name == "recent":
             self._do_recent(cmd.tickers)
         elif cmd.name == "status":
@@ -499,9 +499,9 @@ class TelegramBot:
         self._reply(chat.bot_status_message(line, self.store.paused_until(), len(self.store.today("deep")),
                                             bool(cfg["enabled"]) and alphavantage.at_limit(cfg)))
 
-    def _do_market(self) -> None:
+    def _do_market(self, group: bool) -> None:
         from ..world.cli import config_block
-        self._reply(market_chat.market_message(config_block(self.config)["output_root"], utc_today()))
+        self._reply(market_chat.market_message(config_block(self.config)["output_root"], utc_today(), group=group))
 
     def _do_recent(self, tickers: tuple[str, ...]) -> None:
         if not tickers:
@@ -814,9 +814,6 @@ class TelegramBot:
         if cmd.name == "ideas" and cmd.chat:
             self._skip(uid)
             return False, "Stock ideas work only in the private chat of the owner."
-        if cmd.name == "market" and cmd.chat:       # one source has no reuse terms: do not share its number
-            self._skip(uid)
-            return False, "The market page works only in the private chat of the owner."
         if cmd.name not in _JOBS:
             self._skip(uid)
             self._queue.put(cmd)
