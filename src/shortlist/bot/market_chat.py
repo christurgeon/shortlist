@@ -91,10 +91,6 @@ _GROUPS: tuple[tuple[str, tuple[_Row, ...]], ...] = (
 )
 _READ = ("Each change compares with the value one month or one year earlier. A change without % is a plain difference: "
          "from 4.0% to 4.5% is +0.5.")
-_LIMIT = ("For context only. These numbers do not change any score or call. Research also shows that most numbers of this "
-          "kind did not predict the stock market well.")
-_SOURCES = ("Sources: US Treasury, Bureau of Labor Statistics, Energy Information Administration, Federal Reserve, Office "
-            "of Financial Research, San Francisco Fed, Aswath Damodaran.")
 
 
 @dataclass
@@ -140,4 +136,4 @@ def market_message(root: str, today: date) -> ChatMessage:
                    _Table([_cells(r, root, today, ages[r.key]) for r in rows],
                           head=("", "Now", "1 month", "1 year", "Date")),
                    _Guide(f"What it means: {title.lower()}", rows)]
-    return _message([*blocks, _Para(_READ), _Para(_LIMIT, muted=True), _Para(_SOURCES, muted=True)])
+    return _message([*blocks, _Para(_READ)])
