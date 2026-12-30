@@ -216,7 +216,7 @@ def test_plain_deploy_refreshes_an_enabled_unit_and_keeps_its_root(tmp_path: Pat
     svc = _run_accumulate(tmp_path, enabled=True, prior_unit=old)
     assert svc is not None
     body = svc.read_text()
-    assert "--sources yahoo,fmp,finnhub,edgar" in body
+    assert "--sources yahoo,finnhub,edgar" in body
     assert "--root /data/snaps " in body
 
 

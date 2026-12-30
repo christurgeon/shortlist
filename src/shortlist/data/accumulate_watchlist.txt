@@ -8,17 +8,8 @@
 # accumulate captures `tickers[:max_tickers]`. `--max-tickers` DEFAULTS TO 15 (the
 # library default, FMP-free-quota-safe) — which silently truncates this list to 15
 # and keeps breadth below 30. To actually reach the floor you MUST run with
-# `--max-tickers 42` (the deploy sample sets this). That exceeds FMP's free 250/day
-# (~13 calls/ticker), so FMP 429s after ~19 names.
-#
-# Coverage reality: FMP's free tier serves ~19-20 symbols/day (a QUOTA, not per-symbol
-# gating). The rest land with keyless-only coverage and are saved as THIN snapshots by design (the keyless earnings/price sections are
-# what the snapshot-replay axes need). Which names get full coverage is decided by
-# the quota, not this list; swapping names cannot raise breadth. A paid FMP Starter
-# tier removes the gating entirely.
-#
-# Deliberately AVOIDS the documented per-symbol 402-gated names (GEV, AXON, MELI,
-# ISRG, SCHW, TMO) so the high-coverage core stays clean on the free tier.
+# `--max-tickers 42` and leave FMP out of `--sources`, as the deploy timer does: at ~13
+# calls/ticker, 42 names need twice FMP's free 250/day.
 # One ticker per line; blank lines and #-comments ignored.
 
 # --- Mega-cap tech / semis ---

@@ -55,6 +55,10 @@ def test_a_field_that_few_stocks_have_is_not_watched():
     assert sc.lost({"often": 0.4}, past) == ["often"]
 
 
+def test_a_field_of_a_source_that_the_capture_does_not_read_is_not_watched():
+    assert sc.lost({}, [{"profile.sector": 0.9, "often": 0.9}] * 10) == ["often"]
+
+
 def test_a_new_store_has_nothing_to_compare():
     assert sc.lost({}, [{"a": 1.0}] * (sc.MIN_HISTORY - 1)) == []
 

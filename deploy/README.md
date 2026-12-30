@@ -236,10 +236,9 @@ Idempotent — re-running the same day skips already-captured tickers.
 
 **Breadth**: the replay backtest needs ≥30 names/date to clear its trust floor, so the
 timer install runs `--max-tickers 42` (the full bundled watchlist); the library default of
-15 stays under that floor for ad-hoc runs. FMP's free tier (250 calls/day, ~13/ticker) 429s
-past ~19 names — the overflow still saves on keyless coverage (Yahoo/EDGAR/Finnhub/FINRA),
-so only the FMP-only value legs (PEG, analyst upside) go thin; momentum/SUE/fundamentals
-are keyless anyway. A paid FMP plan lifts the gating.
+15 stays under that floor for ad-hoc runs. The timer does not read FMP: 42 stocks need about
+500 requests, the free tier gives 250 a day, and `/deep` and `/screen` need them. So the store
+gets no new PEG, analyst target or `gross_profit`.
 
 **Enable the timer** (system unit, 21:30 UTC, real paths filled in):
 
