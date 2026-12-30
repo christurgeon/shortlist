@@ -299,6 +299,14 @@ def _report(tmp_path, monkeypatch):
     return rec, report_vm([leader_vm(assessment=_assessment_vm(rec))], session=TODAY)
 
 
+def test_two_calls_that_agree_read_as_weak_support(tmp_path, monkeypatch):
+    from shortlist.bot.report.sections import _versus
+    rec, _ = _report(tmp_path, monkeypatch)
+    a = _assessment_vm(rec)
+    a.call_stance = a.lead.stance
+    assert "Both calls agree, but" in _versus(a) and "weak support" in _versus(a)
+
+
 def test_the_bot_report_leads_with_the_decision(tmp_path, monkeypatch):
     rec, vm = _report(tmp_path, monkeypatch)
     html = _Stock().render_html(vm, HtmlBuilder())

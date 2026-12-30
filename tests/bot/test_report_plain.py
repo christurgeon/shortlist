@@ -194,3 +194,18 @@ def test_the_value_answer_says_when_the_last_12_months_disagree():
     for agree in ((12.5, 18.2, 30.3), (None, 13.0, 17.3), (36.6, None, 17.3), (36.6, 13.0, None)):
         assert plain.pe_answer(*agree) == ""
     assert "higher than usual" in _html(_record(), pe_ttm=36.6, pe_last_year=13.0, pe_median_5y=17.3)
+
+
+def test_the_value_card_names_the_yearly_return_of_the_plan():
+    rec = _record()
+    rec["screening_call"]["plan"]["discount_rate"] = 0.08
+    html = _html(rec)
+    assert "assume that you want a return of 8% a year" in html[:html.index("How these values are made")]
+
+
+def test_a_stock_without_research_beside_a_researched_one_has_no_call_yet():
+    note = "scores only, no call yet (send /deep AZN)"
+    azn, ko = leader_vm(ticker="AZN"), leader_vm(ticker="KO", assessment=_assessment_vm(_record()))
+    html = render_html_body(report_vm([azn, ko], session=date(2026, 12, 25)))
+    assert html.count("no call yet") == 1 and note in html
+    assert "no call yet" not in render_html_body(report_vm([azn], session=date(2026, 12, 25)))
