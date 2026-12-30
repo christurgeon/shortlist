@@ -25,6 +25,8 @@ SECTOR = ("FCF does not measure what an owner can take out of a bank, an insurer
           "estate investment trust")
 NO_PRICE = "the price or the market cap is missing"
 NO_FCF_DATA = "the data has no free cash flow for this company"
+CAPEX_UNCLEAR = ("the filing does not show clearly which rows are capital spending, so there is no "
+                 "reliable free cash flow")
 NO_FCF = "there is no positive free cash flow to use as a base"
 LATEST_NOT_POSITIVE = "the latest free cash flow in the data is not positive"
 TOTAL_NOT_POSITIVE = "the free cash flow of the last years is not positive in total"
@@ -89,7 +91,7 @@ def _compute(plan: TradePlan, card, cfg: dict, terms: reverse_dcf.Terms) -> str:
     plan.price, plan.market_cap = float(price), float(market_cap)
     series = reverse_dcf.fcf_column(getattr(m, "financial_series", None))
     if not any(is_finite_number(f) for f in series):
-        return NO_FCF_DATA
+        return CAPEX_UNCLEAR if getattr(m, "capex_gap", None) else NO_FCF_DATA
     base = reverse_dcf.fcf_base(series, cfg)
     if base is None:
         return NO_FCF

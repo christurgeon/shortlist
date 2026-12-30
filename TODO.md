@@ -70,16 +70,13 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
 
 ---
 
-# 10. Capital spending rows that are still not read (2026-12-25)
+# 10. Capital spending in the backtest (2026-12-25)
 
-- **Split capital spending.** `_edgar_facts.py:_row_capex` reads one row. Churchill Downs (CHDN) and
-  Choice Hotels (CHH) report two, so their FCF is too high. NextEra (NEE) and Ramaco (METC) use
-  their own tags, so they have no FCF. A rule that adds rows can count a subtotal twice.
 - **Backtest extractor.** `_xbrl_facts.py:CAPEX` does not list `PaymentsForCapitalImprovements`. If you
-  add it, use the same guard: for real estate companies the tag is only a part of the spending.
+  add it, use the same guard: for real estate companies the tag is only a part of the spending. The
+  live reader now adds split rows (`_edgar_capex.py`), but the backtest still reads one tag.
 
-**Status:** open. The first item needs a rule tested on real filings. The second changes the
-backtest panel, so it needs a new measurement of the affected legs.
+**Status:** open. It changes the backtest panel, so it needs a new measurement of the affected legs.
 
 ---
 

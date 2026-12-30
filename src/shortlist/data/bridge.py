@@ -273,6 +273,7 @@ def _add_deep_series(m: StockMetrics, st: Statements) -> None:
     series = _financial_series(st)
     if series:
         m.financial_series = series
+    m.capex_gap = st.capex_gap if _at(st.free_cash_flow, 0) is None else None
     nopat_ic = _nopat_and_invested_capital(st, ROIC_TAX_RATE)
     if nopat_ic:
         ends = dict(zip(st.fiscal_years or [], st.fiscal_period_end or [], strict=False))

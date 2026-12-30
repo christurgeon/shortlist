@@ -307,6 +307,7 @@ class EdgarSource(Source):
                 net_income=ef.net_income,
                 operating_cash_flow=ef.operating_cash_flow,
                 free_cash_flow=ef.free_cash_flow,
+                capex_gap=ef.capex_gap,
                 diluted_eps=ef.diluted_eps,
                 diluted_shares=ef.diluted_shares,
                 total_debt=ef.total_debt,

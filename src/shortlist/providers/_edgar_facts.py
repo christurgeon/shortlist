@@ -25,6 +25,7 @@ from ..stats import (
     asset_growth,
     beneish_indices,
 )
+from ._edgar_capex import capex_series
 from ._gaap_tags import (
     COGS_TAGS,
     CONTINUING_INCOME_TAG,
@@ -105,6 +106,8 @@ class EdgarFinancials:
     retained_earnings: Optional[float] = None
     # stats.beneish_indices over the two newest fiscal years, or None.
     beneish_indices: Optional[dict] = None
+    # Why free_cash_flow stops early or is empty, when the filing shows capex that is unclear.
+    capex_gap: Optional[str] = None
 
 
 # pandas types `df[key]` as a union of frame, series and array. These three state the real
@@ -502,7 +505,7 @@ def _row_by_bucket_or_extension(df: pd.DataFrame, bucket: str,
 
 
 def _row_capex(df: pd.DataFrame) -> Optional[pd.Series]:
-    """The capex payment row: the bucket or extension row, else `_CAPITAL_IMPROVEMENTS` when
+    """The fallback for `capex_series`, a single payment row: the bucket or extension row, else `_CAPITAL_IMPROVEMENTS` when
     it is the statement's only payment for property. None when capex is absent or split."""
     if "concept" in df.columns:
         # The bucket also holds this positive noncash accrual, which would make FCF exceed OCF.
@@ -680,11 +683,11 @@ def extract_financials(
     ocf_row = _row_by_concept_or_bucket(
         cashflow_df, _OPERATING_CASH_FLOW_CONCEPTS, "NetCashFromOperatingActivities", cf_fy)
     fin.operating_cash_flow = _series(ocf_row, cf_fy)
-    capex = _series(_row_capex(cashflow_df), cf_fy)
-    if any(v > 0 for v in capex):
-        capex = []      # not an outflow, so the sum below would make FCF exceed OCF
-    if fin.operating_cash_flow and capex and len(fin.operating_cash_flow) == len(capex):
-        fin.free_cash_flow = [ocf + cx for ocf, cx in zip(fin.operating_cash_flow, capex, strict=True)]
+    if fin.operating_cash_flow:
+        capex, fin.capex_gap = capex_series(
+            cashflow_df, cf_fy, fin.operating_cash_flow, _row_capex(cashflow_df))
+        # Shorter than OCF when an older year is unclear; index 0 is the newest year in both.
+        fin.free_cash_flow = [ocf + cx for ocf, cx in zip(fin.operating_cash_flow, capex, strict=False)]
 
     pay = next((v for row in _rows_by_concept(cashflow_df, (f"us-gaap_{STOCK_COMP_TAG}",))
                 if (v := _series(row, cf_fy))), [])
