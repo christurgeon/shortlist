@@ -105,3 +105,15 @@ def test_the_rank_column_has_no_percentage_width():
     # A percentage width in a max-content table makes the whole table thousands of pixels wide.
     from shortlist.bot.report.html import _CSS
     assert not re.search(r"\.board \.rk\{[^}]*%", _CSS)
+
+
+def test_every_kind_of_fold_gets_the_same_arrow_and_no_other_marker():
+    from shortlist.bot.report.html import _CSS
+    assert 'summary::after{content:""' in _CSS and "details[open]>summary::after{" in _CSS
+    assert not re.search(r"[▸▾]", _CSS)
+
+
+def test_the_page_loads_nothing_from_the_network():
+    from shortlist.bot.report.html import document
+    out = document("Shortlist", "")
+    assert "http" not in out and "@import" not in out

@@ -168,6 +168,9 @@ two or more stocks opens with **The calls** and a score table. Then each stock s
    does not mask FCF.
 5. **The full research.** One closed card with the rest of the brief. Nothing is dropped.
 
+One visual rule covers each tap: a raised row with an arrow opens, and flat content does not react
+(`bot/report/html.py:_CSS`). The page uses the phone's own font and loads nothing from the network.
+
 The change since the last report compares the call with the newest earlier brief in the same folder
 (`research/phase.py`). When the call changed, it says if the prompt changed too. It never shows a return.
 
