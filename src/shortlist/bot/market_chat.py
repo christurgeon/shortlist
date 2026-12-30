@@ -79,8 +79,7 @@ _GROUPS: tuple[tuple[str, tuple[_Row, ...]], ...] = (
              "before a weaker economy and lower prices of investments.",
              "Lenders are calm, and weak companies can borrow more easily."),
         _Row("equity_premium", "Extra return from stocks", "{:.2f}%", False,
-             "An estimate by Professor Aswath Damodaran (New York University) of how much more per year investors expect "
-             "from stocks than from safe government bonds.",
+             "An estimate of how much more per year investors expect from stocks than from safe government bonds.",
              "Stocks are cheaper compared with bonds, often because investors are afraid.",
              "Stocks are more expensive compared with bonds, so there is less reward for the risk.",
              scale=100, monthly=True),

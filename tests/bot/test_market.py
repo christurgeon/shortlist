@@ -76,7 +76,7 @@ def test_the_command_answers_at_once_and_starts_no_job(bot, tmp_path):
     assert not bot.store.line()
 
 
-def test_a_group_gets_the_full_page_and_the_name_of_the_professor(bot, tmp_path):
+def test_a_group_gets_the_full_page(bot, tmp_path):
     _save(tmp_path / "w", "oil", ("2026-12-22", 86.64))
     _save(tmp_path / "w", "equity_premium", ("2026-12-01", .0397))
     bot.store.set_fact("group", "-100")
@@ -86,4 +86,4 @@ def test_a_group_gets_the_full_page_and_the_name_of_the_professor(bot, tmp_path)
     bot._dispatch(update)
     work(bot)
     text = bot.notifier.text()
-    assert "$86.64" in text and "3.97%" in text and "Aswath Damodaran" in text
+    assert "$86.64" in text and "3.97%" in text
