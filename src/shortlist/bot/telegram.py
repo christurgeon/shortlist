@@ -152,7 +152,7 @@ _HELP = (
     "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
     "/screen NKE, LULU — quick score in seconds\n"
     "/ideas — send me stocks worth a look, on a schedule\n"
-    "/market — the economy in numbers, and what they mean\n"
+    "/market — the economy in 12 numbers, and what they mean\n"
     "/recent — open a saved report again\n"
     "/status — what the bot does now, and its limits\n"
     "/explain 13d — what a term in these reports means\n"
@@ -367,7 +367,7 @@ class TelegramBot:
         elif cmd.name == "ideas":
             self._do_ideas(cmd.tickers)
         elif cmd.name == "market":
-            self._do_market(bool(cmd.chat))
+            self._do_market()
         elif cmd.name == "recent":
             self._do_recent(cmd.tickers)
         elif cmd.name == "status":
@@ -499,9 +499,9 @@ class TelegramBot:
         self._reply(chat.bot_status_message(line, self.store.paused_until(), len(self.store.today("deep")),
                                             bool(cfg["enabled"]) and alphavantage.at_limit(cfg)))
 
-    def _do_market(self, group: bool) -> None:
+    def _do_market(self) -> None:
         from ..world.cli import config_block
-        self._reply(market_chat.market_message(config_block(self.config)["output_root"], utc_today(), group=group))
+        self._reply(market_chat.market_message(config_block(self.config)["output_root"], utc_today()))
 
     def _do_recent(self, tickers: tuple[str, ...]) -> None:
         if not tickers:

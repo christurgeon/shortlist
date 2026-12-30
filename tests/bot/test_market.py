@@ -76,7 +76,7 @@ def test_the_command_answers_at_once_and_starts_no_job(bot, tmp_path):
     assert not bot.store.line()
 
 
-def test_a_group_gets_the_page_without_the_number_that_we_cannot_share(bot, tmp_path):
+def test_a_group_gets_the_full_page_and_the_name_of_the_professor(bot, tmp_path):
     _save(tmp_path / "w", "oil", ("2026-12-22", 86.64))
     _save(tmp_path / "w", "equity_premium", ("2026-12-01", .0397))
     bot.store.set_fact("group", "-100")
@@ -86,5 +86,4 @@ def test_a_group_gets_the_page_without_the_number_that_we_cannot_share(bot, tmp_
     bot._dispatch(update)
     work(bot)
     text = bot.notifier.text()
-    assert "$86.64" in text and "3.97" not in text and "Extra return" not in text
-    assert "3.97%" in _line(tmp_path / "w", "Extra return from stocks")
+    assert "$86.64" in text and "3.97%" in text and "Aswath Damodaran" in text

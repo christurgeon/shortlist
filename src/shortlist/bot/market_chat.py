@@ -10,7 +10,6 @@ from ..world import changes, readers, store
 from .chat import ChatMessage, _Heading, _message, _Para, _Table, escape
 
 _MISSING = "no data"
-_OWNER_ONLY = {"equity_premium"}     # its source gives no reuse terms, so a group must not get it
 
 
 class _Row(NamedTuple):
@@ -80,7 +79,8 @@ _GROUPS: tuple[tuple[str, tuple[_Row, ...]], ...] = (
              "before a weaker economy and lower prices of investments.",
              "Lenders are calm, and weak companies can borrow more easily."),
         _Row("equity_premium", "Extra return from stocks", "{:.2f}%", False,
-             "An estimate of how much more per year investors expect from stocks than from safe government bonds.",
+             "An estimate by Professor Aswath Damodaran (New York University) of how much more per year investors expect "
+             "from stocks than from safe government bonds.",
              "Stocks are cheaper compared with bonds, often because investors are afraid.",
              "Stocks are more expensive compared with bonds, so there is less reward for the risk.",
              scale=100, monthly=True),
@@ -128,12 +128,11 @@ def _cells(row: _Row, root: str, today: date, max_age_days: int) -> tuple[str, .
             _change(row, r.now, r.year_ago), day + old)
 
 
-def market_message(root: str, today: date, *, group: bool = False) -> ChatMessage:
-    """The /market answer from the files in `root`. It reads no network. A group does not get `_OWNER_ONLY`."""
+def market_message(root: str, today: date) -> ChatMessage:
+    """The /market answer from the files in `root`. It reads no network."""
     ages = {s.key: s.max_age_days for source in readers.SOURCES for s in source.series}
     blocks: list = [_Heading("Market page")]
     for title, rows in _GROUPS:
-        rows = tuple(r for r in rows if not (group and r.key in _OWNER_ONLY))
         blocks += [_Para("", label=title),
                    _Table([_cells(r, root, today, ages[r.key]) for r in rows],
                           head=("", "Now", "1 month", "1 year", "Date")),
