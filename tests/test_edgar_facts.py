@@ -361,7 +361,7 @@ def test_cash_is_a_cash_row(rows, expected):
 
 
 # --- revenue of a bank -------------------------------------------------------------------
-# docs/audits/2026-12-31-bank-revenue.md. Values are from real 10-K filings, in $M.
+# docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, PNC and PKG rows are from real 10-K filings.
 
 _FEES = ("Service charges on deposit accounts", "us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "Revenue", [121.6, 106.2])
 _NET_INTEREST = ("Net interest income", "us-gaap_InterestIncomeExpenseNet", None, [1700.0, 1600.0])
@@ -380,9 +380,10 @@ def _revenue(*rows):
     pytest.param([("Total revenue", "us-gaap_Revenues", "Revenue", [23099.0, 21555.0]), _NET_INTEREST, _NONINTEREST], [23099.0, 21555.0],
                  id="a printed total wins"),
     pytest.param([_FEES, _NET_INTEREST, (*_NONINTEREST[:3], [535.2, None])], [], id="a blank year is missing, not the fee row"),
-    pytest.param([("Revenues", "us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "Revenue", [25915.0, 25455.0]),
-                  ("Interest expense, net", "us-gaap_InterestIncomeExpenseNet", None, [-369.0, -319.0])], [25915.0, 25455.0],
-                 id="FCX is not a bank"),
+    pytest.param([_FEES, (*_NET_INTEREST[:3], [1700.0, None]), _NONINTEREST], [], id="a blank year of net interest income"),
+    pytest.param([("Net sales", "us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "Revenue", [8989.3, 8383.3]),
+                  ("Interest expense, net", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [-79.1, -41.4])],
+                 [8989.3, 8383.3], id="PKG is not a bank"),
     pytest.param([_FEES, _NONINTEREST], [121.6, 106.2], id="only one of the two rows"),
     pytest.param([_NET_INTEREST, _NONINTEREST], [], id="no revenue row today: not in scope"),
 ])

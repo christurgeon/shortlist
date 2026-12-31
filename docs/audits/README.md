@@ -146,6 +146,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **capex-rows** — capital spending is the sum of the property rows, and only when the investing section adds up
   to its printed total (2026-12-30). One row by tag was silently wrong for 42 of 1,085 companies. A large unclear
   row gives no FCF. Reopen: a filer with a wrong number and a matching total. → `2026-12-30-capex-rows.md`
+- **bank-revenue** — revenue of 34 banks was one fee row; it is now net interest income plus noninterest income (2026-12-31). Both readers agree
+  with all 34. 38 banks still have none. → `2026-12-31-bank-revenue.md`
 - **cash-rows** — cash was securities, deposits or a part for 21 companies and missing for 30 (2026-12-31). Both readers agree with all 51 new
   values. 38 values are now missing on purpose. → `2026-12-31-cash-rows.md`
 - **separate-amortization** — depreciation and amortization left out a separate row for 167 of 1,127 companies (2026-12-31). Both
@@ -245,6 +247,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-31 | `2026-12-31-bank-revenue.md` — bank revenue read from one fee row (VLY 124.7 for 2,025.8) | verdict |
 | 2026-12-31 | `2026-12-31-cash-rows.md` — cash read from securities or a part (CVX 4 for 6,293) | verdict |
 | 2026-12-31 | `2026-12-31-separate-amortization.md` — D&A left out intangible amortization in its own row (ABBV 762 for 8,139) | verdict |
 | 2026-12-31 | `2026-12-31-eps-share-classes.md` — diluted EPS added the share classes (V 117.84 for 12.32) | verdict |
