@@ -158,10 +158,10 @@ def sample(args: argparse.Namespace) -> None:
         for name, frame in zip(("INCOME", "CASH FLOW", "BALANCE"), _load(paths[c["ticker"]]), strict=True):
             dates = [x for x in frame.columns if str(x)[:2] == "20"][:3]
             text.append(f"--- {name} | " + " | ".join(map(str, dates)))
-            for row in frame[frame["dimension"] != True].to_dict("records"):  # noqa: E712
+            for row in (frame if args.breakdowns else frame[frame["dimension"] != True]).to_dict("records"):  # noqa: E712
                 values = [row[d] for d in dates]
                 if any(isinstance(v, (int, float)) and v == v for v in values):
-                    text.append(f"{str(row['label'])[:90]} | {row['concept']} | " + " | ".join(map(str, values)))
+                    text.append(f"{'  > ' * (row['dimension'] is True)}{str(row['label'])[:90]} | {row['concept']} | " + " | ".join(map(str, values)))
     (args.out / "cases.txt").write_text("\n".join(text) + "\n")
     (args.out / "key.json").write_text(json.dumps(dict(enumerate(picked, 1)), indent=1))
     print(f"{len(picked)} of {len(hits)} changed companies in {args.out}. Give a reader cases.txt only.")
@@ -184,6 +184,7 @@ def main() -> None:
     s.add_argument("--n", type=int, default=50)
     s.add_argument("--seed", type=int, required=True)
     s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--breakdowns", action="store_true", help="also show the rows of share classes, segments and so on")
     s.set_defaults(run=sample)
     args = parser.parse_args()
     args.run(args)
