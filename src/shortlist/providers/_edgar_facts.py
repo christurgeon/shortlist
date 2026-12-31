@@ -410,6 +410,36 @@ _OCF_TOTAL = "us-gaap_NetCashProvidedByUsedInOperatingActivities"
 # keeps the total because net income includes discontinued operations.
 _OPERATING_CASH_FLOW_CONCEPTS = (
     "us-gaap_NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", _OCF_TOTAL)
+_CLASS_AXIS = "us-gaap:StatementClassOfStockAxis"
+_COMMON_MEMBERS = ("us-gaap_CommonStockMember", "us-gaap_CommonClassAMember")
+_COMMON_LABEL = re.compile(r"\s*(class a |common (stock|shares))(?!.*(class b|preferred))|\s*class a\s*$", re.I)
+
+
+def _class_members(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[pd.Series]:
+    """The share-class rows of diluted EPS when the row without a dimension is only their sum, else [].
+    edgartools makes that sum when a filer reports EPS for each class and no total."""
+    if "dimension_axis" not in df.columns or not fy_cols:
+        return []
+    newest = fy_cols[0][1]
+    total = next((v for row in _rows_by_concept(df, _DILUTED_EPS_CONCEPTS) if (v := _value(row, newest)) is not None), None)
+    hit = _where(df, _column(df, "concept").isin(_DILUTED_EPS_CONCEPTS) & (_column(df, "dimension_axis") == _CLASS_AXIS)
+                 & _column(df, newest).notna())
+    if total is None or len(hit) < 2 or abs(float(_column(hit, newest).sum()) - total) > 0.011:
+        return []
+    return [hit.iloc[i] for i in range(len(hit))]
+
+
+def _common_class(members: list[pd.Series], fy_cols: list[tuple[str, str]]) -> Optional[pd.Series]:
+    """The class that the ticker trades: common stock or Class A. Any class when all have the same values."""
+    for row in members:
+        if row.get("dimension_member") in _COMMON_MEMBERS:
+            return row
+    for row in members:
+        if _COMMON_LABEL.match(str(row.get("label", ""))):
+            return row
+    return members[0] if len({tuple(_end_map(r, fy_cols).items()) for r in members}) == 1 else None
+
+
 _REVENUE_CONCEPTS = ("us-gaap_Revenues", "us-gaap_RevenuesNetOfInterestExpense")
 
 
@@ -706,9 +736,13 @@ def extract_financials(
         _row_by_concept_or_bucket(income_df, _REVENUE_CONCEPTS, "Revenue", inc_fy), inc_fy)
     fin.net_income = _series(_row_net_income(income_df), inc_fy)
 
-    eps = _series_by_concept_or_label(income_df, _DILUTED_EPS_CONCEPTS, _row_diluted_eps, inc_fy)
-    if not eps and fin.net_income and shares_diluted:
-        eps = [ni / shares_diluted for ni in fin.net_income]
+    if classes := _class_members(income_df, inc_fy):
+        # No fallback: the label scan finds the sum again, and net income / shares mixes the classes.
+        eps = _series(_common_class(classes, inc_fy), inc_fy)
+    else:
+        eps = _series_by_concept_or_label(income_df, _DILUTED_EPS_CONCEPTS, _row_diluted_eps, inc_fy)
+        if not eps and fin.net_income and shares_diluted:
+            eps = [ni / shares_diluted for ni in fin.net_income]
     fin.diluted_eps = eps
     fin.diluted_shares = _series_by_concept_or_label(
         income_df, _DILUTED_SHARES_CONCEPTS, _row_diluted_shares, inc_fy)

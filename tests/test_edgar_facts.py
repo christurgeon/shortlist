@@ -301,6 +301,59 @@ def test_accruals_survives_net_income_standard_concept_rename():
     assert fin.accruals == pytest.approx(22_010_000_000.0 / 350_000_000_000.0)
 
 
+# --- diluted EPS of one share class, never the sum of the classes ------------------------
+# docs/audits/2026-12-31-eps-share-classes.md
+
+_CLASS, _RESTATED = "us-gaap:StatementClassOfStockAxis", "srt:RestatementAxis"
+
+
+def _eps_classes(total, *members, axis=_CLASS, label="Diluted (in dollars per share)"):
+    """members: (label, dimension_member, values). `total` is the row that edgartools shows without a dimension."""
+    years = ("2025-12-31 (FY)", "2024-12-31 (FY)")
+    base = {"standard_concept": None, "abstract": False}
+    rows = [{**base, "concept": "us-gaap_NetIncomeLoss", "label": "Net income", "level": 1, "dimension": False,
+             **dict(zip(years, (600.0, 500.0), strict=True))},
+            {**base, "concept": "us-gaap_EarningsPerShareDiluted", "label": label, "level": 4, "dimension": False,
+             **dict(zip(years, total, strict=True))}]
+    rows += [{**base, "concept": "us-gaap_EarningsPerShareDiluted", "label": name, "level": 5, "dimension": True,
+              "dimension_axis": axis, "dimension_member": member, **dict(zip(years, values, strict=True))}
+             for name, member, values in members]
+    return extract_financials(pd.DataFrame(rows), pd.DataFrame(), pd.DataFrame(), shares_diluted=100.0).diluted_eps
+
+
+@pytest.mark.parametrize("total, members, expected", [
+    # Visa
+    ([117.84, 82.67], [("Class B-3 common stock", "v_CommonClassB3Member", [18.46, 0.0]),
+                       ("Class A common stock", "us-gaap_CommonClassAMember", [12.32, 10.2]),
+                       ("Class B-1 common stock", "v_CommonClassB1Member", [19.1, 15.95]),
+                       ("Class B-2 common stock", "v_CommonClassB2Member", [18.66, 15.7]),
+                       ("Class C common stock", "us-gaap_CommonClassCMember", [49.3, 40.82])], [12.32, 10.2]),
+    # Coca-Cola Consolidated: its own tag for common stock
+    ([13.57, 13.91], [("Class B Common Stock", "us-gaap_CommonClassBMember", [6.76, 6.92]),
+                      ("Common Stock", "coke_CommonClassUndefinedMember", [6.81, 6.99])], [6.81, 6.99]),
+    # DMII: no common or Class A member, but one value for all
+    ([0.3, 0.2], [("Redeemable Ordinary Shares", "dmiiu_RedeemableOrdinaryShareMember", [0.15, 0.1]),
+                  ("Non-Redeemable Ordinary Shares", "dmiiu_NonRedeemableOrdinaryShareMember", [0.15, 0.1])], [0.15, 0.1]),
+    # Different values and no common share: missing
+    ([0.3, 0.2], [("Class B", "us-gaap_CommonClassBMember", [0.1, 0.1]),
+                  ("Class C", "us-gaap_CommonClassCMember", [0.2, 0.1])], []),
+    # TIC: the class has no older year. No fallback, because each one would mix the classes again
+    ([5.56, -1.25], [("Common Stock", "us-gaap_CommonStockMember", [-0.6, None]),
+                     ("Series A Preferred Stock", "us-gaap_SeriesAPreferredStockMember", [6.16, None])], []),
+    # A real total beside its classes
+    ([2.0, 1.8], [("Class A", "us-gaap_CommonClassAMember", [2.0, 1.8]),
+                  ("Class B", "us-gaap_CommonClassBMember", [1.9, 1.7])], [2.0, 1.8]),
+])
+def test_diluted_eps_is_one_share_class(total, members, expected):
+    assert _eps_classes(total, *members) == expected
+
+
+def test_a_sum_on_another_axis_is_a_real_total():
+    parts = [("As Originally Reported", "srt_ScenarioPreviouslyReportedMember", [8.26, 9.82]),
+             ("Effect Of Change", "srt_RestatementAdjustmentMember", [-0.98, 0.79])]
+    assert _eps_classes([7.28, 10.61], *parts, axis=_RESTATED) == [7.28, 10.61]
+
+
 # --- total_assets: the total row, never a row that shares its standard_concept -----------
 # docs/audits/2026-12-31-total-assets.md
 
