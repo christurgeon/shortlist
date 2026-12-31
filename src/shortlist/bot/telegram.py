@@ -10,7 +10,6 @@ import contextlib
 import json
 import os
 import queue
-import re
 import signal
 import sqlite3
 import subprocess
@@ -30,23 +29,10 @@ from ..ideas import settings as idea_settings
 from ..ideas import state as idea_state
 from ..research import claude_cli
 from ..validation import no_data, partition_format, valid_format
-from . import chat, idea_chat, jobs, market_chat, saved_reports
+from . import chat, commands, idea_chat, jobs, market_chat, saved_reports
+from .commands import JOBS, TAPS, Command, parse_command, parse_tap
 from .jobs import Job, JobStore
 
-# The command menu, in the order that Telegram shows it.
-_COMMANDS = [
-    ("deep", "Full research on 1 to 3 stocks: /deep NKE"),
-    ("screen", "Quick score in seconds: /screen NKE, LULU"),
-    ("ideas", "Stock ideas on a schedule: on, off, how often"),
-    ("market", "Interest rates, prices, oil and more: what changed"),
-    ("recent", "Open a saved report again"),
-    ("status", "What the bot does now, and its limits"),
-    ("explain", "What a term means: /explain 13d"),
-    ("help", "How to use this bot"),
-]
-_GROUP_COMMANDS = [c for c in _COMMANDS if c[0] != "ideas"]       # ideas go only to the owner
-_KNOWN = {name for name, _ in _COMMANDS} | {"start", "allow"}
-_JOBS = ("deep", "screen")                              # saved, and run in a child process
 _JOB_LIMIT_S = 3600                                     # above bot.research_phase_budget_s
 _CHECK_S = 60                                           # for reminders and undelivered answers
 _MAX_JOBS = 5                                           # running and waiting
@@ -55,49 +41,6 @@ _ERROR_WAIT_S = 5
 _UNSAVED = "The bot could not save this request, so it did not start. Try again."
 DAMAGED = ("⚠️ The file with the saved requests was damaged. Requests that waited and reminders "
            "are lost.")
-_TAPS = {"s": "screen", "d": "deep", "r": "recent", "i": "ideas"}     # callback data is "<letter>:<TICKER>", or "i:<ON|OFF|NOW>"
-_SPLIT = re.compile(r"[,\s]+")
-
-
-@dataclass(frozen=True)
-class Command:
-    name: str                  # one of _KNOWN, "choose" (a bare ticker) or "unknown"
-    tickers: tuple[str, ...]
-    raw: str
-    chat: str = ""             # where the answer goes; "" is the chat of the owner
-
-
-def _tickers(rest: str) -> tuple[str, ...]:
-    seen: list[str] = []
-    for tok in _SPLIT.split(rest.strip()):
-        t = tok.strip().upper()
-        if t and t not in seen:
-            seen.append(t)
-    return tuple(seen)
-
-
-def parse_command(text: str) -> Command:
-    parts = text.strip().split(maxsplit=1)
-    if not parts:
-        return Command("unknown", (), text)
-    head = parts[0].lower().lstrip("/").split("@", 1)[0]   # strip leading / and @botname
-    name = head if head in _KNOWN else "unknown"
-    rest = parts[1] if len(parts) > 1 else ""
-    if name == "unknown" and not rest and valid_format(parts[0].upper()):
-        return Command("choose", (parts[0].upper(),), text)
-    return Command(name, _tickers(rest), text)
-
-
-def _strip_cmd(raw: str) -> str:
-    """Everything after the leading /command token, case and spacing kept."""
-    parts = raw.strip().split(maxsplit=1)
-    return parts[1].strip() if len(parts) > 1 else ""
-
-
-def explain_term(raw: str) -> str:
-    """The /explain argument, verbatim: `Command.tickers` upper-cases and dedups, and a
-    glossary term is case- and space-bearing."""
-    return _strip_cmd(raw)
 
 
 @dataclass(frozen=True)
@@ -128,13 +71,6 @@ def allowed(caller: Caller, owner: str | None, group: str | None) -> bool:
     return bool(owner) and caller.user == caller.chat == str(owner)
 
 
-def parse_tap(data: str) -> Command | None:
-    """The command behind a button, or None. A client can send any data, so check it again."""
-    kind, _, ticker = data.partition(":")
-    name = _TAPS.get(kind)
-    return Command(name, (ticker,), data) if name and valid_format(ticker) else None
-
-
 def parse_reminder(data: str) -> tuple[str, date] | None:
     """(ticker, results day) of a "Remind me" button, "e:<TICKER>:<YYYY-MM-DD>", or None."""
     kind, _, rest = data.partition(":")
@@ -148,26 +84,10 @@ def parse_reminder(data: str) -> tuple[str, date] | None:
     return (ticker, day) if good else None
 
 
-_HELP = (
-    "Shortlist bot. Send a ticker, for example NKE, and tap a button.\n\n"
-    "/deep NKE — full research: the call, the reasons and the full report (several minutes)\n"
-    "/screen NKE, LULU — quick score in seconds\n"
-    "/ideas — send me stocks worth a look, on a schedule\n"
-    "/market — the economy in 12 numbers, and what they mean\n"
-    "/recent — open a saved report again\n"
-    "/status — what the bot does now, and its limits\n"
-    "/explain 13d — what a term in these reports means\n"
-    "/help — this message"
-)
-# A group has no ideas, and there the bot does not see a message without a slash.
-_GROUP_HELP = "\n".join(["Shortlist bot. Start each message with a command.", "",
-                         *(line for line in _HELP.splitlines()[2:] if not line.startswith("/ideas"))])
-
-
 def _plain(msg: chat.ChatMessage) -> str:
     """The text for a refused rich message, with a typed command for each lost button."""
-    lost = [f"/{_TAPS[data[0]]} {data[2:]}" for row in msg.buttons for _, data in row
-            if data[0] in _TAPS]
+    lost = [f"/{TAPS[data[0]]} {data[2:]}" for row in msg.buttons for _, data in row
+            if data[0] in TAPS]
     return "\n\n".join([msg.text, *(["\n".join(lost)] if lost else [])])
 
 
@@ -360,32 +280,23 @@ class TelegramBot:
 
     # --- handlers ---
     def _handle(self, cmd: Command) -> None:
-        if cmd.name == "screen":
-            self._do_screen(cmd.tickers)
-        elif cmd.name == "deep":
-            self._do_deep(cmd.tickers)
+        spec = commands.BY_NAME.get(cmd.name)
+        if spec is not None:
+            spec.run(self, cmd)
         elif cmd.name == "choose":
             self._do_choose(cmd.tickers[0])
-        elif cmd.name == "ideas" and self._job is not None:
-            self._find_ideas()
-        elif cmd.name == "ideas":
-            self._do_ideas(cmd.tickers)
-        elif cmd.name == "market":
-            self._do_market()
-        elif cmd.name == "recent":
-            self._do_recent(cmd.tickers)
-        elif cmd.name == "status":
-            self._do_status()
-        elif cmd.name == "explain":
-            self._do_explain(explain_term(cmd.raw))
-        elif cmd.name == "allow":
-            self.notifier.send_message("Add this bot to a group, and send /allow there.")
         elif cmd.name == "say":
             self.notifier.send_message(cmd.raw)
-        elif cmd.name in ("help", "start"):
-            self.notifier.send_message(_GROUP_HELP if cmd.chat else _HELP)
         else:
-            self.notifier.send_message("Unknown command. " + _HELP)
+            self.notifier.send_message("Unknown command. " + commands.help_text(cmd.context))
+
+    def _do_help(self, ctx: commands.Context) -> None:
+        self.notifier.send_message(commands.help_text(ctx))
+
+    def _do_allow(self, group: str) -> None:
+        """It replaces the group that was allowed before."""
+        self.store.set_fact("group", group)
+        self.notifier.send_message(chat.allowed_text(self.user_limits, self.group_limits))
 
     def _format_filter(self, tickers: tuple[str, ...], usage: str):
         """Drop malformed tokens before any API spend. Returns (good_list, note):
@@ -404,7 +315,7 @@ class TelegramBot:
         return good, note
 
     def _do_screen(self, tickers: tuple[str, ...]) -> None:
-        good, fmt_note = self._format_filter(tickers, "Usage: /screen NVDA, LMT, MSFT")
+        good, fmt_note = self._format_filter(tickers, f"Usage: {commands.BY_NAME['screen'].usage}")
         if good is None:
             return
         kept, dropped = _soft_cap(tuple(good), self.max_screen)
@@ -420,7 +331,7 @@ class TelegramBot:
         self._send_notes("screened", kept, dropped, missing, not present, fmt_note)
 
     def _do_deep(self, tickers: tuple[str, ...]) -> None:
-        good, fmt_note = self._format_filter(tickers, "Usage: /deep TSLA")
+        good, fmt_note = self._format_filter(tickers, f"Usage: {commands.BY_NAME['deep'].usage}")
         if good is None:
             return
         kept, dropped = _soft_cap(tuple(good), self.max_deep)
@@ -598,7 +509,7 @@ class TelegramBot:
         except Exception as e:  # noqa: BLE001 — one bad command must not kill the worker
             print(f"shortlist-bot: /{cmd.name} failed ({type(e).__name__}: {redact_secrets(e)})",
                   file=sys.stderr)
-            if cmd.name in _JOBS or (cmd.name == "ideas" and self._job is not None):
+            if cmd.name in JOBS or (cmd.name == "ideas" and self._job is not None):
                 self._finish(self._failed(cmd.name, cmd.tickers))
             else:
                 self.notifier.send_message(f"I could not finish /{cmd.name}. Try again.")
@@ -711,7 +622,7 @@ class TelegramBot:
 
     def _waiting(self, job: Job, before: int) -> chat.ChatMessage | None:
         """What a job waits for. None when it can run now, and for a search for ideas."""
-        if job.name not in _JOBS:
+        if job.name not in JOBS:
             return None
         kept = self._kept(job.name, job.tickers)
         until = self.store.paused_until() if job.name == "deep" else None
@@ -759,35 +670,33 @@ class TelegramBot:
         uid, caller = int(update["update_id"]), caller_of(update)
         if caller is None:
             return self._skip(uid)
-        where, query = caller.chat if caller.group else "", update.get("callback_query")
+        query = update.get("callback_query")
         text = str((query or {}).get("data") or "") if query else update["message"].get("text")
         if not isinstance(text, str):
             return self._skip(uid)
-        cmd = parse_command(text)
-        if caller.group and not query:
-            if not text.startswith("/") or cmd.name == "unknown":
-                return self._skip(uid)          # people talk to each other here
-            if cmd.name == "allow":
-                return self._allow(uid, caller) if self._is_owner(caller) else self._skip(uid)
-        if not allowed(caller, self._owner_notifier.chat_id, self.store.fact("group") if caller.group else None):
+        cmd = self._from(caller, parse_command(text))
+        if caller.group and not query and (not text.startswith("/") or cmd.name == "unknown"):
+            return self._skip(uid)              # people talk to each other here
+        # The owner's /allow must work in a group that is not allowed yet.
+        opens = not query and cmd.name == "allow" and commands.refusal(cmd) is None
+        if not opens and not allowed(caller, self._owner_notifier.chat_id,
+                                     self.store.fact("group") if caller.group else None):
             return self._skip(uid)
         if query:
             threading.Thread(target=self._owner_notifier.answer_callback,
                              args=(str(query.get("id")), *self._tapped(uid, text, caller)), daemon=True).start()
             return None
-        ok, notice = self._accept(uid, replace(cmd, chat=where), caller)
+        ok, notice = self._accept(uid, cmd, caller)
         if not ok:
-            self._queue.put(Command("say", (), notice, where))
+            self._queue.put(Command("say", (), notice, cmd.chat))
         return None
 
     def _is_owner(self, caller: Caller) -> bool:
         return caller.user == str(self._owner_notifier.chat_id)
 
-    def _allow(self, uid: int, caller: Caller) -> None:
-        """The owner wrote /allow in a group. It replaces the group that was allowed before."""
-        self.store.set_fact("group", caller.chat)
-        self._skip(uid)
-        self._queue.put(Command("say", (), chat.allowed_text(self.user_limits, self.group_limits), caller.chat))
+    def _from(self, caller: Caller, cmd: Command) -> Command:
+        """`cmd` with the chat and the person that it comes from."""
+        return replace(cmd, chat=caller.chat if caller.group else "", from_owner=self._is_owner(caller))
 
     def _over_limit(self, name: str, new: int, caller: Caller | None) -> str | None:
         """Why this person cannot start `new` more stocks today, or None. The owner has no limit."""
@@ -815,10 +724,10 @@ class TelegramBot:
 
     def _accept(self, uid: int, cmd: Command, caller: Caller | None = None) -> tuple[bool, str]:
         """Save a job, or pass a quick command to the worker. (accepted, a short notice)."""
-        if cmd.name == "ideas" and cmd.chat:
+        if (refused := commands.refusal(cmd)) is not None:
             self._skip(uid)
-            return False, "Stock ideas work only in the private chat of the owner."
-        if cmd.name not in _JOBS:
+            return False, refused
+        if cmd.name not in JOBS:
             self._skip(uid)
             self._queue.put(cmd)
             return True, "Started"
@@ -852,7 +761,7 @@ class TelegramBot:
         cmd, reminder = parse_tap(data), parse_reminder(data)
         where = caller.chat if caller and caller.group else ""
         if cmd is not None:
-            ok, notice = self._accept(uid, replace(cmd, chat=where), caller)
+            ok, notice = self._accept(uid, self._from(caller, cmd) if caller else cmd, caller)
             return notice, not ok
         if reminder is None:
             self._skip(uid)
@@ -881,8 +790,8 @@ class TelegramBot:
         try:
             saved = self.store.offset()
             self.notifier.delete_webhook(drop_pending_updates=saved is None)
-            self.notifier.set_commands(_COMMANDS)      # a failure is logged; the commands still work
-            self.notifier.set_commands(_GROUP_COMMANDS, scope="all_group_chats")
+            for scope, ctx in commands.MENUS.items():
+                self.notifier.set_commands(commands.menu(ctx), scope=scope)     # a failure is logged; the commands still work
             if saved is None:
                 probe = self.notifier.get_updates(offset=-1, timeout=0, client=self._client)
                 saved = max((u.get("update_id", -1) for u in probe.updates), default=-1) + 1

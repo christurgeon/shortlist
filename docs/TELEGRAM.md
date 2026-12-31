@@ -50,6 +50,9 @@ TELEGRAM_CHAT_ID=987654321            # your chat id (see below)
 
 Lists are comma- or space-separated, and case does not matter. The bot registers this menu with Telegram at startup.
 
+Each command is one entry in `bot/commands.py`: its texts, where it works, who can use it and what it runs. `/help`, the menu and
+the permission check read that entry. To add a command, add an entry there and a row here.
+
 Malformed tickers are dropped **before any API spend**, with a note naming what was ignored.
 
 `/deep` fetches the chain `shortlist --research` uses: `harness_sources` plus each research-only
@@ -108,7 +111,7 @@ each lost button, except the reminder.
 - **Limits:** `bot.user_day_limit` and `bot.group_day_limit` in `config.yaml` count stocks for each UTC day. The owner has no
   limit. A failed request does not count. Reuse of a saved brief on the same day does count.
 - Each person in the group can open the saved reports and see `/status`. Alerts, update messages and stock ideas go only to the owner.
-- Commands need the slash in a group. `/help` and the command menu there leave out `/ideas`. To stop the use, remove the bot from the group.
+- Commands need the slash in a group. `/help` shows only what works in that chat for that person. To stop the use, remove the bot from the group.
 
 ### The idea feed
 

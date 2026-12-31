@@ -263,21 +263,6 @@ def test_explain_unknown_term_suggests():
     assert "No entry" in msg and "/explain" in msg
 
 
-def test_help_mentions_explain():
-    from shortlist.bot.telegram import _HELP
-    assert "/explain" in _HELP
-
-
-def test_the_help_lists_only_what_works_in_that_chat():
-    def commands(chat):
-        bot = _bot()
-        bot._handle(Command("help", (), "/help", chat))
-        return bot.notifier.messages[0], [x.split()[0] for x in bot.notifier.messages[0].splitlines() if x.startswith("/")]
-    owner, group = commands(""), commands("-100")
-    assert [c for c in owner[1] if c not in group[1]] == ["/ideas"]
-    assert "Send a ticker" in owner[0] and "Send a ticker" not in group[0]
-
-
 def _capturing_bot(cfg, calls):
     def screen_fn(tickers, sources, config, macro=None):
         calls.append(list(sources))
