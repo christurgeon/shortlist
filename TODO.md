@@ -87,6 +87,8 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
 - **Correct the parsers.** `shortlist-gaps list` and `docs/audits/2026-12-31-read-gaps.md` show the most common causes:
   stock compensation under `AllocatedShareBasedCompensationExpense`, cash under the restricted-cash tag, depreciation
   under company tags, and partnership tags.
+- **Share classes that are still wrong** (`docs/audits/2026-12-31-eps-share-classes.md` → Limits): EPS of IFRS filers (ITUB, CIG, ONON), EPS for
+  a Class B ticker, and diluted shares that are counted twice (GRDN, COKE, V, BILI).
 - **`/deep` text checks.** Item 7 in an EX-13 exhibit (PGR, IBM), a debt note with an unusual title (TGTX, MELI), an empty
   10-Q MD&A, and a 10-K without sections. An outage must not count as a gap. Measure them with the same bar first.
 

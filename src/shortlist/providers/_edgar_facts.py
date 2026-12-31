@@ -424,13 +424,15 @@ def _class_members(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[pd.
     total = next((v for row in _rows_by_concept(df, _DILUTED_EPS_CONCEPTS) if (v := _value(row, newest)) is not None), None)
     hit = _where(df, _column(df, "concept").isin(_DILUTED_EPS_CONCEPTS) & (_column(df, "dimension_axis") == _CLASS_AXIS)
                  & _column(df, newest).notna())
-    if total is None or len(hit) < 2 or abs(float(_column(hit, newest).sum()) - total) > 0.011:
+    values = [float(v) for v in _column(hit, newest)]
+    if total is None or len(values) < 2 or total in values or abs(sum(values) - total) > 0.011:
         return []
     return [hit.iloc[i] for i in range(len(hit))]
 
 
 def _common_class(members: list[pd.Series], fy_cols: list[tuple[str, str]]) -> Optional[pd.Series]:
-    """The class that the ticker trades: common stock or Class A. Any class when all have the same values."""
+    """Common stock or Class A, whichever ticker was asked for: the frames do not name the ticker's class.
+    Any class when all have the same values."""
     for row in members:
         if row.get("dimension_member") in _COMMON_MEMBERS:
             return row

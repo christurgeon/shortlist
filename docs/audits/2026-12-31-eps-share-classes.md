@@ -41,3 +41,41 @@ Set before the sample: all companies whose diluted EPS changes (14 expected), se
 correct, and no value worse than before. The newest year must be within 1% of the value of both readers. A value that becomes
 missing is not scored, but the record must give the reason. The author and the reviewer had already seen these rows; the readers had not.
 
+## Old and new values
+
+`scripts/value_diff.py diff`, 1,127 companies, `2c64a92` against this change. Only `diluted_eps` changes: 13 lower in size, 1 gone.
+
+| Ticker | Old | New | Ticker | Old | New |
+|---|---|---|---|---|---|
+| V | 117.84 | 12.32 | ADT | 1.34 | 0.67 |
+| ERIE | 1,811.69 | 10.69 | WMG | 2.79 | 1.39 |
+| SYRE | -160.02 | -1.98 | GRDN | 2.34 | 0.78 |
+| ORKA | -309.91 | -1.85 | DGICA | 4.19 | 2.18 |
+| COKE | 13.57 | 6.81 | DMII | 0.30 | 0.15 |
+| CWEN | 2.86 | 1.43 | FRNM | 0.16 | 0.08 |
+| VERX | 0.08 | 0.04 | TIC | 5.56 | none |
+
+Each is lower because the old value was the sum of the classes. TIC is gone because its common stock (-0.60) has no value for the older year.
+
+## Independent check
+
+Two readers worked out the EPS of one common share for all 14 from the income-statement rows with the class rows, without our values. The
+second one started from net income and the share count. **Both agree with all 13 new values (limit: 90%). No value is worse than
+before.** For TIC both say -0.60, where we show none. The readers were AI agents. VERX and DGICA show no share counts, so only their printed
+class rows support them.
+
+## Code review
+
+- No test protected the check of the sum. **Corrected** with the rows of Alphabet.
+- A total is real when the other classes earn nothing (CRGY). **Corrected** with a test; no value changed.
+- The docstring said that the class is the one that the ticker trades. **Corrected.**
+- The same fault stays in IFRS filers, see Limits. **Not corrected here:** other tags, and they need their own sample.
+
+## Limits
+
+- IFRS filers can still show the sum: ITUB 8.02 (4.01 + 4.01), CIG 3.46, ONON 0.67 (0.61 + 0.06), and older years of AZUL and ELPC.
+- A Class B ticker gets the Class A value (Erie B, Donegal B). Berkshire Hathaway B can have this fault; it is not in the saved filings.
+- Diluted shares are counted twice for GRDN, COKE, V and BILI.
+- `shortlist-gaps` lists the TIC row with 5.56. That row is the sum. Do not restore it.
+- DMRA shows +3.98 beside a net loss, because the filing has the wrong sign.
+- Briefs and snapshots that were stored before this change keep the old values.

@@ -340,9 +340,13 @@ def _eps_classes(total, *members, axis=_CLASS, label="Diluted (in dollars per sh
     # TIC: the class has no older year. No fallback, because each one would mix the classes again
     ([5.56, -1.25], [("Common Stock", "us-gaap_CommonStockMember", [-0.6, None]),
                      ("Series A Preferred Stock", "us-gaap_SeriesAPreferredStockMember", [6.16, None])], []),
-    # A real total beside its classes
-    ([2.0, 1.8], [("Class A", "us-gaap_CommonClassAMember", [2.0, 1.8]),
-                  ("Class B", "us-gaap_CommonClassBMember", [1.9, 1.7])], [2.0, 1.8]),
+    # Alphabet: a real total beside its classes
+    ([10.81, 8.04], [("Class A", "us-gaap_CommonClassAMember", [10.82, 8.05]),
+                     ("Class B", "us-gaap_CommonClassBMember", [10.81, 8.05]),
+                     ("Class C", "goog_CapitalClassCMember", [10.80, 8.03])], [10.81, 8.04]),
+    # Crescent: the other class earns nothing, so the total is real although it equals the sum
+    ([0.54, -0.88], [("Class A", "us-gaap_CommonClassAMember", [0.54, None]),
+                     ("Class B", "us-gaap_CommonClassBMember", [0.0, 0.0])], [0.54, -0.88]),
 ])
 def test_diluted_eps_is_one_share_class(total, members, expected):
     assert _eps_classes(total, *members) == expected
