@@ -6,7 +6,7 @@ import pytest
 from bot_fakes import Notifier, tap_update, text_update, work
 from shortlist.bot import job as child
 from shortlist.bot.jobs import JobStore
-from shortlist.bot.telegram import Caller, Command, TelegramBot, allowed, caller_of
+from shortlist.bot.telegram import Caller, TelegramBot, allowed, caller_of
 
 OWNER, ANN, BOB, GROUP = 42, 7, 8, -100
 
@@ -198,5 +198,6 @@ def test_a_tap_in_an_unknown_group_does_nothing(bot):
 
 
 def test_allow_in_the_private_chat_says_what_to_do(bot):
-    bot._handle(Command("allow", (), "/allow"))
-    assert "group" in _heard(bot, OWNER)
+    bot._dispatch(text_update(next(_uid), "/allow"))
+    work(bot)
+    assert "works only in a group" in _heard(bot, OWNER) and bot.store.fact("group") is None

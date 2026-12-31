@@ -1,6 +1,6 @@
 import pytest
 
-from shortlist.bot.telegram import parse_command, parse_tap
+from shortlist.bot.commands import explain_term, parse_command, parse_tap
 
 
 def test_parse_screen_splits_comma_and_space_uppercases_dedupes():
@@ -16,7 +16,7 @@ def test_parse_strips_botname_suffix_and_is_case_insensitive():
 
 def test_parse_help_start_and_unknown():
     assert parse_command("/help").name == "help"
-    assert parse_command("/start").name == "start"
+    assert parse_command("/start").name == "help"
     assert parse_command("/wat foo").name == "unknown"
     assert parse_command("not a command").name == "unknown"
 
@@ -36,7 +36,6 @@ def test_parse_explain_strips_botname():
 
 
 def test_explain_term_preserves_multiword_and_case():
-    from shortlist.bot.telegram import explain_term
     assert explain_term("/explain days to cover") == "days to cover"
     assert explain_term("/explain@MyBot SC 13-D") == "SC 13-D"
     assert explain_term("/explain") == ""
