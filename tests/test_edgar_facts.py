@@ -324,8 +324,10 @@ def _bal_assets(*rows):
      [4424900.0, 4002814.0]),
     # The total row is there but empty: missing, not the subtotal.
     ([(_HTM, False, [270134.0, 274468.0]), ("us-gaap_Assets", False, [None, None])], []),
-    # An IFRS filer has only the bucket.
-    ([("ifrs-full_Assets", False, [900.0, 800.0])], [900.0, 800.0]),
+    # Only parts of the company, or no total row at all: missing, not the subtotal.
+    ([(_HTM, False, [5.0, 6.0]), ("us-gaap_Assets", True, [710044.0, 669614.0])], []),
+    ([(_HTM, False, [5.0, 6.0])], []),
+    ([(_HTM, False, [5.0, 6.0]), ("ifrs-full_Assets", False, [900.0, 800.0])], [900.0, 800.0]),
 ])
 def test_total_assets_reads_the_total_row(rows, expected):
     assert _bal_assets(*rows) == expected

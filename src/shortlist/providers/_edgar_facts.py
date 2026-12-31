@@ -426,10 +426,11 @@ def _row_by_concept_or_bucket(df: pd.DataFrame, concepts: tuple[str, ...], bucke
 
 
 def _row_total_assets(df: pd.DataFrame) -> Optional[pd.Series]:
-    """The `us-gaap_Assets` row, which can have gaps. The bucket also holds subtotals, so it serves only
-    a filer without that row (IFRS)."""
-    rows = _rows_by_concept(df, ("us-gaap_Assets",))
-    return rows[0] if rows else _row_by_standard_concept(df, "Assets")
+    """The tagged total, which can have gaps, or None. The `Assets` bucket also holds subtotals, so it
+    serves only a frame without raw tags."""
+    if "concept" not in df.columns:
+        return _row_by_standard_concept(df, "Assets")
+    return next(iter(_rows_by_concept(df, ("us-gaap_Assets", "ifrs-full_Assets"))), None)
 
 
 def _series_by_concept_or_label(df: pd.DataFrame, concepts: tuple[str, ...],
