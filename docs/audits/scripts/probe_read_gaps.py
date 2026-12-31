@@ -57,7 +57,7 @@ def _child(folder: Path, tickers: list[str]) -> None:
             with open(folder / f"{t}.pkl", "wb") as fh:
                 pickle.dump(frames, fh)
             out |= {"cik": company.cik, "sic": extract_sic(company), "period": ef.fiscal_period_end[:1],
-                    "total_debt": ef.total_debt[:1], "checked": sorted(checked),
+                    "checked": sorted(checked),
                     "gaps": [{"item": g.item, "reason": g.reason, "rows": g.rows} for g in gaps]}
         except Exception as e:
             out["error"] = f"{type(e).__name__}: {redact_secrets(e)}"[:200]

@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import read_gaps
 from .config import ConfigError, load_config
 from .coverage import build_coverage, coverage_note_line
 from .env import load_env, redact_secrets
@@ -187,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     # --demo must make no network call.
     from .data.macro import fetch_macro
     macro = None if args.demo else fetch_macro(config)
+    if not args.demo:
+        read_gaps.enable("screen")
     cards = run_harness(tickers, sources, config, macro=macro)
     _print_coverage_notes(cards)
 

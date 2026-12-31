@@ -82,6 +82,18 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
 
 ---
 
+# 11. Read gaps (2026-12-31)
+
+- **Correct the parsers.** `shortlist-gaps list` and `docs/audits/2026-12-31-read-gaps.md` show the most common causes:
+  stock compensation under `AllocatedShareBasedCompensationExpense`, cash under the restricted-cash tag, depreciation
+  under company tags, and partnership tags.
+- **`/deep` text checks.** Item 7 in an EX-13 exhibit (PGR, IBM), a debt note with an unusual title (TGTX, MELI), an empty
+  10-Q MD&A, and a 10-K without sections. An outage must not count as a gap. Measure them with the same bar first.
+
+**Status:** open. The first item can start now. The second needs its own measurement.
+
+---
+
 # 9. Server and dependency decisions (2026-12-28)
 
 - **Snapshot backup.** `/opt/shortlist/state/snapshots` exists only on the production server. It is 827 MB

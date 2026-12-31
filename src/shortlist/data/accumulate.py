@@ -20,6 +20,7 @@ from dataclasses import fields as _dc_fields
 from pathlib import Path
 from typing import Callable, Optional
 
+from .. import read_gaps
 from .._util import utc_today, utcnow_iso
 from ..cache_paths import REPO_ROOT, home_cache
 from ..env import load_env, redact_secrets
@@ -305,6 +306,7 @@ def main(argv=None) -> int:
     tickers = load_watchlist(args.tickers or args.watchlist)
 
     if args.cmd == "run":
+        read_gaps.enable("nightly")
         sources = [s.strip() for s in args.sources.split(",") if s.strip()]
         run = accumulate(tickers, sources, args.root, force=args.force,
                          max_tickers=args.max_tickers, min_coverage=args.min_coverage)

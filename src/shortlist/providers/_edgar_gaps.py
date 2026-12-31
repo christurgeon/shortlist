@@ -14,7 +14,6 @@ import pandas as pd
 from ._edgar_facts import EdgarFinancials, _fy_columns, _instant_columns
 
 _MAX_ROWS = 5
-_DEBT_MARGIN = 1.01
 
 Row = tuple[str, str, float]            # (label, concept, newest value)
 
@@ -33,7 +32,8 @@ class Gap:
 
 @dataclass(frozen=True)
 class _Check:
-    """A missing `field` is a gap when a row of `part` matches by label or by tag."""
+    """A missing `field` is a gap when a row of `part` matches by label or by tag, and neither its
+    label nor its tag is excluded. `single`: several rows are parts, and no row states the item."""
     item: str
     field: str
     part: str
@@ -41,49 +41,50 @@ class _Check:
     not_label: str
     tag: str
     not_tag: str
+    single: bool = False
 
     def rows(self, parts: dict[str, list[Row]]) -> tuple[Row, ...]:
-        def hit(text: str, yes: str, no: str, flags: int) -> bool:
-            return bool(re.search(yes, text, flags)) and not (no and re.search(no, text, flags))
-        return tuple(r for r in parts[self.part] if hit(r[0], self.label, self.not_label, re.I)
-                     or hit(_tag(r[1]), self.tag, self.not_tag, 0))
+        def hit(row: Row) -> bool:
+            label, tag = row[0], _tag(row[1])
+            return bool((re.search(self.label, label, re.I) or re.search(self.tag, tag))
+                        and not re.search(self.not_label, label, re.I) and not re.search(self.not_tag, tag))
+        rows = tuple(r for r in parts[self.part] if hit(r))
+        return () if self.single and len(rows) > 1 else rows
 
 
 # Parts: the income statement, three sections of the cash-flow statement, the balance sheet, and
 # its rows below total assets.
-_DEBT = _Check(
-    "total_debt", "total_debt", "liabilities",
-    r"\bdebt\b|borrowings?|notes payable|loans? payable|senior notes|convertible notes|credit facilit"
-    r"|mortgages? payable|\bbonds\b",
-    "receivable|securities|invest|allowance|issuance cost|retirement",
-    "Debt|Borrowings|NotesPayable|LoansPayable|LineOfCredit|LinesOfCredit|SeniorNotes|ConvertibleNotes",
-    "Securities|Receivable|Issuance|Accrued|Retirement")
 _CHECKS = (
     _Check("revenue", "revenue", "income",
            r"^(total )?(net )?(operating )?(revenues?|sales)\b|total (net )?revenue", "other|cost|interest",
            r"^(Revenues?($|Net|From)|SalesRevenue)", "NotFrom"),
     _Check("diluted_eps", "diluted_eps", "income", "diluted", "shares|weighted",
            "Dilut", "WeightedAverage|SharesOutstanding"),
-    _Check("dep_amort", "dep_amort", "operating", "depreciation|depletion", "accumulated",
-           "Depreciation|Depletion", "Accumulated"),
+    _Check("dep_amort", "dep_amort", "operating", "depreciation|depletion", "accumulated|impairment|leased",
+           "Depreciation|Depletion", "Accumulated|Impairment|Excluding|Leased"),
     _Check("stock_comp", "stock_comp", "operating",
            r"(stock|share|equity|unit)s?[- ]based|(stock|equity|share) compensation|restricted stock|stock options",
            "withh|tax|proceeds", "ShareBased|StockBased|EquityBased|StockCompensation", "Tax|Withh|Proceeds"),
     _Check("repurchases", "repurchases", "financing",
            r"(repurchas|purchas|retire|acqui|buyback|cancel|redempt|redeem)\w*.*(stock|shares|units|equity)",
-           "tax|withh|proceeds|controlling|employee|issuance|early exercise",
+           "tax|withh|proceeds|controlling|employee|issuance|early exercise|award",
            r"(Repurchase|Purchase|Redemption|Retirement|Cancellation).*(Stock|Equity|Shares|Units)|TreasuryStock",
            "Tax|Withh|Proceeds|ontrolling|Employee|EarlyExercis"),
     _Check("dividends_paid", "dividends_paid", "financing",
            r"dividend|distributions?\b.*(share|stock|unit|partner|member|common)",
            "noncontrolling|non-controlling|minority|equivalent|received|payable",
-           "Dividend|PaymentsOfDistributions|PaymentsOfCapitalDistribution",
+           "Dividend|PaymentsOfDistributions",
            "Minority|Noncontrolling|Receiv|Payable"),
     _Check("cash", "cash_and_equivalents", "balance", r"^(total )?cash\b",
-           "restricted cash$|surrender|collateral", "^Cash", "Surrender|Collateral"),
-    _Check("inventory", "inventory", "balance", "inventor|merchandise|materials and supplies", "",
-           "Inventor", "WriteDown"),
-    _DEBT,
+           "restricted|surrender|collateral", "^Cash", "Surrender|Collateral"),
+    _Check("inventory", "inventory", "balance", "inventor|merchandise", "supplies|fuel|raw material",
+           "Inventor", "WriteDown|Suppl|Energy|RawMaterial|Drilling", single=True),
+    _Check("total_debt", "total_debt", "liabilities",
+           r"\bdebt\b|borrowings?|notes payable|loans? payable|senior notes|convertible notes|credit facilit"
+           r"|mortgages? payable|\bbonds\b",
+           "receivable|securities|invest|allowance|issuance cost|retirement|capitalization|equity|other liabilities",
+           "Debt|Borrowings|NotesPayable|LoansPayable|LineOfCredit|LinesOfCredit|SeniorNotes|ConvertibleNotes",
+           "Securities|Receivable|Issuance|Accrued|Retirement|Capitalization|Equity|OtherThan"),
 )
 # Every company has these, so a missing value is a gap without a matching row.
 _CORE = (("net_income", "income"), ("operating_cash_flow", "operating"),
@@ -160,10 +161,4 @@ def statement_gaps(ef: EdgarFinancials, income_df: pd.DataFrame, cashflow_df: pd
         checked.add("free_cash_flow")
         if not ef.free_cash_flow and ef.capex_gap:
             gaps.append(Gap("free_cash_flow", ef.capex_gap))
-    if ef.total_debt and _DEBT.part in parts:
-        checked.add("debt_too_low")
-        larger = [r for r in _DEBT.rows(parts) if r[2] > ef.total_debt[0] * _DEBT_MARGIN]
-        if larger:
-            gaps.append(Gap("debt_too_low", f"total debt is {ef.total_debt[0]:,.0f}, but one row is larger",
-                            tuple(larger[:_MAX_ROWS])))
     return gaps, checked

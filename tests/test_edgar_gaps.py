@@ -96,19 +96,13 @@ def test_capital_spending_is_not_checked_without_operating_cash_flow():
     assert "free_cash_flow" not in checked
 
 
-def test_one_debt_row_larger_than_total_debt():
-    rows = (("us-gaap_DebtSecuritiesAvailableForSale", "Available for sale debt securities", 4202e6),
-            ("us-gaap_LoansReceivable", "Loans receivable from borrowings", 9000e6),
+def test_debt_is_read_below_total_assets_only():
+    rows = (("us-gaap_LoansReceivable", "Loans and notes payable to us", 9000e6),
             ("us-gaap_Assets", "Total assets", 60000e6),
             ("us-gaap_UnamortizedDebtIssuanceExpense", "Debt issuance costs", 700e6),
             ("vly_LongTermBorrowings", "Long-term borrowings", 2909e6))
-    gaps, _ = _run(_full(total_debt=[91e6]), balance=_balance(*rows))
-    assert set(gaps) == {"debt_too_low"}
-    assert gaps["debt_too_low"].rows == (("Long-term borrowings", "vly_LongTermBorrowings", 2909e6),)
-    assert _run(_full(total_debt=[2909e6]), balance=_balance(*rows))[0] == {}
-    gaps, checked = _run(_full(total_debt=[]), balance=_balance(*rows))
-    assert set(gaps) == {"total_debt"}
-    assert "debt_too_low" not in checked
+    gaps, _ = _run(_full(total_debt=[]), balance=_balance(*rows))
+    assert gaps["total_debt"].rows == (("Long-term borrowings", "vly_LongTermBorrowings", 2909e6),)
 
 
 def test_ifrs_gives_one_entry():
@@ -123,7 +117,7 @@ def test_ifrs_gives_one_entry():
 def test_a_statement_without_year_columns_checks_nothing_on_it():
     gaps, checked = _run(_full(inventory=[], total_equity=[]), balance=pd.DataFrame())
     assert gaps == {}
-    assert not {"inventory", "total_equity", "cash", "debt_too_low"} & checked
+    assert not {"inventory", "total_equity", "cash", "total_debt"} & checked
     assert "revenue" in checked
 
 
@@ -134,6 +128,29 @@ def test_missing_columns_and_empty_labels_do_not_raise():
     assert "inventory" in _run(_full(inventory=[]), balance=balance.drop(columns="label"))[0]
 
 
+def test_parts_of_the_inventory_are_not_the_inventory():
+    parts = (("us-gaap_InventoryGross", "Inventory", 6e6), ("us-gaap_InventoryNoncurrent", "Long-term inventory", 30e6))
+    assert _run(_full(inventory=[]), balance=_balance(*parts))[0] == {}
+    fuel = ("us-gaap_EnergyRelatedInventoryNaturalGasInStorage", "Natural gas in storage", 47e6)
+    assert _run(_full(inventory=[]), balance=_balance(fuel))[0] == {}
+
+
+def test_rows_that_mix_two_items_are_silent():
+    cash = _cash(("tsla_DepreciationAmortizationAndImpairment", "Depreciation, amortization and impairment", 6148e6),
+                 ("us-gaap_NetCashProvidedByUsedInFinancingActivitiesAbstract", "Financing activities", None),
+                 ("us-gaap_PaymentsOfDividendsMinorityInterest", "ACM Shanghai dividends", -8e6))
+    balance = _balance(("us-gaap_CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                        "Cash, cash equivalents and restricted cash", 789e6))
+    ef = _full(dep_amort=[], dividends_paid=None, cash_and_equivalents=[])
+    assert _run(ef, cash=cash, balance=balance)[0] == {}
+
+
+def test_a_total_with_equity_is_not_debt():
+    rows = (("us-gaap_CapitalizationLongtermDebtAndEquity", "Total capitalization", 3164e6),
+            ("us-gaap_LiabilitiesOtherThanLongtermDebtNoncurrent", "Total deferred credits and other liabilities", 1259e6))
+    assert _run(_full(total_debt=[]), balance=_balance(*rows))[0] == {}
+
+
 def test_at_most_five_rows():
-    rows = [(f"xyz_Inventory{i}", f"Inventory {i}", 1e6 + i) for i in range(9)]
-    assert len(_run(_full(inventory=[]), balance=_balance(*rows))[0]["inventory"].rows) == 5
+    rows = [(f"xyz_Borrowings{i}", f"Borrowings {i}", 1e6 + i) for i in range(9)]
+    assert len(_run(_full(total_debt=[]), balance=_balance(*rows))[0]["total_debt"].rows) == 5

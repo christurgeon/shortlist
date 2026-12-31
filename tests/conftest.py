@@ -39,6 +39,14 @@ def _isolate_http_cache(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_read_gaps(tmp_path, monkeypatch):
+    """A test that runs an entry point must not write to the real list."""
+    from shortlist import read_gaps
+    monkeypatch.setattr(read_gaps, "_origin", None)
+    monkeypatch.setattr(read_gaps, "default_path", lambda: tmp_path / "read_gaps.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def _no_alphavantage_key(monkeypatch):
     """The shipped config enables Alpha Vantage. Without this, any test that runs the
     research phase with a real key in the environment would spend the shared daily quota."""

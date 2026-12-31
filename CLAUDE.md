@@ -98,6 +98,7 @@ this file are relative to `src/shortlist/`.
 | The source list | `_REGISTRY` in `data/sources/__init__.py`, **not** `providers/__init__.py:build_providers` |
 | Derived metrics (ROIC, value legs) | `data/bridge.py` |
 | EDGAR statement extraction | `providers/_edgar_facts.py` docstring |
+| The list of filing values that we could not read (`shortlist-gaps`) | `HARNESS.md` → Read gaps |
 | The `edgar/` client library | `docs/EDGAR_CLIENTS.md` |
 | `/deep` | `docs/RESEARCH.md`, then the `research/*.py` docstrings |
 | Backtest, `/deep` call scorecard, snapshot capture (`shortlist-backtest`, `-calls`, `-accumulate`) | `docs/BACKTEST.md` |
