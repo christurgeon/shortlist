@@ -76,7 +76,7 @@ _CHECKS = (
            "Dividend|PaymentsOfDistributions",
            "Minority|Noncontrolling|Receiv|Payable"),
     _Check("cash", "cash_and_equivalents", "balance", r"^(total )?cash\b",
-           "restricted|surrender|collateral", "^Cash", "Surrender|Collateral"),
+           "restricted|surrender|collateral|due from", "^Cash", "Surrender|Collateral"),
     _Check("inventory", "inventory", "balance", "inventor|merchandise", "supplies|fuel|raw material",
            "Inventor", "WriteDown|Suppl|Energy|RawMaterial|Drilling", single=True),
     _Check("total_debt", "total_debt", "liabilities",

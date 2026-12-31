@@ -497,7 +497,7 @@ _EQUITY_CONCEPTS = (
 _CASH_CONCEPTS = ("us-gaap_CashAndCashEquivalentsAtCarryingValue", "us-gaap_Cash")
 _PLAIN_CASH = re.compile(r"(total )?cash,?( and( cash)?| cash) equivalents\b", re.I)
 _NOT_PLAIN_CASH = re.compile(r"(?<!un)restricted|segregated|variable interest entities$|marketable sec|investments", re.I)
-_RESTRICTED = re.compile(r"(?<!un)restricted|segregated", re.I)
+_NOT_BUCKET_CASH = re.compile(r"(?<!un)restricted|segregated|marketable|due from", re.I)
 _CASH_PART = "us-gaap_CashAndDueFromBanks"
 
 
@@ -523,7 +523,7 @@ def _row_cash(df: pd.DataFrame, cols: list[tuple[str, str]]) -> Optional[pd.Seri
     if bucket is None or str(bucket["concept"]) == _CASH_PART:
         return None
     name = label(bucket).lower()
-    return bucket if name.startswith("cash") and "due from" not in name and not _RESTRICTED.search(name) else None
+    return bucket if name.startswith("cash") and not _NOT_BUCKET_CASH.search(name) else None
 
 # Company-extension tags (e.g. `de_LongTermDebtAndFinanceLeasesNoncurrent`,
 # `ufpt_PaymentsToAcquirePropertyAndEquipmentNet`) get no standard_concept, so the
