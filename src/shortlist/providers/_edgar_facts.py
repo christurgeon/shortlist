@@ -25,6 +25,7 @@ from ..stats import (
     asset_growth,
     beneish_indices,
 )
+from ._edgar_amort import separate_amortization
 from ._edgar_capex import capex_series
 from ._edgar_debt import debt_series
 from ._gaap_tags import (
@@ -755,7 +756,9 @@ def extract_financials(
     #   - Interest expense is often netted into other income and may be [], which
     #     leaves interest_coverage None.
     fin.operating_income = _series(_row_by_standard_concept(income_df, "OperatingIncomeLoss"), inc_fy)
-    fin.dep_amort = _series(_row_by_standard_concept(cashflow_df, "DepreciationExpense"), cf_fy)
+    depreciation = _row_by_standard_concept(cashflow_df, "DepreciationExpense")
+    fin.dep_amort = [d + a for d, a in zip(_series(depreciation, cf_fy),
+                                           separate_amortization(cashflow_df, depreciation, cf_fy), strict=False)]
     fin.interest_expense = _series(_row_by_standard_concept(income_df, "InterestExpense"), inc_fy)
 
     # EBITDA = operating income + D&A, combined only at matching fiscal ends: the two
