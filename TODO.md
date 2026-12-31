@@ -70,11 +70,13 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
 
 ---
 
-# 10. Capital spending in the backtest (2026-12-25)
+# 10. Capital spending and debt in the backtest (2026-12-25)
 
 - **Backtest extractor.** `_xbrl_facts.py:CAPEX` does not list `PaymentsForCapitalImprovements`. If you
   add it, use the same guard: for real estate companies the tag is only a part of the spending. The
   live reader now adds split rows (`_edgar_capex.py`), but the backtest still reads one tag.
+- **Total debt.** `_xbrl_facts.py:LT_DEBT` and `CUR_DEBT` each read one tag family, so convertible, secured and split
+  debt is missing (`docs/audits/2026-12-31-total-debt.md`). The live reader adds every row (`_edgar_debt.py`).
 
 **Status:** open. It changes the backtest panel, so it needs a new measurement of the affected legs.
 

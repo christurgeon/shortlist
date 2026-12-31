@@ -26,6 +26,7 @@ from ..stats import (
     beneish_indices,
 )
 from ._edgar_capex import capex_series
+from ._edgar_debt import debt_series
 from ._gaap_tags import (
     COGS_TAGS,
     CONTINUING_INCOME_TAG,
@@ -721,6 +722,7 @@ def extract_financials(
                   for d in sorted(set(_oi_by) & set(_da_by), reverse=True)]
 
     bal_inst = _instant_columns(balance_df)
+    # `debt_series` needs the calculation tree; without it, one row per bucket is the safe reading.
     # A missing component counts as none, because [] reads as zero debt downstream when
     # FMP cannot backfill. Several extension rows may be a total and its parts, so the
     # largest is taken rather than their sum: a lower bound.
@@ -729,7 +731,7 @@ def extract_financials(
         ext = _extension_rows(balance_df, _EXTENSION_LONG_TERM_DEBT)
         if len(ext) > 1:
             long_term = ext.iloc[int(ext[bal_inst[0][1]].abs().fillna(0.0).to_numpy().argmax())]
-    fin.total_debt = _sum_rows(
+    fin.total_debt = debt_series(balance_df, bal_inst) if {"concept", "parent_concept"} <= set(balance_df.columns) else _sum_rows(
         [long_term, *(_row_by_standard_concept(balance_df, c)
                       for c in ("CurrentPortionOfLongTermDebt", "ShortTermDebt"))],
         bal_inst)

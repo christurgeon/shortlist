@@ -146,6 +146,9 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **capex-rows** — capital spending is the sum of the property rows, and only when the investing section adds up
   to its printed total (2026-12-30). One row by tag was silently wrong for 42 of 1,085 companies. A large unclear
   row gives no FCF. Reopen: a filer with a wrong number and a matching total. → `2026-12-30-capex-rows.md`
+- **total-debt** — total debt is the sum of every borrowing row, without the parts of a printed total (2026-12-31). One
+  row per bucket was too low for 184 of 1,019 filers. Finance leases count, operating leases do not. Reopen: a filer
+  whose printed rows give another total. → `2026-12-31-total-debt.md`
 - **edgar-event-forms** — widening `edgar_events.forms` is free and low-yield; Form 25 is excluded
   on purpose. → `2026-08-23-icfr-adverse-conclusion-detection.md`
 - **operating-income-gap** — the EDGAR `operating_income` gap is not worth fixing: the filers do
@@ -232,6 +235,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-31 | `2026-12-31-total-debt.md` — total debt read from one row per bucket; checked on 1,127 companies | verdict |
 | 2026-12-30 | `2026-12-30-capex-rows.md` — capital spending split over rows, repeated or renamed; checked on 1,085 companies | verdict |
 | 2026-12-29 | `2026-12-29-market-page-sources.md` — the research behind the explanations on `/market`. Display text only | evidence |
 | 2026-12-29 | `2026-12-29-estimate-first-prereg.md` — does the final `/deep` call change less on identical evidence when the prompt asks for the estimate before the stance? Six names, 4 repeats, stability only. No: rule (a) failed, the old prompt stays | pre-registration + verdict |
