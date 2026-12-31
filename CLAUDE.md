@@ -116,6 +116,11 @@ references are not maintained. The other documents track current behaviour.
 **`README.md` is the public front page.** Keep it short, with no dated facts, measurements or
 internal history. Link the document that owns the detail.
 
+## Correct a filing value
+
+Use the `prove-it` skill (`.claude/skills/prove-it/SKILL.md`) for each change to the code that reads or combines filing
+values, also for one line. CI refuses such a pull request without a complete record in `docs/audits/`.
+
 ## Rules that span files
 
 - **Two statement extractors.** The harness uses `providers/_edgar_facts.py`. The backtest uses

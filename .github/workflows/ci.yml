@@ -14,12 +14,17 @@ jobs:
         python-version: ["3.12"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # the proof check compares with the base branch
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           python-version: ${{ matrix.python-version }}
       - name: Sync deps (core + edgar + bot extras + dev group)
         run: uv sync --extra edgar --extra bot
+      - name: Proof for a change to the filing readers
+        if: github.event_name == 'pull_request'
+        run: python scripts/check_fix_record.py "origin/${{ github.base_ref }}"
       - name: Lint (ruff)
         run: uv run ruff check src tests
       - name: Types (basedpyright; fails only on errors that are not in the baseline)
