@@ -444,6 +444,7 @@ def _common_class(members: list[pd.Series], fy_cols: list[tuple[str, str]]) -> O
 
 
 _REVENUE_CONCEPTS = ("us-gaap_Revenues", "us-gaap_RevenuesNetOfInterestExpense")
+_BANK_REVENUE_PARTS = ("us-gaap_InterestIncomeExpenseNet", "us-gaap_NoninterestIncome")
 
 
 def _row_by_concept_or_bucket(df: pd.DataFrame, concepts: tuple[str, ...], bucket: str,
@@ -456,6 +457,19 @@ def _row_by_concept_or_bucket(df: pd.DataFrame, concepts: tuple[str, ...], bucke
         if _series(row, fy_cols):
             return row
     return None if rows else _row_by_standard_concept(df, bucket)
+
+
+def _revenue(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[float]:
+    """Revenue, newest first, or []. A bank without a tagged total gets net interest income plus noninterest income,
+    because its bucket row is only one kind of fee. No bucket value stays []."""
+    series = _series(_row_by_concept_or_bucket(df, _REVENUE_CONCEPTS, "Revenue", fy_cols), fy_cols)
+    if not series or _rows_by_concept(df, _REVENUE_CONCEPTS):
+        return series
+    parts = [_rows_by_concept(df, (tag,)) for tag in _BANK_REVENUE_PARTS]
+    if not all(parts):
+        return series
+    interest, other = (_series(rows[0], fy_cols) for rows in parts)
+    return [i + o for i, o in zip(interest, other, strict=True)] if interest and other else []
 
 
 def _row_total_assets(df: pd.DataFrame) -> Optional[pd.Series]:
@@ -764,8 +778,7 @@ def extract_financials(
                 if (v := _series(row, cf_fy))), [])
     fin.stock_comp = pay if all(v >= 0 for v in pay) else []
 
-    fin.revenue = _series(
-        _row_by_concept_or_bucket(income_df, _REVENUE_CONCEPTS, "Revenue", inc_fy), inc_fy)
+    fin.revenue = _revenue(income_df, inc_fy)
     fin.net_income = _series(_row_net_income(income_df), inc_fy)
 
     if classes := _class_members(income_df, inc_fy):

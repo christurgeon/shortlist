@@ -360,6 +360,36 @@ def test_cash_is_a_cash_row(rows, expected):
     assert _cash(*rows) == expected
 
 
+# --- revenue of a bank -------------------------------------------------------------------
+# docs/audits/2026-12-31-bank-revenue.md. Values are from real 10-K filings, in $M.
+
+_FEES = ("Service charges on deposit accounts", "us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "Revenue", [121.6, 106.2])
+_NET_INTEREST = ("Net interest income", "us-gaap_InterestIncomeExpenseNet", None, [1700.0, 1600.0])
+_NONINTEREST = ("Total non-interest income", "us-gaap_NoninterestIncome", None, [535.2, 463.7])
+
+
+def _revenue(*rows):
+    """rows: (label, concept, standard_concept, [v_newest, v_prior])"""
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": bucket, "level": 3, "dimension": False,
+                           "2025-12-31 (FY)": v[0], "2024-12-31 (FY)": v[1]} for name, c, bucket, v in rows])
+    return extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).revenue
+
+
+@pytest.mark.parametrize("rows, expected", [
+    pytest.param([_FEES, _NET_INTEREST, _NONINTEREST], [2235.2, 2063.7], id="a fee row is not the total"),
+    pytest.param([("Total revenue", "us-gaap_Revenues", "Revenue", [23099.0, 21555.0]), _NET_INTEREST, _NONINTEREST], [23099.0, 21555.0],
+                 id="a printed total wins"),
+    pytest.param([_FEES, _NET_INTEREST, (*_NONINTEREST[:3], [535.2, None])], [], id="a blank year is missing, not the fee row"),
+    pytest.param([("Revenues", "us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "Revenue", [25915.0, 25455.0]),
+                  ("Interest expense, net", "us-gaap_InterestIncomeExpenseNet", None, [-369.0, -319.0])], [25915.0, 25455.0],
+                 id="FCX is not a bank"),
+    pytest.param([_FEES, _NONINTEREST], [121.6, 106.2], id="only one of the two rows"),
+    pytest.param([_NET_INTEREST, _NONINTEREST], [], id="no revenue row today: not in scope"),
+])
+def test_revenue_of_a_bank_is_the_total(rows, expected):
+    assert _revenue(*rows) == pytest.approx(expected)
+
+
 # --- diluted EPS of one share class, never the sum of the classes ------------------------
 # docs/audits/2026-12-31-eps-share-classes.md
 
