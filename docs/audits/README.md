@@ -146,6 +146,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **capex-rows** — capital spending is the sum of the property rows, and only when the investing section adds up
   to its printed total (2026-12-30). One row by tag was silently wrong for 42 of 1,085 companies. A large unclear
   row gives no FCF. Reopen: a filer with a wrong number and a matching total. → `2026-12-30-capex-rows.md`
+- **separate-amortization** — depreciation and amortization left out a separate row for 167 of 1,127 companies (2026-12-31). Both
+  readers agree with 48 of 50 new values. The list of accepted rows is frozen. → `2026-12-31-separate-amortization.md`
 - **eps-share-classes** — diluted EPS was the sum of all share classes for 14 of 1,019 filers (2026-12-31). Both readers agree with
   all 13 new values. → `2026-12-31-eps-share-classes.md`
 - **total-assets** — read the total row; the bucket gave a subtotal for 32 of 1,019 filers (2026-12-31). Both readers agree
@@ -241,6 +243,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2026-12-31 | `2026-12-31-separate-amortization.md` — D&A left out intangible amortization in its own row (ABBV 762 for 8,139) | verdict |
 | 2026-12-31 | `2026-12-31-eps-share-classes.md` — diluted EPS added the share classes (V 117.84 for 12.32) | verdict |
 | 2026-12-31 | `2026-12-31-total-assets.md` — total assets was a subtotal for 32 banks and funds | verdict |
 | 2026-12-31 | `2026-12-31-read-gaps.md` — which missing filing values are parser gaps; 965 companies, two label tests | verdict |

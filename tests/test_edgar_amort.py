@@ -77,6 +77,19 @@ def test_a_part_of_the_chosen_row_is_not_added():
                  ).dep_amort == [50.0, 40.0]
 
 
+def test_the_section_can_add_up_with_calculation_weights():
+    total = _row(_OCF, "Net cash from operations", [120.0, 100.0], parent=None, bucket="NetCashFromOperatingActivities", level=1)
+    gain = {**_row("GainLossOnSaleOfBusiness", "Gain on sale", [30.0, 30.0]), "weight": -1.0}
+    assert _read(total, _row("ProfitLoss", "Net income", [100.0, 90.0]), gain, _dep([50.0, 40.0]),
+                 _row(_INTANGIBLES, "Amortization of intangible assets", [20.0, 10.0])).dep_amort == [50.0, 40.0]
+
+
+def test_a_small_row_is_added_when_the_section_adds_up_either_way():
+    total = _row(_OCF, "Net cash from operations", [10055.0, 9000.0], parent=None, bucket="NetCashFromOperatingActivities", level=1)
+    assert _read(total, _row("ProfitLoss", "Net income", [10000.0, 8950.0]), _dep([50.0, 45.0]),
+                 _row(_INTANGIBLES, "Amortization of intangible assets", [5.0, 5.0])).dep_amort == [55.0, 50.0]
+
+
 def test_a_repeated_or_negative_row_is_not_added_twice():
     row = _row(_INTANGIBLES, "Amortization of intangible assets", [20.0, 10.0])
     assert _read(_dep([50.0, 40.0]), row, row).dep_amort == [70.0, 50.0]
