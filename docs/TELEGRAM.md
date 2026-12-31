@@ -108,7 +108,7 @@ each lost button, except the reminder.
 - **Limits:** `bot.user_day_limit` and `bot.group_day_limit` in `config.yaml` count stocks for each UTC day. The owner has no
   limit. A failed request does not count. Reuse of a saved brief on the same day does count.
 - Each person in the group can open the saved reports and see `/status`. Alerts, update messages and stock ideas go only to the owner.
-- Commands need the slash in a group. To stop the use, remove the bot from the group.
+- Commands need the slash in a group. `/help` and the command menu there leave out `/ideas`. To stop the use, remove the bot from the group.
 
 ### The idea feed
 

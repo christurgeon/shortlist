@@ -161,9 +161,10 @@ class TelegramNotifier:
         return self._post("answerCallbackQuery", json={
             "callback_query_id": query_id, "text": text, "show_alert": alert})
 
-    def set_commands(self, commands: list[tuple[str, str]]) -> bool:
+    def set_commands(self, commands: list[tuple[str, str]], scope: str = "default") -> bool:
+        """The command menu. `scope` is a Telegram BotCommandScope type; "default" is each chat without its own menu."""
         return self._post("setMyCommands", json={
-            "commands": [{"command": c, "description": d} for c, d in commands]})
+            "commands": [{"command": c, "description": d} for c, d in commands], "scope": {"type": scope}})
 
     def get_updates(self, offset: int, timeout: int, client: httpx.Client) -> PollResult:
         """Long-poll getUpdates on a CALLER-OWNED client whose read timeout must
