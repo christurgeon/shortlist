@@ -288,7 +288,7 @@ def _check_sources(args) -> int:
     from . import source_check
     config = load_config(args.config)
     bad = source_check.run(args.root, utc_today().isoformat(), collect=partial(collect, config=config),
-                           health_path=alphavantage.config_block(config)["health_path"])
+                           health_path=alphavantage.config_block(config)["health_path"], config=config)
     print(f"check-sources: {bad} problems")
     return 0
 

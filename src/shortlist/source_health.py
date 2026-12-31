@@ -90,6 +90,17 @@ def record(source: str, status: str, detail: str = "", *, path: str = DEFAULT_PA
         print(f"source_health: record failed ({redact_secrets(ex)})", file=sys.stderr)
 
 
+def forget(source: str, *, path: str = DEFAULT_PATH) -> None:
+    """Remove the record of a source that is no longer tested, or its last failure alerts each day. Never raises."""
+    try:
+        p = Path(path).expanduser()
+        if p.exists():
+            with _locked(p) as data:
+                data.pop(source, None)
+    except Exception as ex:  # noqa: BLE001 — never-raises contract
+        print(f"source_health: forget failed ({redact_secrets(ex)})", file=sys.stderr)
+
+
 def _alerting(e: dict) -> bool:
     s = e.get("status")
     return s in _ALERTING and (s != ERROR or int(e.get("streak") or 0) >= _ERROR_STREAK)
