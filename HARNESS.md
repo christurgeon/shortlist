@@ -159,6 +159,8 @@ gives one error and no EDGAR data.
    (`providers/_edgar_capex.py`) adds the property rows only when the investing section adds up to its
    printed total. If a large row stays unclear, FCF stops before that year and `statements.capex_gap`
    gives the reason. Evidence: `docs/audits/2026-12-30-capex-rows.md`.
+   Total debt is the sum of every borrowing row, finance leases included, without the parts of a printed total
+   (`providers/_edgar_debt.py`). Evidence: `docs/audits/2026-12-31-total-debt.md`.
 3. **Filing-stream events** (`build_events_section`), built from one submissions-index read:
    8-K, `SC 13D`, `SC 13G`, Form 144 and the distress/dilution/accounting-integrity forms.
    13D/13G and Form 144 that the company filed as holder or seller of another issuer's stock
