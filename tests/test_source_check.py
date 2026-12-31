@@ -5,9 +5,15 @@ import pytest
 
 from shortlist import source_health as sh
 from shortlist.data import source_check as sc
+from shortlist.data import source_probes as sp
 
 DAYS = [f"2026-11-{d:02d}" for d in range(1, 21)]
 TODAY = "2026-11-21"
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    monkeypatch.setattr(sp, "PROBES", ())
 
 
 def _save(root, day, *, names=40, **changes):

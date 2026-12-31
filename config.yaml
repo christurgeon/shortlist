@@ -684,6 +684,25 @@ macro:
   risk_off: { hy_oas: 5.0, t10y2y: 0.0, vix: 25.0 }   # any one trips risk-off
   risk_on:  { hy_oas: 3.5, vix: 18.0 }
 
+# One small test of each source a day, after the nightly capture (data/source_check.py). The bot tells only the
+# owner about a source that fails. The numbers are requests a day.
+source_tests:
+  finra: true
+  gov_contracts: true
+  lobbying: true
+  wsb: true
+  finnhub_news: true           # 1
+  finnhub_peers: true          # 2
+  finnhub_results: true        # 6
+  sec_10k: true
+  fred: true                   # 5
+  wikipedia: true              # 1
+  wikidata: true               # 1
+  alpaca: true                 # 1
+  # Off, because the free plans have a small daily limit. Turn a test on after you pay for the plan.
+  fmp: false                   # 13
+  alphavantage: false          # 1; set alphavantage.daily_budget to 0 too
+
 # Daily numbers about the economy and the markets (src/shortlist/world/). Saved only: nothing reads
 # them yet. The oil price also needs EIA_API_KEY in .env.
 world:

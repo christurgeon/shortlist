@@ -55,6 +55,10 @@ class LeadError(RuntimeError):
     """A source did not give usable data. The text is safe to print."""
 
 
+class FormatChanged(LeadError):
+    """The source answered, but without the data that it always has."""
+
+
 @dataclass(frozen=True)
 class Beat:
     """Results above the analysts' forecast. The surprises are fractions."""
@@ -154,7 +158,7 @@ def results(today: date, cfg: dict, *, get: Callable = get_json) -> dict[str, Be
         rows += (body.get("earningsCalendar") if isinstance(body, dict) else None) or []
         day = end + timedelta(days=1)
     if not any(r.get("epsActual") is not None for r in rows):
-        raise LeadError("the results calendar is empty")        # HTTP 200, also for a refused range
+        raise FormatChanged("the results calendar is empty")        # HTTP 200, also for a refused range
     return beats(rows, float(cfg["min_eps_beat"]), float(cfg["min_sales_beat"]))
 
 
@@ -185,9 +189,9 @@ def article_map(companies: dict[str, str], today: date, *, get: Callable = _get_
             pairs = [[b["ticker"]["value"].strip().upper().replace("-", "."), b["title"]["value"]]
                      for b in body["results"]["bindings"]]
         except (KeyError, TypeError) as e:
-            raise LeadError("Wikidata: unexpected answer") from e
+            raise FormatChanged("Wikidata: unexpected answer") from e
         if len(pairs) < _MIN_COMPANIES:
-            raise LeadError("Wikidata: too few companies")
+            raise FormatChanged("Wikidata: too few companies")
         write_json_cache(path, {"day": today.isoformat(), "pairs": pairs})
     found: dict[str, set[str]] = defaultdict(set)
     for ticker, title in pairs:
@@ -215,7 +219,7 @@ def page_views(titles: list[str], today: date, *, get: Callable = _get_wiki, sle
             sleep(_WIKI_CONTACT_GAP_S if _wiki_contact() else _WIKI_GAP_S)
             query = body.get("query") if isinstance(body, dict) else None
             if not isinstance(query, dict):
-                raise LeadError("Wikipedia: unexpected answer")
+                raise FormatChanged("Wikipedia: unexpected answer")
             asked = {x["to"]: x["from"] for k in ("normalized", "redirects") for x in query.get(k, [])}
             for page in query.get("pages", []):
                 if page.get("pageviews"):

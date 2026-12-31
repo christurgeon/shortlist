@@ -12,7 +12,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from .. import source_health
 from ..env import redact_secrets
-from . import store
+from . import source_probes, store
 
 WINDOW = 30             # earlier captures that say what is usual. Also the limit of the reminders
 MIN_HISTORY = 10
@@ -96,16 +96,37 @@ def check_probe(source: str, ticker: str, field: str, collect: Callable[..., lis
     return source_health.SCHEMA, f"no {field} for {ticker}, which always has it"
 
 
-def run(root: str | Path, day: str, *, health_path: str, collect: Callable[..., list]) -> int:
-    """Check the capture and each probe, and record the results. Returns the number of problems."""
+def _reader_probe(check: Callable[[dict], None], config: dict) -> tuple[str, str]:
+    try:
+        check(config)
+    except source_probes.SelfRecorded:
+        raise
+    except Exception as e:  # noqa: BLE001 — each failure of a source is a status
+        return source_probes.status_of(e), str(e) or type(e).__name__
+    return source_health.OK, ""
+
+
+def run(root: str | Path, day: str, *, health_path: str, collect: Callable[..., list],
+        config: Optional[dict] = None) -> int:
+    """Check the capture and each probe that `source_tests` in the config has on, and record the results.
+    Returns the number of problems."""
+    config = config or {}
     checks: list[tuple[str, Callable[[], tuple[str, str]]]] = [
         (CAPTURE, lambda: check_capture(root, day))]
     checks += [(source, partial(check_probe, source, ticker, field, collect))
-               for source, ticker, field in PROBES]
+               for source, ticker, field in PROBES if source_probes.enabled(config, source)]
+    checks += [(p.label, partial(_reader_probe, p.check, config))
+               for p in source_probes.PROBES if source_probes.enabled(config, p.key, p.default)]
+    names = {name for name, _ in checks}
+    for name in [p[0] for p in PROBES] + [p.label for p in source_probes.PROBES]:
+        if name not in names:
+            source_health.forget(name, path=health_path)
     bad = 0
     for name, check in checks:
         try:
             status, detail = check()
+        except source_probes.SelfRecorded:
+            continue
         except Exception as e:  # noqa: BLE001 — one broken check must not stop the others
             status, detail = source_health.ERROR, f"{type(e).__name__}: {e}"
         bad += status != source_health.OK
