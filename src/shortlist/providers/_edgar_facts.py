@@ -495,6 +495,35 @@ _EQUITY_CONCEPTS = (
 
 
 _CASH_CONCEPTS = ("us-gaap_CashAndCashEquivalentsAtCarryingValue", "us-gaap_Cash")
+_PLAIN_CASH = re.compile(r"(total )?cash,?( and( cash)?| cash) equivalents\b", re.I)
+_NOT_PLAIN_CASH = re.compile(r"(?<!un)restricted|segregated|variable interest entities$|marketable sec|investments", re.I)
+_NOT_BUCKET_CASH = re.compile(r"(?<!un)restricted|segregated|marketable|due from", re.I)
+_CASH_PART = "us-gaap_CashAndDueFromBanks"
+
+
+def _row_cash(df: pd.DataFrame, cols: list[tuple[str, str]]) -> Optional[pd.Series]:
+    """Cash and equivalents, or None. The bucket also holds securities, deposits and a bank's cash on hand, so without
+    a standard tag the label decides. An IFRS filer keeps the bucket."""
+    bucket = _row_by_concept_or_bucket(df, _CASH_CONCEPTS, "CashAndMarketableSecurities", cols)
+    if not {"concept", "label"} <= set(df.columns) or _rows_by_concept(df, _CASH_CONCEPTS):
+        return bucket
+    if _column(df, "concept").astype(str).str.startswith("ifrs-full_").any():
+        return bucket
+
+    def label(row: pd.Series) -> str:
+        return " ".join(str(row["label"]).split())
+
+    rows = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
+    plain = [row for _, row in rows.iterrows()
+             if _PLAIN_CASH.match(label(row)) and not _NOT_PLAIN_CASH.search(label(row)) and _series(row, cols)]
+    plain = [row for row in plain if label(row).lower().startswith("total")] or plain
+    plain = [row for row in plain if str(row["concept"]) != _CASH_PART] or plain
+    if plain:
+        return plain[0] if len({tuple(_series(row, cols)) for row in plain}) == 1 else None
+    if bucket is None or str(bucket["concept"]) == _CASH_PART:
+        return None
+    name = label(bucket).lower()
+    return bucket if name.startswith("cash") and not _NOT_BUCKET_CASH.search(name) else None
 
 # Company-extension tags (e.g. `de_LongTermDebtAndFinanceLeasesNoncurrent`,
 # `ufpt_PaymentsToAcquirePropertyAndEquipmentNet`) get no standard_concept, so the
@@ -785,8 +814,7 @@ def extract_financials(
     fin.total_equity = _total_equity_series(balance_df, bal_inst)
     # Cash only, comparable to FMP's `cashAndCashEquivalents`. The bucket also holds
     # securities and cash-plus-investments subtotals, so it is the fallback only.
-    fin.cash_and_equivalents = _series(_row_by_concept_or_bucket(
-        balance_df, _CASH_CONCEPTS, "CashAndMarketableSecurities", bal_inst), bal_inst)
+    fin.cash_and_equivalents = _series(_row_cash(balance_df, bal_inst), bal_inst)
 
     # Match the raw concept, never standard_concept: some inventory rows have a NaN
     # bucket and edgartools buckets InventoryWriteDown as "RestructuringExpenseBenefit".

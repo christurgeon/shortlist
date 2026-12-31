@@ -91,6 +91,10 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
   a Class B ticker, and diluted shares that are counted twice (GRDN, COKE, V, BILI).
 - **Amortization in the backtest extractor.** `_xbrl_facts.py` reads one tag, so it is low for filers that tag no total
   (`docs/audits/2026-12-31-separate-amortization.md`).
+- **IFRS cash.** None of the 108 saved IFRS filers has a cash value, although most print `ifrs-full_CashAndCashEquivalents`. Check the currency
+  beside vendor values first.
+- **Bank cash on hand that is the full total** (USB, KEY, STT and four others): accept it when it equals the ending balance of the cash-flow statement.
+- **LGIH operating income** is read as 79.8, and the filing prints 98.5. Look for other filers with the same cause.
 - **`/deep` text checks.** Item 7 in an EX-13 exhibit (PGR, IBM), a debt note with an unusual title (TGTX, MELI), an empty
   10-Q MD&A, and a 10-K without sections. An outage must not count as a gap. Measure them with the same bar first.
 
