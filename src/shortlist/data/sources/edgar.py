@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import os
+import sys
 from datetime import date, timedelta
 from typing import Any, Optional
 
+from ... import read_gaps
 from ..._util import fiscal_year, utc_today
 from ...edgar.sec_throttle import sec_throttle
 from ...env import redact_secrets
@@ -191,6 +194,8 @@ class EdgarSource(Source):
     deadline_s = None
     # Memoised `_concept_reference_problem` answer; None means not yet decided.
     _concept_reference_verdict: Optional[str] = None
+    # {ticker: the 10-K that its statements came from}, for `read_gaps`.
+    _filings: dict[str, read_gaps.Filing]
 
     def __init__(self, identity: Optional[str] = None, lookback_days: int = 183,
                  config: Optional[dict] = None):
@@ -199,6 +204,7 @@ class EdgarSource(Source):
             raise RuntimeError("SEC_IDENTITY (a contact email) is required by the SEC")
         self.identity = identity
         self.lookback_days = lookback_days
+        self._filings = {}
         ev = (config or {}).get("edgar_events", {})
         # 10-Q/10-K feed the SUE decay anchor, never the advisory `recent` list.
         # edgartools includes /A amendments; build_events_section's exact-form compare drops them.
@@ -260,9 +266,34 @@ class EdgarSource(Source):
         return res
 
     def _fetch_financials_object(self, ticker: str) -> Any:
-        """Seam for mocking: returns an edgartools Financials (or raises)."""
+        """Seam for mocking: returns an edgartools Financials (or raises). Also notes which 10-K it
+        came from in `_filings`. A 20-F or 40-F has no note, because edgartools does not give it."""
         from ...edgar.registrant import company_for
-        return company_for(ticker, "10-K").get_financials()
+        company = company_for(ticker, "10-K")
+        tenk = company.latest_tenk          # the same first step as get_financials()
+        if tenk is None:
+            return company.get_financials()
+        with contextlib.suppress(AttributeError):
+            f = tenk._filing
+            self._filings[ticker] = read_gaps.Filing(
+                ticker, str(company.cik), str(f.form), str(f.accession_no), str(f.report_date))
+        return tenk.financials
+
+    def _note_gaps(self, ticker: str, fin: Any, ef: Any, frames: tuple) -> None:
+        """Record what the statements show and `ef` does not have. Never raises, and does nothing
+        unless this process enabled `read_gaps`."""
+        if not read_gaps.enabled():
+            return
+        try:
+            from ...providers._edgar_gaps import statement_gaps
+            filing = self._filings.get(ticker)
+            if filing is None:
+                info = fin.xb.entity_info
+                filing = read_gaps.Filing(ticker, str(int(info["identifier"])), str(info["document_type"]), "",
+                                          str(ef.fiscal_period_end[0]))
+            read_gaps.observe(filing, "statements", *statement_gaps(ef, *frames))
+        except Exception as e:
+            print(f"read_gaps: no check for {ticker} ({type(e).__name__}: {redact_secrets(e)})", file=sys.stderr)
 
     def _build_financials_snapshot(
         self, ticker: str, fin: Any, errors: Optional[list[str]] = None,
@@ -283,12 +314,10 @@ class EdgarSource(Source):
             shares = fin.get_shares_outstanding_diluted()
         except Exception:
             shares = None
-        ef = extract_financials(
-            fin.income_statement().to_dataframe(),
-            fin.cash_flow_statement().to_dataframe(),
-            fin.balance_sheet().to_dataframe(),
-            shares_diluted=shares,
-        )
+        frames = (fin.income_statement().to_dataframe(), fin.cash_flow_statement().to_dataframe(),
+                  fin.balance_sheet().to_dataframe())
+        ef = extract_financials(*frames, shares_diluted=shares)
+        self._note_gaps(ticker, fin, ef, frames)
         if not ef.diluted_shares and ef.fiscal_period_end:
             # Own try/except: a raise here would drop all statements for the ticker,
             # not just diluted_shares.

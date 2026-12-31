@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 
+from .. import read_gaps
 from ..env import load_env
 from .collector import collect
 from .store import save
@@ -35,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     tickers = [t.strip().upper() for t in args.tickers.split(",") if t.strip()]
     sources = [s.strip() for s in args.sources.split(",") if s.strip()]
 
+    read_gaps.enable("harness")
     snapshots = collect(tickers, sources)
     if not snapshots:
         print("No data collected (no usable sources?).", file=sys.stderr)

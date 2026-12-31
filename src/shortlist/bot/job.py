@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .. import read_gaps
 from .jobs import Job, JobStore
 from .telegram import DAMAGED, Command, TelegramBot, load_bot_config
 
@@ -35,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     if job is None or job.state != "running":
         print(f"shortlist-bot: job {args.id} is not running, nothing to do", file=sys.stderr)
         return 0
+    read_gaps.enable(job.name)
     run_job(bot, bot.store, job)
     return 0
 
