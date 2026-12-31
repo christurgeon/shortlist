@@ -181,3 +181,10 @@ def test_depreciation_falls_back_to_the_bucket_row():
     cf = _cashflow(DA=_row("DepreciationAndAmortizationCustom", [18.0, 20.0, 19.0], FY,
                            "DepreciationExpense"))
     assert _indices(cf=cf) == _approx(_expected())
+
+
+def test_a_subtotal_in_the_assets_bucket_does_not_change_the_indices():
+    total = {"Assets": None, "Securities": _row("HeldToMaturitySecurities", [50.0, 90.0], INSTANT, "Assets", level=1),
+             "Total": _row("Assets", [1100.0, 1000.0], INSTANT, "Assets", level=1)}
+    assert _indices() is not None
+    assert _indices(bal=_balance(**total)) == _indices()

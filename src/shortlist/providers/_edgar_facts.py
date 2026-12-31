@@ -425,6 +425,14 @@ def _row_by_concept_or_bucket(df: pd.DataFrame, concepts: tuple[str, ...], bucke
     return None if rows else _row_by_standard_concept(df, bucket)
 
 
+def _row_total_assets(df: pd.DataFrame) -> Optional[pd.Series]:
+    """The tagged total, which can have gaps, or None. The `Assets` bucket also holds subtotals, so it
+    serves only a frame without raw tags."""
+    if "concept" not in df.columns:
+        return _row_by_standard_concept(df, "Assets")
+    return next(iter(_rows_by_concept(df, ("us-gaap_Assets", "ifrs-full_Assets"))), None)
+
+
 def _series_by_concept_or_label(df: pd.DataFrame, concepts: tuple[str, ...],
                                 label_picker: Callable[[pd.DataFrame], Optional[pd.Series]],
                                 fy_cols: list[tuple[str, str]]) -> list[float]:
@@ -644,7 +652,7 @@ def _beneish(income_df: pd.DataFrame, cashflow_df: pd.DataFrame, balance_df: pd.
         "current_assets": _concept_pair(balance_df, (CURRENT_ASSETS_TAG,), bc),
         "current_liabilities": _concept_pair(balance_df, (CURRENT_LIABILITIES_TAG,), bc),
         "ppe": _concept_pair(balance_df, PPE_NET_TAGS, bc),
-        "total_assets": _row_pair(_row_by_standard_concept(balance_df, "Assets"), bc),
+        "total_assets": _row_pair(_row_total_assets(balance_df), bc),
     }
     found = {k: p for k, p in pairs.items() if p is not None}
     if len(found) < len(pairs):
@@ -750,7 +758,7 @@ def extract_financials(
 
     # asset_growth and accruals align NI/CFO/Assets by their own statement dates (the
     # spines can differ in length). CFO is as reported, with no sign flip.
-    assets_by_end = _end_map(_row_by_standard_concept(balance_df, "Assets"), bal_inst)
+    assets_by_end = _end_map(_row_total_assets(balance_df), bal_inst)
     ni_by_end = _end_map(_row_net_income(income_df), inc_fy)
     cfo_by_end = _end_map(_row_by_concept_or_bucket(
         cashflow_df, (_OCF_TOTAL,), "NetCashFromOperatingActivities", cf_fy), cf_fy)

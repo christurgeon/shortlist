@@ -301,6 +301,38 @@ def test_accruals_survives_net_income_standard_concept_rename():
     assert fin.accruals == pytest.approx(22_010_000_000.0 / 350_000_000_000.0)
 
 
+# --- total_assets: the total row, never a row that shares its standard_concept -----------
+# docs/audits/2026-12-31-total-assets.md
+
+_HTM = "us-gaap_DebtSecuritiesHeldToMaturityExcludingAccruedInterestAfterAllowanceForCreditLoss"
+
+
+def _bal_assets(*rows):
+    """rows: (concept, dimension, [v_newest, v_prior]) in the bucket and at the level that JPMorgan has."""
+    frame = pd.DataFrame([{"concept": c, "label": c, "standard_concept": "Assets", "level": 4, "dimension": d,
+                           "2025-12-31": v[0], "2024-12-31": v[1]} for c, d, v in rows])
+    return extract_financials(pd.DataFrame(), pd.DataFrame(), frame, shares_diluted=None).total_assets
+
+
+@pytest.mark.parametrize("rows, expected", [
+    # JPMorgan: securities first, in the same bucket and at the same level.
+    ([(_HTM, False, [270134.0, 274468.0]), ("us-gaap_Assets", False, [4424900.0, 4002814.0])], [4424900.0, 4002814.0]),
+    # Crown Castle: the total has no value in an older year.
+    ([(_HTM, False, [5.0, 6.0]), ("us-gaap_Assets", False, [31518.0, None])], [31518.0]),
+    # A part of the company is not the total.
+    ([("us-gaap_Assets", True, [710044.0, 669614.0]), ("us-gaap_Assets", False, [4424900.0, 4002814.0])],
+     [4424900.0, 4002814.0]),
+    # The total row is there but empty: missing, not the subtotal.
+    ([(_HTM, False, [270134.0, 274468.0]), ("us-gaap_Assets", False, [None, None])], []),
+    # Only parts of the company, or no total row at all: missing, not the subtotal.
+    ([(_HTM, False, [5.0, 6.0]), ("us-gaap_Assets", True, [710044.0, 669614.0])], []),
+    ([(_HTM, False, [5.0, 6.0])], []),
+    ([(_HTM, False, [5.0, 6.0]), ("ifrs-full_Assets", False, [900.0, 800.0])], [900.0, 800.0]),
+])
+def test_total_assets_reads_the_total_row(rows, expected):
+    assert _bal_assets(*rows) == expected
+
+
 # --- total_equity: concept family, exact-matched (2026-08-10) ---------------------------
 # docs/audits/2026-08-10-roic-proxy-and-edgar-equity-design.md §3
 
