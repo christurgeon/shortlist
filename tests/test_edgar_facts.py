@@ -301,6 +301,55 @@ def test_accruals_survives_net_income_standard_concept_rename():
     assert fin.accruals == pytest.approx(22_010_000_000.0 / 350_000_000_000.0)
 
 
+# --- cash: a cash row, never securities or a part ----------------------------------------
+# docs/audits/2026-12-31-cash-rows.md. Values are from real 10-K filings, in $M.
+
+_BOTH = "us-gaap_CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+_FED = "us-gaap_CashCashEquivalentsAndFederalFundsSold"
+_DUE = "us-gaap_CashAndDueFromBanks"
+_BUCKET = "CashAndMarketableSecurities"
+
+
+def _cash(*rows):
+    """rows: (label, concept, standard_concept, [v_newest, v_prior])"""
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": bucket, "level": 3, "dimension": False,
+                           "2025-12-31": v[0], "2024-12-31": v[1]} for name, c, bucket, v in rows])
+    return extract_financials(pd.DataFrame(), pd.DataFrame(), frame, shares_diluted=None).cash_and_equivalents
+
+
+@pytest.mark.parametrize("rows, expected", [
+    pytest.param([("Cash and cash equivalents", "cvx_CashAndCashEquivalentsExcludingTimeDeposits", None, [6293.0, 6781.0]),
+                  ("Marketable securities", "us-gaap_MarketableSecurities", _BUCKET, [4.0, 4.0])], [6293.0, 6781.0], id="CVX"),
+    pytest.param([("Cash and cash equivalents", _BOTH, None, [9942.0, 9556.0])], [9942.0, 9556.0], id="PG"),
+    pytest.param([("Cash and equivalents", _BOTH, None, [4615.0, 2078.0])], [4615.0, 2078.0], id="DHR"),
+    pytest.param([("Cash and due from banks", _DUE, _BUCKET, [681.3, 722.9]),
+                  ("Total cash and cash equivalents", _BOTH, None, [8874.1, 10234.3])], [8874.1, 10234.3], id="CFR"),
+    pytest.param([("Cash and Cash Equivalents", _DUE, None, [62.2, 70.5]),
+                  ("Total Cash and Cash Equivalents", _FED, None, [530.0, 391.9])], [530.0, 391.9], id="CCBG"),
+    pytest.param([("Cash and cash equivalents - unrestricted", "cno_Cash", None, [956.1, 1656.7]),
+                  ("Cash and cash equivalents held by variable interest entities", "cno_Vie", None, [27.4, 341.0])],
+                 [956.1, 1656.7], id="CNO"),
+    pytest.param([("Cash\xa0and\xa0cash\xa0equivalents", "us-gaap_CashCashEquivalentsAndShortTermInvestments", _BUCKET,
+                   [5488.0, 4762.0])], [5488.0, 4762.0], id="TGT"),
+    pytest.param([("Cash and temporary investments", "us-gaap_CashCashEquivalentsAndShortTermInvestments", _BUCKET,
+                   [135.0, 205.0])], [135.0, 205.0], id="SLVM"),
+    # Missing is correct for the rest.
+    pytest.param([("Cash, cash equivalents and restricted cash", _BOTH, None, [12392.0, 13619.0]),
+                  ("Investment securities", "us-gaap_EquitySecuritiesFvNi", _BUCKET, [0.0, 982.0])], [], id="GE"),
+    pytest.param([("Cash and due from banks", _DUE, _BUCKET, [21742.0, 23372.0])], [], id="JPM"),
+    pytest.param([("Total cash and cash equivalents (includes restricted cash: 2025, $169)", _BOTH, None, [47792.0, 40640.0])], [],
+                 id="AXP"),
+    pytest.param([("Cash and cash equivalents", "x_A", None, [5.0, 4.0]), ("Cash and cash equivalents", "x_B", None, [7.0, 6.0])], [],
+                 id="two values"),
+    pytest.param([("Cash and cash equivalents", "ifrs-full_CashAndCashEquivalents", "CashAndCashEquivalents", [8220.0, 9000.0])], [],
+                 id="IFRS is not in scope"),
+    pytest.param([("Cash and cash equivalents", "us-gaap_CashAndCashEquivalentsAtCarryingValue", _BUCKET, [3.0, 2.0]),
+                  ("Total cash and cash equivalents", _BOTH, None, [9.0, 8.0])], [3.0, 2.0], id="the standard tag wins"),
+])
+def test_cash_is_a_cash_row(rows, expected):
+    assert _cash(*rows) == expected
+
+
 # --- diluted EPS of one share class, never the sum of the classes ------------------------
 # docs/audits/2026-12-31-eps-share-classes.md
 
