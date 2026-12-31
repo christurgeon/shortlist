@@ -44,6 +44,7 @@ _COMMANDS = [
     ("explain", "What a term means: /explain 13d"),
     ("help", "How to use this bot"),
 ]
+_GROUP_COMMANDS = [c for c in _COMMANDS if c[0] != "ideas"]       # ideas go only to the owner
 _KNOWN = {name for name, _ in _COMMANDS} | {"start", "allow"}
 _JOBS = ("deep", "screen")                              # saved, and run in a child process
 _JOB_LIMIT_S = 3600                                     # above bot.research_phase_budget_s
@@ -158,6 +159,9 @@ _HELP = (
     "/explain 13d — what a term in these reports means\n"
     "/help — this message"
 )
+# A group has no ideas, and there the bot does not see a message without a slash.
+_GROUP_HELP = "\n".join(["Shortlist bot. Start each message with a command.", "",
+                         *(line for line in _HELP.splitlines()[2:] if not line.startswith("/ideas"))])
 
 
 def _plain(msg: chat.ChatMessage) -> str:
@@ -379,7 +383,7 @@ class TelegramBot:
         elif cmd.name == "say":
             self.notifier.send_message(cmd.raw)
         elif cmd.name in ("help", "start"):
-            self.notifier.send_message(_HELP)
+            self.notifier.send_message(_GROUP_HELP if cmd.chat else _HELP)
         else:
             self.notifier.send_message("Unknown command. " + _HELP)
 
@@ -878,6 +882,7 @@ class TelegramBot:
             saved = self.store.offset()
             self.notifier.delete_webhook(drop_pending_updates=saved is None)
             self.notifier.set_commands(_COMMANDS)      # a failure is logged; the commands still work
+            self.notifier.set_commands(_GROUP_COMMANDS, scope="all_group_chats")
             if saved is None:
                 probe = self.notifier.get_updates(offset=-1, timeout=0, client=self._client)
                 saved = max((u.get("update_id", -1) for u in probe.updates), default=-1) + 1

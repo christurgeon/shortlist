@@ -251,7 +251,8 @@ def test_answer_callback_and_set_commands():
     assert n.answer_callback("q1", "Already running") and n.set_commands([("deep", "Full research")])
     assert sent == [
         ("answerCallbackQuery", {"callback_query_id": "q1", "text": "Already running", "show_alert": False}),
-        ("setMyCommands", {"commands": [{"command": "deep", "description": "Full research"}]})]
+        ("setMyCommands", {"commands": [{"command": "deep", "description": "Full research"}],
+                           "scope": {"type": "default"}})]
 
 
 def test_get_updates_asks_for_button_taps():

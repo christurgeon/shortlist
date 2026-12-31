@@ -11,13 +11,14 @@ class FakeNotifier:
         self.chat_id = chat_id
         self.messages = []
         self.answers = []
+        self.commands = {}
         self.deleted_webhook = False
         self.token = "T"
     def configured(self): return True
     def send_message(self, text): self.messages.append(text); return True
     def delete_webhook(self, drop_pending_updates):
         self.deleted_webhook = True; self.dropped = drop_pending_updates; return True
-    def set_commands(self, commands): self.commands = commands; return False
+    def set_commands(self, commands, scope="default"): self.commands[scope] = [c for c, _ in commands]; return False
     def answer_callback(self, query_id, text="", alert=False): self.answers.append((query_id, text)); return True
 
 
@@ -47,7 +48,8 @@ def test_loop_discards_backlog_then_dispatches_and_stops():
     assert bot._offset == 102
     assert any(m.startswith("Shortlist bot") for m in notifier.messages)
     assert not any("Unknown command" in m for m in notifier.messages)
-    assert [c for c, _ in notifier.commands] == ["deep", "screen", "ideas", "market", "recent", "status", "explain", "help"]
+    everyone = ["deep", "screen", "market", "recent", "status", "explain", "help"]
+    assert notifier.commands == {"default": [*everyone[:2], "ideas", *everyone[2:]], "all_group_chats": everyone}
 
 
 def test_loop_ignores_foreign_chat_no_send():
