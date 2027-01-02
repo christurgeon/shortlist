@@ -14,7 +14,7 @@ Count: 2 and 9 of 1,127 saved filings.
 
 ## Design
 
-1. `_row_diluted_shares` accepts only a row whose concept contains `WeightedAverage`. A frame without concepts keeps the label rule. If no other row exists, the value is missing, and the fallback can fill it.
+1. `_row_diluted_shares` accepts only a row whose concept contains `WeightedAverage`. A row without a concept keeps the label rule. If no other row exists, the value is missing, and the fallback can fill it.
 2. Shares in the wrong unit are multiplied by 1,000 or 1,000,000 only if net income / diluted EPS is between half and
    twice the result in every year for which it is positive, there is at least one such year, and the newest count is below one million. In all other cases the value does not change. The same step
    runs after the fallback.
