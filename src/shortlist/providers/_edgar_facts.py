@@ -4,9 +4,8 @@ Dependency-isolated leaf (sibling of _form4.py). Imports pandas but not edgar/ht
 so it is unit-testable with synthetic DataFrames.
 
 UNITS: values pass through verbatim. edgartools returns absolute USD for most
-issuers but not all: some filers present diluted_shares in millions. No scaling is
-applied here or downstream, so a per-issuer scale drift passes through uncaught
-(docs/audits/2026-07-31-edgar-concept-match.md).
+issuers but not all, and a per-issuer scale drift passes through uncaught
+(docs/audits/2026-07-31-edgar-concept-match.md). Exception: `absolute_shares` corrects diluted_shares.
 All series are newest-first, matching the Statements convention."""
 from __future__ import annotations
 
@@ -322,13 +321,17 @@ def _row_diluted_shares(df: pd.DataFrame) -> Optional[pd.Series]:
     Requires the plural "shares". Do not exclude "per share": that would drop
     legitimate "shares used in computing ... per share" count rows. Returns the first
     canonical (weighted / used in computation / outstanding) row, else the first
-    diluted-shares row seen."""
+    diluted-shares row seen. A concept without "WeightedAverage" is not accepted: it is mostly an
+    amount per share or an amount of money."""
     if "label" not in df.columns:
         return None
     fallback = None
     for _, r in df.iterrows():
         lbl = str(r.get("label", "")).lower()
         if "diluted" not in lbl or "shares" not in lbl or "undiluted" in lbl:
+            continue
+        concept = r.get("concept")
+        if isinstance(concept, str) and concept and "WeightedAverage" not in concept:
             continue
         if "weighted" in lbl or "used in comput" in lbl or "outstanding" in lbl:
             return r
@@ -789,8 +792,8 @@ def extract_financials(
         if not eps and fin.net_income and shares_diluted:
             eps = [ni / shares_diluted for ni in fin.net_income]
     fin.diluted_eps = eps
-    fin.diluted_shares = _series_by_concept_or_label(
-        income_df, _DILUTED_SHARES_CONCEPTS, _row_diluted_shares, inc_fy)
+    fin.diluted_shares = absolute_shares(_series_by_concept_or_label(
+        income_df, _DILUTED_SHARES_CONCEPTS, _row_diluted_shares, inc_fy), fin.net_income, fin.diluted_eps)
 
     # The standard_concept names below are edgartools' own buckets, not raw us-gaap
     # (tests/test_edgar_leverage_live.py).
@@ -867,6 +870,16 @@ def extract_financials(
 # Recovers diluted_shares for issuers whose income-statement view has no share-count
 # tag. Fallback only: EdgarSource calls it when statement extraction returned [].
 # See docs/design/PLAN_EDGAR_ROOT_CAUSE_B.md for the evidence behind each guard below.
+
+
+def absolute_shares(shares: list[float], net_income: list[float], eps: list[float]) -> list[float]:
+    """`shares` times 1,000 or 1,000,000 when the filer tagged them in that unit, else unchanged. Net income / EPS must
+    show the same unit in every year where it is positive."""
+    implied = [(n, ni / e) for n, ni, e in zip(shares, net_income, eps, strict=False) if e and ni / e > 0]
+    for unit in (1e3, 1e6):
+        if implied and all(0.5 < n * unit / count < 2 for n, count in implied):
+            return [n * unit for n in shares]
+    return shares
 
 
 def diluted_shares_from_concept(payload: dict, fiscal_period_end: list[str]) -> list[float]:

@@ -298,12 +298,12 @@ class EdgarSource(Source):
     def _build_financials_snapshot(
         self, ticker: str, fin: Any, errors: Optional[list[str]] = None,
     ) -> TickerSnapshot:
-        """Map an edgartools Financials onto a Statements-only snapshot. No scaling is
-        applied. Pure given `fin`, except that it fires the companyconcept diluted-share
+        """Map an edgartools Financials onto a Statements-only snapshot. Only the
+        share count is scaled. Pure given `fin`, except that it fires the companyconcept diluted-share
         fallback (a network seam) when the statement view has no share-count row
         (docs/design/PLAN_EDGAR_ROOT_CAUSE_B.md). When `errors` is given, a fallback
         failure is appended to it; a filer that does not report the tag appends nothing."""
-        from ...providers._edgar_facts import diluted_shares_from_concept, extract_financials
+        from ...providers._edgar_facts import absolute_shares, diluted_shares_from_concept, extract_financials
         try:
             # Units hazard: edgartools returns this scalar in the filer's presentation
             # scale, which can be millions rather than absolute shares
@@ -322,8 +322,9 @@ class EdgarSource(Source):
             # Own try/except: a raise here would drop all statements for the ticker,
             # not just diluted_shares.
             try:
-                ef.diluted_shares = diluted_shares_from_concept(
-                    self._fetch_diluted_shares_concept(ticker, errors), ef.fiscal_period_end)
+                ef.diluted_shares = absolute_shares(diluted_shares_from_concept(
+                    self._fetch_diluted_shares_concept(ticker, errors), ef.fiscal_period_end),
+                    ef.net_income, ef.diluted_eps)
             except Exception as e:
                 if errors is not None:
                     errors.append(f"edgar-diluted-shares-concept: {redact_secrets(e)}")

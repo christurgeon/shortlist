@@ -93,6 +93,8 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
   (`docs/audits/2026-12-31-separate-amortization.md`).
 - **IFRS cash.** None of the 108 saved IFRS filers has a cash value, although most print `ifrs-full_CashAndCashEquivalents`. Check the currency
   beside vendor values first.
+- **Share count units in the backtest.** `_xbrl_facts.py` mixes shares, thousands and millions between years in 26 of 265 cached companies (NVDA, MCD), so
+  `share_count_cagr` is wrong there. Correct it before a new test of a per-share leg.
 - **Yen and other currencies.** `/deep` prints the statements of MUFG under "$M", but they are in yen. Look for other filers.
 - **Revenue of BCSF, CGBD, FRBP and OBDC** is read from "net investment income before taxes".
 - **Bank revenue in the backtest extractor.** Check if `_xbrl_facts.py` also reads a fee row.

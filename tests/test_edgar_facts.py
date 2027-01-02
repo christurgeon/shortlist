@@ -360,6 +360,52 @@ def test_cash_is_a_cash_row(rows, expected):
     assert _cash(*rows) == expected
 
 
+# --- diluted share count ------------------------------------------------------------------
+# docs/audits/2027-01-02-share-count.md. The rows with a ticker are from real 10-K filings.
+
+_TAG = "us-gaap_WeightedAverageNumberOfDilutedSharesOutstanding"
+
+
+def _shares(*rows):
+    """rows: (label, concept, [v_newest, v_prior])"""
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": None, "level": 3, "dimension": False,
+                           "2025-12-31 (FY)": v[0], "2024-12-31 (FY)": v[1]} for name, c, v in rows])
+    return extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).diluted_shares
+
+
+def _profit(net_income, eps):
+    return [("Net income", "us-gaap_NetIncomeLoss", net_income), ("Diluted", "us-gaap_EarningsPerShareDiluted", eps)]
+
+
+@pytest.mark.parametrize("rows, expected", [
+    pytest.param([("Diluted earnings per share (in dollars per shares)", "us-gaap_EarningsPerShareDiluted", [3.97, 3.44])], [],
+                 id="CBU: profit per share is not a count"),
+    pytest.param([("Net income (loss) for fully diluted shares", "us-gaap_NetIncomeLossAvailableToCommonStockholdersDiluted", [1e8, 9e7])], [],
+                 id="money is not a count"),
+    pytest.param([("Weighted average shares, diluted", "x_WeightedAverageNumberOfDilutedSharesFromContinuingOperations", [5e7, 4e7])],
+                 [5e7, 4e7], id="a count under the filer's own tag"),
+    pytest.param([*_profit([8563e6, 8223e6], [11.95, 11.39]), ("Diluted", _TAG, [716.4, 721.9])], [716.4e6, 721.9e6], id="MCD is in millions"),
+    pytest.param([*_profit([259.223e6, 183.762e6], [7.96, 5.75]), ("Diluted", _TAG, [32800.0, 32138.0])], [32.8e6, 32.138e6],
+                 id="NVMI is in thousands"),
+    pytest.param([*_profit([496e6, 88e6], [514.46, 90.62]), ("Diluted", _TAG, [964113.0, 971055.0])], [964113.0, 971055.0],
+                 id="SEB has few shares"),
+    pytest.param([*_profit([-705.809e6, -214.118e6], [-6.23, -4.2]), ("Diluted", _TAG, [119849.0, 63306.0])], [119.849e6, 63.306e6],
+                 id="TEM: net income is not exactly the profit of the EPS"),
+    pytest.param([*_profit([2400e6, 2200e6], [2.0, 1.9]), ("Diluted", _TAG, [1.2e6, 1.16e6])], [1.2e9, 1.16e9],
+                 id="a large count in thousands"),
+    pytest.param([*_profit([100e6, 90e6], [2.0, 90.0]), ("Diluted", _TAG, [50000.0, 50000.0])], [50000.0, 50000.0],
+                 id="the years do not agree"),
+    pytest.param([*_profit([-100e6, 90e6], [2.0, 0.0]), ("Diluted", _TAG, [50000.0, 50000.0])], [50000.0, 50000.0],
+                 id="no year can show the unit"),
+    pytest.param([*_profit([100e6, -90e6], [2.0, 0.0]), ("Diluted", _TAG, [50000.0, 50000.0])], [5e7, 5e7],
+                 id="a year with zero EPS is skipped"),
+    pytest.param([*_profit([100e6, -90e6], [2.0, 0.5]), ("Diluted", _TAG, [50000.0, 50000.0])], [5e7, 5e7],
+                 id="a year with opposite signs is skipped"),
+])
+def test_diluted_shares_is_a_count_in_shares(rows, expected):
+    assert _shares(*rows) == pytest.approx(expected)
+
+
 # --- revenue of a bank -------------------------------------------------------------------
 # docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, HBNC, KEY, PNC and PKG rows are from real 10-K filings.
 
