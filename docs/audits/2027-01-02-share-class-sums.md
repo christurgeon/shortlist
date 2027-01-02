@@ -18,7 +18,8 @@ filers. Still wrong, in 1,127 saved filers:
    diluted profit is a little higher than net income. Changed before the sample.)
    If two different counts fit, or none, nothing changes. Nothing changes also if a class has an EPS of 0: those shares stand for partnership units (CRGY), and the count of the other class
    would leave them out.
-4. An EPS of 1,000 or more that means fewer than 10,000 shares is not an EPS, and stays missing: ABVX tags its share count (69,527,315), SGBAF a value in another unit (-260,000).
+4. An EPS of 1,000 or more that means fewer than 10,000 shares stays missing: PICS (5,457,000, from the 200 shares before its listing), SGBAF (-260,000, a wrong unit).
+5. The label scan for EPS skips share counts. ABVX showed 69,527,315, because the label of its share count has "diluted" and "per share". Its EPS is -4.83.
 
 CRGY and SGBAF were wrong in the first comparison of all companies. Both parts were added before the sample.
 
@@ -32,3 +33,17 @@ Check that does not use the rule: the readers work from the class rows. Rule 3 u
 
 Set before the sample: all changed companies for `diluted_eps` and for `diluted_shares`, seed 20270120. With fewer than 10 companies in a field, all must be correct (both readers within 1%, newest year).
 No value may be worse. The author has seen these rows.
+
+**Result of the first check: failed.** I drew the cases without the rows of the classes (`--breakdowns`), so the readers could not see what they had to compare. They gave no answer for V and PICS, one gave none for
+DMRA, and several other answers were estimates. None of them counts. The check still helped: both readers found the real EPS of ABVX, for which the first rule gave no value.
+
+**Second plan,** after the code review: all changed companies, with the class rows, two new readers, seed 20270121, and the same limit. A value that is gone is correct if both readers find no usable value.
+
+## Design review
+
+One agent did the design review and the code review.
+
+- **ABVX lost a correct value,** and the cause in this note was wrong. Corrected: part 5 above.
+- **Only the newest year was tested for a sum.** Corrected: ELPC changes in its older years.
+- **A class count can agree by chance** when EPS is some cents. Corrected: the present count stays if the difference is not more than the rounding of EPS allows. No saved company had this.
+- **Tests missing** for the limits and for the common stock condition. Added.
