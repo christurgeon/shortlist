@@ -29,9 +29,9 @@ def _facts(xb: Any, concept: str, end: str) -> Iterator[tuple[Optional[str], flo
         period = context.period
         if (period.get("endDate") or period.get("instant")) != end:
             continue
-        if start := period.get("startDate"):
-            if not 340 <= (date.fromisoformat(end) - date.fromisoformat(start)).days <= 380:
-                continue
+        start = period.get("startDate")
+        if start and not 340 <= (date.fromisoformat(end) - date.fromisoformat(start)).days <= 380:
+            continue
         dimensions = list((context.dimensions or {}).items())
         if not dimensions:
             yield None, float(fact.numeric_value)
