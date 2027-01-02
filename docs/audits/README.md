@@ -55,7 +55,10 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   universes after the split fix; removing it lowers the composite on both. → `2026-12-16-value-weight.md`
 - **insider-weight** — `insider` keeps 0.135, **unproven** (2026-12-24, pre-registered): IC negative in
   large caps (h1 t −2.29) and about 0 in small/mid; one positive cell stopped the removal. Reopen: a
-  survivorship-free universe, or a purchases-only signal with its own test. → `2026-12-24-insider-prereg.md`
+  survivorship-free universe for the whole leg. → `2026-12-24-insider-prereg.md`
+- **insider-clusters** — two or more insiders who buy within 30 days are not a source for `/ideas` (2027-01-02,
+  pre-registered): they did not beat similar stocks, SPY or stocks with one buyer over 6 months. Reopen: prices before
+  2016 or after 2026-10, or companies below the size limit, with new rules. → `2027-01-02-insider-cluster-verdict.md`
 - **composite-real-leg** — "a composite must rest on a real leg" is a component count
   (`validity.min_composite_components`), not a confidence floor.
 - **backtest-momentum-axis** — the backtest `momentum` axis keeps only the base legs, without the live
@@ -255,6 +258,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2027-01-02 | `2027-01-02-insider-cluster-verdict.md` — group insider purchases against similar stocks: −0.19% a month after cost, not supported. No insider source for `/ideas` | verdict |
 | 2027-01-02 | `2027-01-02-insider-cluster-prereg.md` — do stocks that two or more insiders buy beat similar stocks and SPY over 6 months? SEC Form 4 purchases on the price universe that keeps dead names, one run | pre-registration |
 | 2027-01-02 | `2027-01-02-interest-income.md` — net interest income read as a cost (GME), and parts for totals (WFC) | verdict |
 | 2027-01-02 | `2027-01-02-interest-expense.md` — interest read from a one-time loss on debt (CCK 15 for 398) | verdict |
