@@ -258,7 +258,6 @@ marked *verdict* closes a question.
 | Date | Note | Kind |
 |---|---|---|
 | 2027-01-02 | `2027-01-02-insider-cluster-prereg.md` — do stocks that two or more insiders buy beat similar stocks and SPY over 6 months? SEC Form 4 purchases on the price universe that keeps dead names, one run | pre-registration |
-||||||| parent of d4bb17a (docs: finish the statement currency record)
 | 2027-01-02 | `2027-01-02-statement-currency.md` — statements in another currency were used as dollars (NVO P/E 1.7) | verdict |
 | 2027-01-02 | `2027-01-02-interest-income.md` — net interest income read as a cost (GME), and parts for totals (WFC) | verdict |
 | 2027-01-02 | `2027-01-02-interest-expense.md` — interest read from a one-time loss on debt (CCK 15 for 398) | verdict |
