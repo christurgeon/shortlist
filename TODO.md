@@ -108,6 +108,32 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
 
 ---
 
+# 13. Test a second data source against confirmed values (2027-01-02)
+
+**Question.** Are the ready-made numbers of a data vendor right more often than ours? If they are, `/screen` and `/deep` could warn when
+both sources differ. The vendor is an alarm, not a replacement: each number must stay tied to a filing.
+
+**Start with FMP,** because its free plan costs nothing. The code already has a client for it.
+
+1. **Coverage first.** The free plan refuses most smaller companies. Count how many of the names below it answers. If it answers fewer
+   than about 50, stop: the result says nothing.
+2. Compare with `docs/audits/raw-2027-01-02-confirmed-values/values.json`: 362 values of 270 companies, in 9 fields. Two AI readers got each
+   one from the rows of the filing, without our answer, and agreed within 1%. Amounts are in the currency of the filing.
+3. Count right, wrong and missing for each field. Read each difference, because a vendor can define a field in another way: debt with
+   leases, the revenue of a bank, cash on hand.
+4. **Add about 50 random companies that we never corrected.** The saved values are cases where our reader was once wrong or empty, so they are
+   harder than normal. Alone, they do not show how often a vendor is right.
+5. Count also how often an alarm would be false. An alarm that is mostly false is worse than none.
+
+Look first at DB, ITUB, CIG, ONON, BILI and GRDN. Our values for them were wrong on 2027-01-02.
+
+**Limits.** 250 requests a day, shared with `/screen` and `/deep`: spread the test over some days, and use at most about 100 a day.
+Write the pass rule before the first request. Look at paid data only if FMP is often right but covers too few names.
+
+**Status:** not started. The owner asked on 2027-01-02 to write it down and not to run it now. Do not start it until the owner asks.
+
+---
+
 # 9. Server and dependency decisions (2026-12-28)
 
 - **Snapshot backup.** `/opt/shortlist/state/snapshots` exists only on the production server. It is 827 MB
