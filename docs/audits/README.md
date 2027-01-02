@@ -149,6 +149,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **capex-rows** — capital spending is the sum of the property rows, and only when the investing section adds up
   to its printed total (2026-12-30). One row by tag was silently wrong for 42 of 1,085 companies. A large unclear
   row gives no FCF. Reopen: a filer with a wrong number and a matching total. → `2026-12-30-capex-rows.md`
+- **stray-columns** — an almost empty date column hid whole statements for 49 companies (2027-01-02). Free cash flow 27 of 29 confirmed; debt and cash failed a first
+  check, were corrected, and passed a second. → `2027-01-02-stray-columns.md`
 - **statement-currency** — 76 companies do not report in dollars, and their amounts were divided by a dollar price (2027-01-02). Price ratios now stay missing; 48 of 50
   currencies confirmed. → `2027-01-02-statement-currency.md`
 - **interest-income** — net interest income was read as a cost for 49 companies, and 53 lenders had a part of their interest (2027-01-02). Both readers agree with
@@ -262,6 +264,7 @@ marked *verdict* closes a question.
 |---|---|---|
 | 2027-01-02 | `2027-01-02-insider-cluster-verdict.md` — group insider purchases against similar stocks: −0.19% a month after cost, not supported. No insider source for `/ideas` | verdict |
 | 2027-01-02 | `2027-01-02-insider-cluster-prereg.md` — do stocks that two or more insiders buy beat similar stocks and SPY over 6 months? SEC Form 4 purchases on the price universe that keeps dead names, one run | pre-registration |
+| 2027-01-02 | `2027-01-02-stray-columns.md` — an almost empty date column hid whole statements (SAP, SPOT, TSN) | verdict |
 | 2027-01-02 | `2027-01-02-statement-currency.md` — statements in another currency were used as dollars (NVO P/E 1.7) | verdict |
 | 2027-01-02 | `2027-01-02-interest-income.md` — net interest income read as a cost (GME), and parts for totals (WFC) | verdict |
 | 2027-01-02 | `2027-01-02-interest-expense.md` — interest read from a one-time loss on debt (CCK 15 for 398) | verdict |

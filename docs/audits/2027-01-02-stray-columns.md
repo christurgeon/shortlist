@@ -51,3 +51,34 @@ Free cash flow 27 of 29 (93%) and net income 5 of 5 passed. **Total debt 6 of 8 
 - SSB debt: the instruction to the readers did not say that repurchase agreements and federal funds purchased do not count (policy of `2026-12-31-total-debt.md`).
 
 Second check, set before it ran: all changed companies for debt (9) and cash (4), seed 20270114, two new readers with the full definition, same limit: each must be correct.
+
+## Old and new values
+
+`scripts/value_diff.py diff`, 1,127 companies, `1eabc28` against this change: 49 companies.
+
+- **Filled:** operating cash flow 36, free cash flow 29 (SAP SPOT GLOB YPF TD), total debt 8, net income 5 (ALNT ESNT NHC SNY ZBIO), revenue 4, cash 3, and the fields computed from them.
+- **Corrected:** SSB asset growth 296% to 45% and its accruals; CENX equity 929.9 to 805.6 (the parent's part); ASR debt.
+- **Shorter by the stray year:** total assets of 8 companies, equity of TSN, LII and CCI. No reader of these series loses a value.
+- **Six new reasons** for a missing free cash flow (BTG CIG INFY TFPM TSAT VTMX), because the capex rows are now seen.
+
+Effect with the real scoring code, statements only: `negative_fcf` starts for AAPG ABVX CMBT DHT GPRK NBTX YPF, `cash_burn` for MESO and RNW, and `over_leveraged` for CCI (8.8x, without its sector
+exemption). Largest composite moves: ALNT 100 to 12, SNY 0 to 84, NHC 100 to 66. They had few inputs before.
+
+## Independent check
+
+First check: free cash flow 27 of 29 (93%), net income 5 of 5, **total debt 6 of 8 and cash 4 of 5: failed.** See Pass limit.
+Second check, two new readers: **total debt 9 of 9, cash 4 of 4.** The values of the first two fields did not change after their check. The same rows were in both checks, because all changed
+companies are in the sample. The readers were AI agents.
+
+The two cases of free cash flow: FRFHF (investment property of 22.7) and YPF (assets held for sale of 46), where the readers did not agree with each other.
+
+## Code review
+
+One agent did the design review and the code review; see Design review. It found no wrong value in the 49 companies, and no dropped column that is a full year.
+
+## Limits
+
+- DRVN, MNSO and TIC: full columns that are not a year apart. MNSO sales growth shows 36.7% a year for 28.4%.
+- New foreign cash flows depend on the currency rule. A filing whose units cannot be read counts as dollars.
+- HSLV stays without values. ELE and SNY get no free cash flow.
+- The backtest extractor accepts any balance date, so it can have the SSB error.
