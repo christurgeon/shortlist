@@ -51,11 +51,17 @@ The debt notes feed one prompt instruction: `SYSTEM_PROMPT` asks the model to co
 **refinancing coverage** — debt maturing within twelve months against cash plus operating
 cash flow — and the maturity ladder is usually disclosed in a statement note. Notes come from
 `TenK.notes` / `TenQ.notes`, an **XBRL-derived structured index**, so there is no heading
-detection. They are selected by title (debt, borrowings, credit facilities and similar, minus
-investment notes) and capped at 16K chars each. Like the 8-Ks, this is **quotable filing
+detection. They are selected by title (debt, borrowings, loans payable, lines of credit, contractual
+obligations and similar, minus investment, debt-securities and securities-borrowed notes) and capped
+at 16K chars each. Notes titled debt or long-term borrowings come first, so a long short-term
+borrowings note cannot use up the budget. Like the 8-Ks, this is **quotable filing
 text that enters the haystack** as its own labelled segment (`10-K note: LONG-TERM OBLIGATIONS`).
 
-- A selected note does **not guarantee a maturity ladder**; some filers put it in MD&A. The
+- **Tables.** edgartools drops a table that is not inside a block element, without an error.
+  `notes.py` puts each table in its own block before the render, for both note families. It also
+  keeps the tables of a note that has no child table statement (MO).
+- A selected note does **not guarantee a maturity ladder**. Some filers print only the due date of
+  each loan, or put the ladder in the commitments note (CSGP) or Item 7A (MIDD). The
   prompt then tells the model to fall back to balance-sheet short-term debt and name its date.
 - **No 10-Q debt note is normal**, not a failure: the quarterly note is often a subset of the
   annual one, and the 10-K is the backbone.
@@ -63,7 +69,12 @@ text that enters the haystack** as its own labelled segment (`10-K note: LONG-TE
   in the section header, not inside the note, because anything in the note itself is
   grounding text the model could quote and have "verified".
 
-Design and evidence: `docs/audits/2026-08-20-debt-liquidity-notes-design.md`.
+- **Known gaps.** Debt inside a `Financial Instruments` note is not selected (PFE), because at most
+  filers that note holds investments. A note that is absent from the filing's index cannot be
+  selected (MIDD).
+
+Design and evidence: `docs/audits/2026-08-20-debt-liquidity-notes-design.md` and
+`docs/audits/2027-01-02-debt-tables.md`.
 
 The **exposure notes** feed the `exposures` field (below). They are the 10-K's segment,
 geographic, concentration and revenue notes, where revenue by region, customer
@@ -81,9 +92,8 @@ truncation noted in the header only.
   The per-note cap sits below the budget so a long segment note leaves room for a
   concentration note.
 - **Known gaps.** A geographic table at the end of a very long segment note is cut
-  (XOM). edgartools does not render every table: DE's revenue note keeps its narrative but
-  not its geographic table. A customer concentration filed only in the accounting-policies
-  note is not selected (HDSN).
+  (XOM). A customer concentration filed only in the accounting-policies note is not selected
+  (HDSN).
 
 The 8-Ks are what keeps a brief current between quarterly filings — an earnings release and its
 guidance, a non-reliance restatement, a material cyber incident, a completed acquisition, an

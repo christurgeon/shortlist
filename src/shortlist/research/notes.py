@@ -24,6 +24,9 @@ A family is a title regex list, an exclude regex and a budget. Rules that shape 
   no `debt`/`borrow` token. It stays narrow: bare `obligation` also matches
   `ASSET RETIREMENT OBLIGATIONS`. The per-note cap is 16,000 because a 10,000 cap
   silently drops the 12-month ladder for heavy borrowers while appearing to work.
+- Debt: a note titled debt comes first, so a long short-term borrowings note filed
+  before it cannot use up the budget. `debt securit` and `securities borrowed` are
+  ASSET and repurchase notes at a bank.
 - Exposure: the title regexes are in PRIORITY order (segment, then concentration, then
   revenue), so the segment note, which carries most of the geography and customer data,
   is never crowded out of the budget by a long revenue note filed before it. Titles the
@@ -37,6 +40,7 @@ the research layer.
 """
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -56,9 +60,17 @@ _DEFAULTS = {
 
 _TITLE_RE = re.compile(
     r"debt|borrow|credit facilit|credit agreement|financing arrangement"
-    r"|notes payable|long[- ]term obligation", re.I)
+    r"|(?:notes?|loans?) payable|lines? of credit|long[- ]term obligation", re.I)
 
-_EXCLUDE_RE = re.compile(r"investment|marketable securit|available[- ]for[- ]sale", re.I)
+_CORE_DEBT_RE = re.compile(r"debt|long[- ]term (?:borrowing|obligation)", re.I)
+
+# BSX keeps its debt in `Contractual Obligations and Commitments`. Bare `obligation` is wrong:
+# it also matches `ASSET RETIREMENT OBLIGATIONS`.
+_CONTRACTUAL_RE = re.compile(r"contractual obligation", re.I)
+
+_EXCLUDE_RE = re.compile(
+    r"investment|marketable securit|available[- ]for[- ]sale|debt securit"
+    r"|securities borrowed", re.I)
 
 # 10-K only, so there is no `max_chars_10q`: the annual segment note is the backbone,
 # and a 10-Q segment note is a quarterly subset of it.
@@ -89,7 +101,8 @@ class _Family:
     config_key: str                # the `research.<key>` block
 
 
-DEBT = _Family("debt", (_TITLE_RE,), _EXCLUDE_RE, _DEFAULTS, "notes")
+DEBT = _Family("debt", (_CORE_DEBT_RE, _TITLE_RE, _CONTRACTUAL_RE), _EXCLUDE_RE,
+               _DEFAULTS, "notes")
 EXPOSURE = _Family("exposure", _EXPOSURE_TITLE_RES, _EXPOSURE_EXCLUDE_RE,
                    _EXPOSURE_DEFAULTS, "exposure_notes")
 
@@ -150,9 +163,9 @@ def _select(notes_index: Any, family: _Family) -> list:
     """Every note of one filing the family selects, ordered by the first title regex
     each matches, then document order. Uncapped: the cap counts EMITTED notes."""
     ranked: list = []
-    for i in range(len(notes_index)):
+    # Iterate: `Notes[int]` looks up a 1-based note NUMBER, so `range(len())` loses the last.
+    for i, note in enumerate(notes_index):
         try:
-            note = notes_index[i]
             title = _title(note)
         except Exception:
             continue                       # one unreadable entry must not lose the rest
@@ -165,8 +178,8 @@ def _select(notes_index: Any, family: _Family) -> list:
 
 
 def select(notes_index: Any) -> list:
-    """EVERY debt/liquidity note of one filing, in document order. Empty when the
-    filer files none, which for a 10-Q is the NORMAL case.
+    """EVERY debt/liquidity note of one filing, notes titled debt first, then document
+    order. Empty when the filer files none, which for a 10-Q is the NORMAL case.
 
     Deliberately UNCAPPED, so it takes no config: `max_notes_per_form` counts notes
     EMITTED, and `collect` drops candidates that render empty. Capping here would let
@@ -177,6 +190,42 @@ def select(notes_index: Any) -> list:
 def select_exposures(notes_index: Any) -> list:
     """Every exposure note of one filing, segment notes first. Uncapped, as `select`."""
     return _select(notes_index, EXPOSURE)
+
+
+class _BlockTables:
+    """A note's child statement whose HTML holds each `<table>` in its own `<div>`.
+
+    edgartools replaces a table with a bare text marker, and its text pass drops a marker
+    that is not inside a block element. The table then disappears without an error."""
+
+    def __init__(self, statement: Any):
+        self._statement = statement
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._statement, name)
+
+    def text(self, raw_html: bool = False) -> Any:
+        out = self._statement.text(raw_html=raw_html)
+        if not raw_html or not out:
+            return out
+        out = re.sub(r"<table\b", "<div><table", out, flags=re.I)
+        return re.sub(r"</table\s*>", "</table></div>", out, flags=re.I)
+
+
+def _markdown(note: Any) -> str:
+    """The note as markdown with its tables kept. Does not change `note`.
+
+    edgartools strips tables from the narrative, because the child statements repeat them.
+    A note with no child statement is thus rendered as its own child, with no narrative."""
+    tables = getattr(note, "tables", None)
+    statement = getattr(note, "statement", None)
+    if tables:
+        note = copy.copy(note)
+        note.tables = [_BlockTables(t) for t in tables]
+    elif statement is not None and "<table" in (getattr(note, "html", None) or "").lower():
+        note = copy.copy(note)
+        note.tables, note.statement = [_BlockTables(statement)], None
+    return note.to_markdown()
 
 
 def extract(note: Any, limit: int) -> tuple[str, bool]:
@@ -190,7 +239,7 @@ def extract(note: Any, limit: int) -> tuple[str, bool]:
 
     When the first `limit` chars contain NO whitespace there is no safe cut, so the
     note is dropped rather than severed."""
-    text = _norm_ws(note.to_markdown())
+    text = _norm_ws(_markdown(note))
     if not text:
         return "", False
     if limit <= 0:
