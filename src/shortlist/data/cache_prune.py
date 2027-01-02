@@ -1,10 +1,12 @@
-"""Delete old day-stamped cache files.
+"""Delete old day-stamped cache files, and old downloads of the edgartools library.
 
 Only files that no run reads after their day belong in `RULES`. `sec_xbrl` stays
 out: an audit can need an old month to repeat its result, and SEC serves only current facts."""
 from __future__ import annotations
 
+import os
 import re
+from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 from typing import NamedTuple
@@ -17,6 +19,16 @@ RULES = {
     # The newest settlement cycle can be a month old.
     "finra": (60, re.compile(r"(\d{4}-\d{2}-\d{2})\.json")),
 }
+
+
+FILING_HOSTS = ("www.sec.gov", "data.sec.gov")
+FILING_DAYS = 3
+_FILING = re.compile(r"(.+-[0-9a-f]{8})(?:\.(?:meta|lock|tmp))?")
+
+
+def filing_cache() -> Path:
+    """The download cache of edgartools. Each file there is a copy of a public SEC page."""
+    return Path(os.environ.get("EDGAR_LOCAL_DATA_DIR") or Path.home() / ".edgar") / "_tcache"
 
 
 class Pruned(NamedTuple):
@@ -50,3 +62,31 @@ def prune(root: str | Path, today: date, *, dry_run: bool = False) -> dict[str, 
             size += n
         out[name] = Pruned(files, size)
     return out
+
+
+def prune_filings(root: str | Path, now: float, *, dry_run: bool = False) -> Pruned:
+    """Delete each download whose files are all older than `FILING_DAYS`. `now` is in epoch seconds.
+    Other names, links and subdirectories stay."""
+    count = size = 0
+    for host in FILING_HOSTS:
+        directory = Path(root) / host
+        if not directory.is_dir() or directory.is_symlink():
+            continue
+        downloads: dict[str, list[Path]] = defaultdict(list)
+        for path in directory.iterdir():
+            if (m := _FILING.fullmatch(path.name)) and path.is_file() and not path.is_symlink():
+                downloads[m.group(1)].append(path)
+        for files in downloads.values():
+            try:
+                stats = [p.stat() for p in files]
+                # A new lock file shows that a program writes this download now.
+                if max(s.st_mtime for s in stats) >= now - FILING_DAYS * 86400:
+                    continue
+                if not dry_run:
+                    for path in sorted(files):      # the data before its .meta: a reader looks for the data first
+                        path.unlink()
+            except OSError:     # another process removed it
+                continue
+            count += len(files)
+            size += sum(s.st_size for s in stats)
+    return Pruned(count, size)

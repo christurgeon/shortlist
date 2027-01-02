@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from dataclasses import dataclass, field
 from dataclasses import fields as _dc_fields
 from pathlib import Path
@@ -224,8 +225,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     av.add_argument("--config", default=str(Path(__file__).parents[3] / "config.yaml"))
 
     pc = sub.add_parser("prune-cache",
-                        help="delete old day-stamped price and short-interest cache files")
+                        help="delete old price and short-interest cache files, and old downloaded filings")
     pc.add_argument("--cache-root", dest="cache_root", default=REPO_ROOT)
+    pc.add_argument("--filing-cache", dest="filing_cache", default=None,
+                    help="default: the download cache of edgartools in the home directory")
     pc.add_argument("--dry-run", dest="dry_run", action="store_true",
                     help="report what a run would delete, and delete nothing")
 
@@ -273,9 +276,11 @@ def _av_earnings(args) -> int:
 
 
 def _prune_cache(args) -> int:
-    from .cache_prune import prune
+    from .cache_prune import filing_cache, prune, prune_filings
     verb = "would delete" if args.dry_run else "deleted"
-    for name, p in prune(args.cache_root, utc_today(), dry_run=args.dry_run).items():
+    pruned = prune(args.cache_root, utc_today(), dry_run=args.dry_run)
+    pruned["filings"] = prune_filings(args.filing_cache or filing_cache(), time.time(), dry_run=args.dry_run)
+    for name, p in pruned.items():
         print(f"prune-cache {name}: {verb} {p.files} file(s), {p.bytes / 1e6:.1f} MB")
     return 0
 
