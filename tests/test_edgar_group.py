@@ -35,7 +35,7 @@ def _statements(facts):
     def find(concept):
         return {i: {"fact": SimpleNamespace(context_ref=str(i), numeric_value=f[3])} for i, f in enumerate(facts) if f[0] == concept}
     def frame(columns, *rows):
-        return pd.DataFrame([{"concept": c, "label": label, "level": 1, "standard_concept": None, "abstract": False, "dimension": dim,
+        return pd.DataFrame([{"concept": c, "label": label, "level": 1, "standard_concept": "NetIncome" if c == NET_INCOME else None, "abstract": False, "dimension": dim,
                               "preferred_sign": sign, **dict(zip(columns, values, strict=True))} for c, label, values, dim, sign in rows])
     years = ("2025-12-31 (FY)", "2024-12-31 (FY)")
     return SimpleNamespace(contexts=contexts, _find_facts_for_element=find), (

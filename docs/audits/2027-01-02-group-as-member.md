@@ -61,7 +61,8 @@ One agent did the design review and the code review. It confirmed the cause, the
 
 Each value is lower because the parent bank was added to the group. With EDGAR data only, the composite of DB changes from 62.0 to 55.4, and growth is its only sub-score. Its input is now correct, and no rule changed.
 
-OTHERS_RESULT
+No other company changed: 0 of 1,127 in the saved tables (`value_diff.py`, which does not run the new rule and shows only that the shared code is the same), and 0 of 55 in a live comparison with the rule.
+The 55 are the companies with a subsidiary of almost the same size (UAL, CEG, SPG, PLD and others), 21 foreign banks, and large foreign and utility groups.
 
 ## Independent check
 
