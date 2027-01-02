@@ -4,6 +4,7 @@ import pytest
 
 from shortlist.providers._edgar_facts import (
     EdgarFinancials,
+    _fy_columns,
     _instant_columns,
     _total_equity_series,
     extract_financials,
@@ -318,6 +319,11 @@ def _cash(*rows):
 
 
 @pytest.mark.parametrize("rows, expected", [
+    pytest.param([("Deposits in other financial institutions (restricted cash)", "us-gaap_InterestBearingDepositsInBanks", None, [302.2, 272.8]),
+                  ("Total cash and cash equivalents", "us-gaap_CashCashEquivalentsAndFederalFundsSold", None, [3172.5, 1392.1])], [],
+                 id="SSB: the total holds restricted cash"),
+    pytest.param([("Unrestricted cash", "x_Unrestricted", None, [5.0, 4.0]),
+                  ("Total cash and cash equivalents", "x_TotalCash", None, [9.0, 8.0])], [9.0, 8.0], id="unrestricted cash is fine"),
     pytest.param([("Cash and cash equivalents", "cvx_CashAndCashEquivalentsExcludingTimeDeposits", None, [6293.0, 6781.0]),
                   ("Marketable securities", "us-gaap_MarketableSecurities", _BUCKET, [4.0, 4.0])], [6293.0, 6781.0], id="CVX"),
     pytest.param([("Cash and cash equivalents", _BOTH, None, [9942.0, 9556.0])], [9942.0, 9556.0], id="PG"),
@@ -887,6 +893,52 @@ def test_all_empty_middle_column_is_kept_so_no_year_is_skipped():
     fin = extract_financials(income, _ipar_cashflow_df(), pd.DataFrame(), shares_diluted=None)
     assert "2023-12-31" in fin.fiscal_period_end
     assert fin.revenue == []
+
+
+# docs/audits/2027-01-02-stray-columns.md. The number of filled rows per date is from real filings.
+
+def _filled(counts, *, suffix=" (FY)"):
+    n = max(counts.values())
+    return pd.DataFrame({"concept": [f"c{i}" for i in range(n)], "dimension": False,
+                         **{f"{d}{suffix}": [1.0] * k + [float("nan")] * (n - k) for d, k in counts.items()}})
+
+
+@pytest.mark.parametrize("counts, kept", [
+    pytest.param({"2025-12-31": 40, "2024-12-31": 40, "2023-12-31": 40, "2022-12-31": 1}, [0, 1, 2], id="SPOT: opening cash"),
+    pytest.param({"2025-12-31": 23, "2025-12-21": 1, "2024-12-31": 23, "2023-12-31": 23}, [0, 2, 3], id="NHC: one event"),
+    pytest.param({"2025-12-31": 51, "2025-01-31": 0, "2024-12-31": 53, "2023-12-31": 49}, [0, 2, 3], id="CEPU: no value"),
+    pytest.param({"2025-12-31": 36, "2024-12-31": 36, "2023-12-31": 5, "2022-12-31": 2}, [0, 1], id="CCI: two of them"),
+    pytest.param({"2025-12-31": 2, "2025-09-30": 1, "2024-09-30": 29}, [0, 1, 2], id="HSLV: a short newest year hides nothing"),
+    pytest.param({"2025-12-31": 30, "2024-12-31": 1, "2023-12-31": 30}, [0, 1, 2], id="a real year stays"),
+    pytest.param({"2025-12-31": 30, "2024-12-31": 1, "2023-12-31": 30, "2022-12-31": 1}, [0, 1, 2], id="a real year stays, the tail goes"),
+    pytest.param({"2025-12-31": 40, "2024-12-31": 20}, [0, 1], id="half is enough"),
+    pytest.param({"2026-01-03": 30, "2024-12-28": 30, "2023-12-30": 30}, [0, 1, 2], id="53 weeks"),
+])
+def test_a_column_that_is_not_a_year_is_dropped(counts, kept):
+    assert [d for d, _ in _fy_columns(_filled(counts))] == [list(counts)[i] for i in kept]
+
+
+def test_breakdown_rows_do_not_fill_a_column():
+    """A stray date can have many rows of a breakdown (equity by component)."""
+    df = _filled({"2025-12-31": 38, "2025-01-01": 2, "2024-12-31": 38}, suffix="")
+    parts = pd.DataFrame({"concept": "c", "dimension": True, "2025-01-01": [1.0] * 60})
+    both = pd.concat([df, parts], ignore_index=True)
+    assert [d for d, _ in _instant_columns(both)] == ["2025-12-31", "2024-12-31"]
+
+
+def test_an_opening_balance_does_not_hide_the_cash_flow():
+    """Spotify: the oldest column holds only the opening cash balance. Values in EUR millions."""
+    years = ["2025-12-31 (FY)", "2024-12-31 (FY)", "2023-12-31 (FY)", "2022-12-31 (FY)"]
+    frame = pd.DataFrame([
+        dict(zip(["concept", "label", "standard_concept", "level", "abstract", *years], r, strict=True)) for r in [
+            ("ifrs-full_CashFlowsFromUsedInOperatingActivities", "Net cash flows from operating activities",
+             "NetCashFromOperatingActivities", 1, False, 2933.0, 2301.0, 680.0, None),
+            ("ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "Purchases of property and equipment",
+             "CapitalExpenses", 2, False, -61.0, -17.0, -6.0, None),
+            ("ifrs-full_CashAndCashEquivalents", "Cash and cash equivalents at December 31", "CashAndCashEquivalents", 1, False, 5258.0, 4781.0, 3114.0, 2483.0)]])
+    fin = extract_financials(pd.DataFrame(), frame, pd.DataFrame(), shares_diluted=None)
+    assert fin.operating_cash_flow == [2933.0, 2301.0, 680.0]
+    assert fin.free_cash_flow == [2872.0, 2284.0, 674.0]
 
 
 # --- review follow-ups: continuing-ops OCF, abstain on an incomplete raw total ------------

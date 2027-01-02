@@ -567,6 +567,9 @@ _NOT_BUCKET_CASH = re.compile(r"(?<!un)restricted|segregated|marketable|due from
 _CASH_PART = "us-gaap_CashAndDueFromBanks"
 
 
+_RESTRICTED = re.compile(r"\brestricted", re.I)
+
+
 def _row_cash(df: pd.DataFrame, cols: list[tuple[str, str]]) -> Optional[pd.Series]:
     """Cash and equivalents, or None. The bucket also holds securities, deposits and a bank's cash on hand, so without
     a standard tag the label decides. An IFRS filer keeps the bucket."""
@@ -583,6 +586,9 @@ def _row_cash(df: pd.DataFrame, cols: list[tuple[str, str]]) -> Optional[pd.Seri
     plain = [row for _, row in rows.iterrows()
              if _PLAIN_CASH.match(label(row)) and not _NOT_PLAIN_CASH.search(label(row)) and _series(row, cols)]
     plain = [row for row in plain if label(row).lower().startswith("total")] or plain
+    above = dict(zip(rows.index[1:], rows["label"], strict=False))
+    if any(_RESTRICTED.search(str(above.get(row.name))) for row in plain):
+        return None     # the total includes restricted cash
     plain = [row for row in plain if str(row["concept"]) != _CASH_PART] or plain
     if plain:
         return plain[0] if len({tuple(_series(row, cols)) for row in plain}) == 1 else None
