@@ -36,6 +36,9 @@ to help a human judge the name.
 
 ### `/deep`
 
+- **Tell the user when a researched company changes.** One message when a name with a `/deep` record reports results, files an
+  important 8-K or falls sharply, with the brief's "what would prove it wrong". The user was told of it on 2027-01-02 and said that the
+  bot is fine for now. Ask again only with a reason. It is not a portfolio feature: it uses the research records, not holdings.
 - **Check the earnings-call summary sentence, not only its quote.** Each point's quote is
   verified against the transcript, but the sentence above it is not, so it can add a detail
   the quote does not support.
@@ -61,6 +64,9 @@ to help a human judge the name.
 
 ### Data and measurement
 
+- **Cheap and unpopular stocks.** Does a low price against sales or cash flow after a large fall beat similar stocks? It needs fundamentals on a
+  universe that keeps dead names, which the free price universe does not have. First read `value-weight` in the register: part
+  of this is the `value` leg.
 - **The FMP free quota is 250 requests a day,** about 20 names. It is kept for `/deep` and `/screen`, so
   the nightly capture and `/ideas` do not read FMP.
 - **The Alpha Vantage free quota is 25 calls a day for the whole account**, already shared

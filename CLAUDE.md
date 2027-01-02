@@ -91,7 +91,7 @@ this file are relative to `src/shortlist/`.
 
 | Before you touch… | Read |
 |---|---|
-| **Any work item**: is it settled or killed already? | `docs/audits/README.md`, the verdict register |
+| **Any idea or work item**, also before you propose it: is it settled, killed or built already? | `docs/audits/README.md`: run the search in How to use the register |
 | Scoring, gates, flags, sector abstention, optional legs | `docs/SCORING.md` |
 | A `config.yaml` knob | the comment above it |
 | Data layer, sources, merge (`shortlist-harness`) | `HARNESS.md`, `data/models.py`; the reasons are in `docs/design/STATEMENTS_MERGE.md` |
