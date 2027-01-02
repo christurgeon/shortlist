@@ -726,6 +726,103 @@ def test_diluted_eps_is_one_share_class(total, members, expected):
     assert _eps_classes(total, *members) == expected
 
 
+# docs/audits/2027-01-02-share-class-sums.md
+
+_IFRS_CLASS = "ifrs-full:ClassesOfShareCapitalAxis"
+
+
+def _per_share(profit, eps, shares, eps_classes=(), share_classes=(), ifrs=False):
+    """Each class: (label, dimension_member, values). Two years, newest first."""
+    years = ("2025-12-31 (FY)", "2024-12-31 (FY)")
+    eps_tag, shares_tag, axis = (("ifrs-full_DilutedEarningsLossPerShare", "ifrs-full_AdjustedWeightedAverageShares", _IFRS_CLASS) if ifrs else
+                                 ("us-gaap_EarningsPerShareDiluted", "us-gaap_WeightedAverageNumberOfDilutedSharesOutstanding", _CLASS))
+    def row(concept, label, values, member=None):
+        return {"standard_concept": None, "abstract": False, "concept": concept, "label": label, "level": 4, "dimension": member is not None,
+                "dimension_axis": axis if member else None, "dimension_member": member, **dict(zip(years, values, strict=True))}
+    rows = [row("us-gaap_NetIncomeLoss", "Net income", profit), row(eps_tag, "Diluted earnings per share", eps)]
+    rows += [row(eps_tag, name, v, member) for name, member, v in eps_classes]
+    rows += [row(shares_tag, "Weighted average diluted shares", shares)] if shares else []
+    rows += [row(shares_tag, name, v, member) for name, member, v in share_classes]
+    return extract_financials(pd.DataFrame(rows), pd.DataFrame(), pd.DataFrame(), shares_diluted=None)
+
+
+def test_eps_of_an_ifrs_filer_is_one_share_class():
+    """ITUB, ONON"""
+    classes = [("Ordinary shares", "ifrs-full_OrdinarySharesMember", [4.01, 3.68]), ("Preferred", "ifrs-full_PreferenceSharesMember", [4.01, 3.68])]
+    assert _per_share([44857e6, 41085e6], [8.02, 7.36], None, classes, ifrs=True).diluted_eps == [4.01, 3.68]
+    classes = [("Class A shares", "onholdingag_ClassASharesMember", [0.61, 0.74]), ("Class B voting shares", "onholdingag_ClassBVotingSharesMember", [0.06, 0.07])]
+    assert _per_share([203.7e6, 242.3e6], [0.67, 0.81], None, classes, ifrs=True).diluted_eps == [0.61, 0.74]
+
+
+def test_eps_is_one_share_class_if_only_an_older_year_is_a_sum():
+    """AZUL"""
+    classes = [("Common stock", "azul_CommonSharesMember", [0.01, -26.32]), ("Preferred", "ifrs-full_PreferenceSharesMember", [0.5, -26.67])]
+    assert _per_share([124.9e6, -9151e6], [0.01, -52.99], None, classes, ifrs=True).diluted_eps == [0.01, -26.32]
+
+
+def test_a_share_count_is_never_the_eps():
+    """ABVX: the label of the share count has "diluted" and "per share", and its row comes first."""
+    rows = [("ifrs-full_ProfitLoss", "Net loss", [-336.1e6, -176.2e6]),
+            ("ifrs-full_AdjustedWeightedAverageShares", "Shares used for computing diluted loss per share", [69527315.0, 63046350.0]),
+            ("ifrs-full_DilutedEarningsLossPerShare", "Diluted loss per share", [-4.83, -2.8])]
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": None, "level": 2, "dimension": False,
+                           "2025-12-31 (FY)": a, "2024-12-31 (FY)": b} for c, name, (a, b) in rows])
+    assert extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).diluted_eps == [-4.83, -2.8]
+
+
+def test_the_opposite_sign_of_another_class_changes_nothing():
+    classes = [("Series B", "x_SeriesBMember", [-3.98, None]), ("Common stock", "us-gaap_CommonStockMember", [1.0, 2.0])]
+    assert _per_share([-209.84e6, 21.44e6], [3.98, 2.0], None, classes).diluted_eps == [3.98, 2.0]
+
+
+def test_eps_with_the_opposite_sign_of_the_common_stock_row():
+    """DMRA: the older year has the right sign."""
+    classes = [("Series B", "dmra_SeriesBMember", [-23816.0, None]), ("Common stock", "us-gaap_CommonStockMember", [-3.98, -18.53])]
+    assert _per_share([-209.84e6, -21.44e6], [3.98, -18.53], None, classes).diluted_eps == [-3.98, -18.53]
+
+
+_A, _B = ("Class A", "us-gaap_CommonClassAMember"), ("Class B", "us-gaap_CommonClassBMember")
+
+
+@pytest.mark.parametrize("profit, eps, shares, eps_classes, share_classes, expected", [
+    pytest.param([1193.5e6, -1346.8e6], [2.74, -3.23], [888.05e6, 832.94e6], [],
+                 [("Ordinary", "us-gaap_CommonStockMember", [444.03e6, 416.47e6]), ("ADS", "dei_AdrMember", [444.03e6, 416.47e6])],
+                 [444.03e6, 416.47e6], id="BILI: the same shares twice"),
+    pytest.param([570.58e6, 633.1e6], [6.81, 6.99], [93.96e6, 100.7e6], [],
+                 [("Common", "coke_CommonClassUndefinedMember", [83.81e6, 90.52e6]), (*_B, [10.15e6, 10.18e6])], [83.81e6, 90.52e6],
+                 id="COKE: one class holds the other"),
+    pytest.param([169e6, 88e6], [1.43, 0.75], [35e6, 35e6], [], [(*_A, [35e6, 35e6]), ("Class C", "us-gaap_CommonClassCMember", [84e6, 83e6])],
+                 [119e6, 118e6], id="CWEN: one class only"),
+    pytest.param([132.9e6, -114.6e6], [0.54, -0.88], [261.67e6, 201.23e6], [(*_A, [0.54, -0.88]), (*_B, [0.0, 0.0])],
+                 [(*_A, [245.06e6, 130.72e6]), (*_B, [16.61e6, 70.52e6])], [261.67e6, 201.23e6], id="CRGY: partnership units"),
+    pytest.param([49e6, 17e6], [0.37, 0.1], [346.97e6, 346.0e6], [], [(*_A, [346.97e6, 346.0e6]), (*_B, [251e6, 251e6])],
+                 [346.97e6, 346.0e6], id="HGTY: nothing agrees"),
+    pytest.param([100e6, 90e6], [1.0, 0.9], [300e6, 300e6], [], [(*_A, [100e6, 100e6]), (*_B, [101e6, 101e6])], [300e6, 300e6],
+                 id="two counts agree"),
+    pytest.param([4.6e6, 4.55e6], [0.05, 0.05], [100e6, 100e6], [], [(*_A, [92e6, 91e6]), (*_B, [8e6, 9e6])], [100e6, 100e6],
+                 id="an EPS of some cents is not exact"),
+    pytest.param([100e6, 90e6], [1.0, 0.9], [102.9e6, 102.9e6], [], [(*_A, [100e6, 100e6]), (*_B, [2.9e6, 2.9e6])], [102.9e6, 102.9e6],
+                 id="the present count agrees within 3%"),
+    pytest.param([100e6, 90e6], [1.0, 0.9], [300e6, 300e6], [], [(*_A, [104e6, 104e6]), (*_B, [196e6, 196e6])], [300e6, 300e6],
+                 id="a class count that is 4% away"),
+    pytest.param([100e6, 90e6], [1.0, 0.9], [300e6, 300e6], [], [(*_A, [100e6, 120e6]), (*_B, [200e6, 200e6])], [300e6, 300e6],
+                 id="only the newest year agrees"),
+])
+def test_diluted_shares_agree_with_profit_and_eps(profit, eps, shares, eps_classes, share_classes, expected):
+    assert _per_share(profit, eps, shares, eps_classes, share_classes).diluted_shares == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("profit, eps, expected", [
+    pytest.param([1091.49e6, 217.57e6], [5457000.0, 1088000.0], [], id="PICS: an unclear unit"),
+    pytest.param([100e6, 90e6], [5.0, 90000.0], [], id="one year is enough"),
+    pytest.param([5e6, 4e6], [999.0, 800.0], [999.0, 800.0], id="few shares with an EPS below 1,000"),
+    pytest.param([12e6, 11e6], [1000.0, 1000.0], [1000.0, 1000.0], id="12,000 shares"),
+    pytest.param([66968e6, 88995e6], [46564.0, 61900.0], [46564.0, 61900.0], id="BRK-A"),
+])
+def test_an_amount_that_is_no_eps_stays_missing(profit, eps, expected):
+    assert _per_share(profit, eps, None).diluted_eps == expected
+
+
 def test_a_sum_on_another_axis_is_a_real_total():
     parts = [("As Originally Reported", "srt_ScenarioPreviouslyReportedMember", [8.26, 9.82]),
              ("Effect Of Change", "srt_RestatementAdjustmentMember", [-0.98, 0.79])]
