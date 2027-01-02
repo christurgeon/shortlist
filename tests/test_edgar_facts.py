@@ -495,6 +495,42 @@ def test_net_interest_income_is_not_a_cost(rows, expected):
     assert _net_interest(*rows) == expected
 
 
+# docs/audits/2027-01-02-net-income-missing.md. Rows from real annual reports, in millions.
+
+_TOTAL = "ifrs-full_ProfitLoss"
+_MINORITY = "ifrs-full_ProfitLossAttributableToNoncontrollingInterests"
+_CONTINUING = "us-gaap_IncomeLossFromContinuingOperations"
+
+
+def _profit(*rows):
+    """rows: (label, concept, preferred_sign, [v_newest, v_prior])"""
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": None, "level": 2, "dimension": False, "preferred_sign": sign,
+                           "2025-12-31 (FY)": v[0], "2024-12-31 (FY)": v[1]} for name, c, sign, v in rows])
+    return extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).net_income
+
+
+@pytest.mark.parametrize("rows, expected", [
+    pytest.param([("Net profit", _TOTAL, 1.0, [102434.0, 100988.0])], [102434.0, 100988.0], id="NVO"),
+    pytest.param([("Profit of the period", _TOTAL, 1.0, [8477.0, 7416.0]),
+                  ("Non-controlling interest", "ifrs-full_ProfitLossFromContinuingOperationsAttributableToNoncontrollingInterests", 1.0,
+                   [1640.0, 1561.0])], [6837.0, 5855.0], id="BUD"),
+    pytest.param([("Net profit / (loss)", _TOTAL, 1.0, [7797.0, 5146.0]), ("Non-controlling", _MINORITY, -1.0, [-30.0, -60.0])],
+                 [7767.0, 5086.0], id="a deduction on the page"),
+    pytest.param([("Net profit", _TOTAL, 1.0, [100.0, 90.0]), ("Non-controlling", _MINORITY, 1.0, [5.0, None])], [], id="a blank minority year"),
+    pytest.param([("Net income", _TOTAL, 1.0, [17112.0, 20538.0]),
+                  ("Available to common", "td_ProfitLossAttributableToOrdinaryEquityHoldersAndNoncontrollingInterests", 1.0, [16492.0, 19973.0])],
+                 [17112.0, 20538.0], id="TD: not a minority row"),
+    pytest.param([("Net income (loss)", _CONTINUING, 1.0, [17.5, -79.8])], [17.5, -79.8], id="CMP"),
+    pytest.param([("Net income from continuing operations", _CONTINUING, 1.0, [17.5, -79.8])], [], id="the label names a part"),
+    pytest.param([("Net income", _CONTINUING, 1.0, [17.5, -79.8]),
+                  ("Discontinued", "us-gaap_IncomeLossFromDiscontinuedOperationsNetOfTax", 1.0, [3.0, 2.0])], [], id="a discontinued part"),
+    pytest.param([("Net profit", _TOTAL, 1.0, [100.0, 90.0]), ("Net income", "us-gaap_NetIncomeLoss", 1.0, [95.0, 86.0])], [95.0, 86.0],
+                 id="the usual tag comes first"),
+])
+def test_net_income_without_the_usual_tag(rows, expected):
+    assert _profit(*rows) == expected
+
+
 # --- revenue of a bank -------------------------------------------------------------------
 # docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, HBNC, KEY, PNC and PKG rows are from real 10-K filings.
 
