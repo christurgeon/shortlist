@@ -13,6 +13,7 @@ from shortlist.data.models import Fundamentals, GovContracts, Price, Profile, St
 from shortlist.data.sources.edgar import EdgarSource, statement_currency
 from shortlist.data.sources.fmp import _statements
 from shortlist.bot.report.viewmodel import _implied_growth
+from shortlist.models import StockMetrics
 from shortlist.research import expectations, prompt, reverse_dcf, trade_plan
 from shortlist.research.cachekey import context_digest
 from shortlist.research.capital_allocation import _after_pay_growth_line, section
@@ -62,6 +63,14 @@ def test_dollar_and_unknown_statements_keep_their_ratios(currency):
 def test_a_ratio_of_the_vendor_stays():
     m = snapshot_to_metrics(_snapshot("DKK", pe_ttm=11.0, fcf_yield=0.05))
     assert (m.pe_ttm, m.fcf_yield) == (11.0, 0.05)
+
+
+def test_a_difference_of_currency_is_not_a_share_split():
+    def split(currency):
+        snap = _snapshot(currency, eps_last_year=23.03 / 8)
+        snap.statements.diluted_shares = [176.6e9 / 39.7 / 8] * 2
+        return snapshot_to_metrics(snap).share_split
+    assert split("USD") == 8.0 and split("DKK") is None
 
 
 # --- the source ---
@@ -194,7 +203,7 @@ def test_the_series_in_the_prompt_names_the_currency():
 
 
 def test_a_brief_from_before_the_currency_was_known_is_not_used_again():
-    metrics = _card("USD").metrics
+    metrics = StockMetrics(ticker="NVO")
     digest = lambda m: context_digest(SimpleNamespace(metrics=m), None, {})    # noqa: E731
     assert digest(metrics) != digest(dataclasses.replace(metrics, foreign_currency="DKK"))
 

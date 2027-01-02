@@ -47,3 +47,44 @@ Set before any sample. `value_diff.py` does not read the currency, so the check 
 Two readers get only text from the annual report. At least 90% must be correct (both readers agree with us), and no company that reports in dollars may get another
 currency. The author had already seen the currency list; the readers had not.
 
+## Old and new values
+
+`value_diff.py` does not read the currency: no extracted value changes. Live results for the same companies with the code before and after this change:
+
+| Company | Composite | Value | Flag that stops |
+|---|---|---|---|
+| NVO | 83.8 to 77.6 | 100 to missing | falling_knife |
+| KT | 66.1 to 53.1 | 100 to missing | value_trap |
+| HMC | 56.7 to 43.3 | 100 to missing | value_trap |
+| DRD | 74.4 to 71.6 | 83.4 to missing | |
+| SPOT | 44.5 to 50.2 | 26.1 to missing | |
+| BABA, MUFG, ITUB | no change | no change | |
+
+Both flags need a value score, and that score was false. RDY and TLK now give no EDGAR statements. In `/deep`, a BUY on a foreign company without a computed trade plan becomes HOLD, as the existing rule
+says for a missing plan. No leg, weight or band changes, so no pre-registered test is necessary.
+
+## Independent check
+
+Two readers took the currency from text of the annual reports. **Both agree with 48 of 50 (96%, limit 90%), and no company that reports in dollars got another currency.** The two others:
+
+- RDY: both readers say INR. The code gives no currency on purpose, because the newest year is partly in dollars.
+- BVN: the text did not let one reader decide. The other agrees (USD).
+
+CP was read from an old report (2014), because its newest annual reports are of Form 10-K. The readers were AI agents.
+
+## Code review
+
+"Ship after fixes". All corrected, and 20 of 20 deliberate breaks make a test fail:
+
+- No test covered the line that carries the currency from the filing, nor most consumers.
+- The printed note and the FMP note still gave a false reason, and the advice to run again was lost.
+- The merge could drop a currency that only the second source knows.
+- A change of currency between years was not seen, and the unit had to be lower case.
+
+## Limits
+
+- No exchange rate: the price ratios of these companies are missing, not converted.
+- One vendor ratio can still set the value score alone. We did not check how the vendor converts.
+- A filing whose units cannot be read counts as dollars, with a line in the log.
+- A share that stands for several ordinary shares still gives a wrong P/E for a company that reports in dollars.
+- The list of 76 companies comes from IFRS filers and a search by currency for US GAAP filers. Others can exist; the rule does not use the list.
