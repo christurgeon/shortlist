@@ -43,7 +43,8 @@ delisted, with figures as first reported and dated by filing.
 1. The composite: rank IC, and how often the top names beat SPY over 6 months.
 2. Each sub-score, and the weights that are not proven (`risk`, `moat`, `momentum`).
 3. Sector-relative scoring against the absolute bands.
-4. Insider purchases only (Sharadar has insider trades from 2008). SEC data can test this free for survivors.
+4. Insider purchases only, before 2016 (Sharadar has insider trades from 2008). From 2017 they did not help:
+   `docs/audits/2027-01-02-insider-cluster-verdict.md`.
 5. The gates: do the names that they remove do worse?
 6. Free cash flow yield after stock-based compensation against the plain yield (paired rank IC). Do not test it on
    lists of survivors: they leave out failed companies that paid heavily in stock.
