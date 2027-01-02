@@ -16,7 +16,7 @@ Count: 2 and 9 of 1,127 saved filings.
 
 1. `_row_diluted_shares` accepts only a row whose concept contains `WeightedAverage`. A row without a concept keeps the label rule. If no other row exists, the value is missing, and the fallback can fill it.
 2. Shares in the wrong unit are multiplied by 1,000 or 1,000,000 only if net income / diluted EPS is between half and
-   twice the result in every year for which it is positive, there is at least one such year, and the newest count is below one million. In all other cases the value does not change. The same step
+   twice the result in every year for which it is positive, and there is at least one such year. In all other cases the value does not change. The same step
    runs after the fallback.
 
 Must stay as they are: small companies with few real shares, counts where net income / EPS does not agree (two share classes: CWEN, GRDN, BILI), and all
@@ -45,3 +45,33 @@ Set before the sample: all changed companies (11 expected: 9 with a new unit, 2 
 than before. The newest year must be within 1% of the value of both readers. For the two that become missing, both readers must say that the old value is
 not a share count. The author and the reviewer had already seen these rows; the readers had not.
 
+## Old and new values
+
+`scripts/value_diff.py diff`, 1,127 companies, `8f1bc6b` against this change. Only `diluted_shares` changes, for 11 companies.
+
+- **9 higher, a new unit:** MCD times 1,000,000; CYTK NN NVMI ONDS QUBT RGEN SWBI TEM times 1,000.
+- **2 gone, the old value was profit per share:** CBU, JBS. In production the SEC fallback can fill CBU (52.8 million on 2027-01-02). JBS uses IFRS tags, so it stays
+  missing.
+
+`share_count_cagr` changes only for CBU and JBS. The false growth of 27% a year of CBU is gone.
+
+## Independent check
+
+Two readers worked out the share count for all 11 from the income statement only, without our values. **Both agree with all 9 new values, and both say that CBU and JBS
+print no share count (limit: 90%).** The readers were AI agents.
+
+## Code review
+
+No wrong value. Findings:
+
+- No test protected the scaling after the fallback, the factor of two, and a year with opposite signs. **Corrected.**
+- The limit of one million was not needed, and it would miss a large filer that tags thousands. **Removed.** The same 11 companies change without it.
+- Three docstrings and a test comment were not true any more. **Corrected.**
+- `shortlist-gaps` does not report a missing share count, because it runs before the fallback. **Not corrected:** see Limits.
+
+## Limits
+
+- BTDR is in thousands and stays so, because it has no net income here.
+- A missing share count does not appear in `shortlist-gaps`.
+- **The backtest extractor is not corrected.** In 26 of 265 cached company files, `_xbrl_facts.py` mixes units between years, so its `share_count_cagr` is wrong (NVDA +80% a
+  year). The verdict on the `share_count` axis rests on that data. See `TODO.md`.

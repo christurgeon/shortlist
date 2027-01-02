@@ -4,9 +4,8 @@ Dependency-isolated leaf (sibling of _form4.py). Imports pandas but not edgar/ht
 so it is unit-testable with synthetic DataFrames.
 
 UNITS: values pass through verbatim. edgartools returns absolute USD for most
-issuers but not all: some filers present diluted_shares in millions. No scaling is
-applied here or downstream, so a per-issuer scale drift passes through uncaught
-(docs/audits/2026-07-31-edgar-concept-match.md).
+issuers but not all, and a per-issuer scale drift passes through uncaught
+(docs/audits/2026-07-31-edgar-concept-match.md). Exception: `absolute_shares` corrects diluted_shares.
 All series are newest-first, matching the Statements convention."""
 from __future__ import annotations
 
@@ -322,7 +321,8 @@ def _row_diluted_shares(df: pd.DataFrame) -> Optional[pd.Series]:
     Requires the plural "shares". Do not exclude "per share": that would drop
     legitimate "shares used in computing ... per share" count rows. Returns the first
     canonical (weighted / used in computation / outstanding) row, else the first
-    diluted-shares row seen. A concept that is not a weighted average is an amount per share or an amount of money."""
+    diluted-shares row seen. A concept without "WeightedAverage" is not accepted: it is mostly an
+    amount per share or an amount of money."""
     if "label" not in df.columns:
         return None
     fallback = None
@@ -875,8 +875,6 @@ def extract_financials(
 def absolute_shares(shares: list[float], net_income: list[float], eps: list[float]) -> list[float]:
     """`shares` times 1,000 or 1,000,000 when the filer tagged them in that unit, else unchanged. Net income / EPS must
     show the same unit in every year where it is positive."""
-    if not shares or not 0 < shares[0] < 1e6:
-        return shares
     implied = [(n, ni / e) for n, ni, e in zip(shares, net_income, eps, strict=False) if e and ni / e > 0]
     for unit in (1e3, 1e6):
         if implied and all(0.5 < n * unit / count < 2 for n, count in implied):

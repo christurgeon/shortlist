@@ -305,6 +305,20 @@ def test_fallback_fires_and_populates_diluted_shares(monkeypatch):
     assert snap.statements.net_income == [10.0, 9.0, 8.0]
 
 
+def test_fallback_count_in_thousands_is_corrected(monkeypatch):
+    src = EdgarSource.__new__(EdgarSource)
+    src.name = "edgar"
+    payload = _payload([_row("2025-12-31", 6_667.0), _row("2024-12-31", 6_429.0), _row("2023-12-31", 6_154.0)])
+    monkeypatch.setattr(EdgarSource, "_fetch_diluted_shares_concept", lambda self, ticker, *a, **kw: payload)
+    income = _income_no_share_row()
+    income.loc[income["concept"] == "us-gaap_NetIncomeLoss", _FY] *= 1e6
+
+    snap = src._build_financials_snapshot("HON", _FakeFinancials(income))
+
+    assert snap.statements is not None
+    assert snap.statements.diluted_shares == [6_667_000.0, 6_429_000.0, 6_154_000.0]
+
+
 def _concept_payload_partial_spine():
     """Covers only 2 of the 3 spine years (2023-12-31 is deliberately absent). A
     WELL-FORMED payload -- no exception anywhere in the seam or the aggregator --

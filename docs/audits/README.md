@@ -146,6 +146,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **capex-rows** — capital spending is the sum of the property rows, and only when the investing section adds up
   to its printed total (2026-12-30). One row by tag was silently wrong for 42 of 1,085 companies. A large unclear
   row gives no FCF. Reopen: a filer with a wrong number and a matching total. → `2026-12-30-capex-rows.md`
+- **share-count** — the diluted share count was profit per share for 2 companies and in thousands or millions for 9 (2027-01-02). Both readers agree with
+  all 11. The backtest still mixes units. → `2027-01-02-share-count.md`
 - **bank-revenue-missing** — the same sum fills 37 banks that had no revenue (2027-01-02). Both readers agree with all 37. HBNC stays empty,
   because its sum is negative. → `2027-01-02-bank-revenue-missing.md`
 - **bank-revenue** — revenue of 34 banks was one fee row; it is now net interest income plus noninterest income (2026-12-31). Both readers agree
@@ -249,6 +251,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2027-01-02 | `2027-01-02-share-count.md` — share count read from a per-share row (CBU), or in the wrong unit (MCD) | verdict |
 | 2027-01-02 | `2027-01-02-bank-revenue-missing.md` — revenue for 37 banks that had none | verdict |
 | 2026-12-31 | `2026-12-31-bank-revenue.md` — bank revenue read from one fee row (VLY 124.7 for 2,025.8) | verdict |
 | 2026-12-31 | `2026-12-31-cash-rows.md` — cash read from securities or a part (CVX 4 for 6,293) | verdict |

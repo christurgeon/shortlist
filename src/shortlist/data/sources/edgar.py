@@ -298,8 +298,8 @@ class EdgarSource(Source):
     def _build_financials_snapshot(
         self, ticker: str, fin: Any, errors: Optional[list[str]] = None,
     ) -> TickerSnapshot:
-        """Map an edgartools Financials onto a Statements-only snapshot. No scaling is
-        applied. Pure given `fin`, except that it fires the companyconcept diluted-share
+        """Map an edgartools Financials onto a Statements-only snapshot. Only the
+        share count is scaled. Pure given `fin`, except that it fires the companyconcept diluted-share
         fallback (a network seam) when the statement view has no share-count row
         (docs/design/PLAN_EDGAR_ROOT_CAUSE_B.md). When `errors` is given, a fallback
         failure is appended to it; a filer that does not report the tag appends nothing."""
