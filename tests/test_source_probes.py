@@ -1,4 +1,5 @@
 """The daily tests of the sources that the capture does not read: faults, switches and alerts."""
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -58,6 +59,18 @@ def test_results_without_the_known_fields_are_found(monkeypatch):
     answer([{**row, "epsEstimate": None}])
     with pytest.raises(sp.Changed):
         sp._results({})
+
+
+def test_the_holidays_without_results_are_not_a_fault(monkeypatch):
+    row = {"symbol": "A", "epsActual": 1, "epsEstimate": 1, "revenueActual": 9e9, "revenueEstimate": 9e9}
+    real = leads.results
+
+    def answer(url, params, headers):
+        last = "2026-12-21"
+        return {"earningsCalendar": [{**row, "date": last}] if params["from"] <= last <= params["to"] else []}
+    monkeypatch.setattr(leads, "results", lambda day, cfg: real(day, cfg, get=answer))
+    monkeypatch.setattr(sp, "utc_today", lambda: date(2027, 1, 5))
+    sp._results({})
 
 
 def test_a_report_with_a_missing_section_is_found(monkeypatch):
