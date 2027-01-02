@@ -204,7 +204,7 @@ def test_the_series_in_the_prompt_names_the_currency():
 
 def test_a_brief_from_before_the_currency_was_known_is_not_used_again():
     metrics = StockMetrics(ticker="NVO")
-    digest = lambda m: context_digest(SimpleNamespace(metrics=m), None, {})    # noqa: E731
+    digest = lambda m: context_digest(SimpleNamespace(metrics=m, value=66.7), None, {})    # noqa: E731
     assert digest(metrics) != digest(dataclasses.replace(metrics, foreign_currency="DKK"))
 
 
