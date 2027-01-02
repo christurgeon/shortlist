@@ -69,8 +69,9 @@ _CORE_DEBT_RE = re.compile(r"debt|long[- ]term (?:borrowing|obligation)", re.I)
 _CONTRACTUAL_RE = re.compile(r"contractual obligation", re.I)
 
 _EXCLUDE_RE = re.compile(
-    r"investment|marketable securit|available[- ]for[- ]sale|debt securit"
-    r"|securities borrowed", re.I)
+    r"investment|marketable securit|available[- ]for[- ]sale|securities borrowed"
+    # A bank's holdings, but not the company's own debt (MET: `Subordinated Debt Securities`).
+    r"|(?<!subordinated )(?<!convertible )(?<!junior )(?<!senior )debt securit(?!ies (?:issued|in issue))", re.I)
 
 # 10-K only, so there is no `max_chars_10q`: the annual segment note is the backbone,
 # and a 10-Q segment note is a quarterly subset of it.
@@ -192,11 +193,23 @@ def select_exposures(notes_index: Any) -> list:
     return _select(notes_index, EXPOSURE)
 
 
-class _BlockTables:
-    """A note's child statement whose HTML holds each `<table>` in its own `<div>`.
+def _wrap_bare_tables(html: str) -> str:
+    import lxml.html
+    root = lxml.html.fromstring(f"<section>{html}</section>")
+    for table in root.xpath(".//table[not(ancestor::div or ancestor::p or ancestor::table)]"):
+        block = lxml.html.Element("div")
+        block.tail, table.tail = table.tail, None
+        table.getparent().replace(table, block)
+        block.append(table)
+    return (root.text or "") + "".join(lxml.html.tostring(c, encoding="unicode") for c in root)
 
-    edgartools replaces a table with a bare text marker, and its text pass drops a marker
-    that is not inside a block element. The table then disappears without an error."""
+
+class _BlockTables:
+    """A note's child statement whose HTML holds each bare `<table>` in its own `<div>`.
+
+    edgartools replaces a table with a text marker, and its text pass drops a marker that is
+    not inside a block element. The table then disappears without an error. A table that is
+    in a block already stays as it is: a second block makes edgartools print it twice."""
 
     def __init__(self, statement: Any):
         self._statement = statement
@@ -206,10 +219,7 @@ class _BlockTables:
 
     def text(self, raw_html: bool = False) -> Any:
         out = self._statement.text(raw_html=raw_html)
-        if not raw_html or not out:
-            return out
-        out = re.sub(r"<table\b", "<div><table", out, flags=re.I)
-        return re.sub(r"</table\s*>", "</table></div>", out, flags=re.I)
+        return _wrap_bare_tables(out) if raw_html and out else out
 
 
 def _markdown(note: Any) -> str:

@@ -69,6 +69,8 @@ def _titles(selected):
     "LOANS PAYABLE AND OTHER FINANCIAL LIABILITIES",  # MELI
     "BANK LINE OF CREDIT",                     # POWI
     "Contractual Obligations and Commitments",  # BSX
+    "Subordinated Debt Securities",            # MET
+    "Debt Securities Issued",
 ])
 def test_select_matches_every_measured_debt_note_title(title):
     assert _titles(select(_Notes([_Note(title)]))) == [title]
@@ -403,11 +405,14 @@ def _edgar_note(html):
     _LADDER_HTML,                                          # IONQ, ASTS: a bare table
     _LADDER_HTML.replace("table", "TABLE"),
     f"<div>{_LADDER_HTML}</div>",
+    _LADDER_HTML.replace("<p>", "<div>").replace("</p>", "</div>"),
+    "<div>" + _LADDER_HTML.replace("<p>", "").replace("</p>", "") + "</div>",    # F: text and table share a block
 ])
 def test_extract_keeps_a_table_between_paragraphs(html):
     text, _ = extract(_edgar_note(html), 16000)
-    for figure in ("8,557", "8,425", "2,306"):
-        assert text.count(figure) >= 1
+    assert "8,557" in text
+    for figure in ("8,425", "2,306"):       # edgartools repeats the first `$` figure inside its row
+        assert text.count(figure) == 1
     assert text.index("Future principal payments") < text.index("8,557")
     assert "<" not in text
 

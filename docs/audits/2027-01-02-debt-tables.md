@@ -47,8 +47,27 @@ No debt note was last. BANF lost its segment note.
 **Selection.** The new title patterns add six notes in the fair and named 10-Ks (BSX, IPAR, MELI, POWI, TGTX, USNA). All
 are about the company's own borrowing. Four asset or repurchase notes were removed (EWSB and C, 10-K and 10-Q).
 
-**Prompt size.** Over the 50 named and fair stocks the mean is +1,381 characters per stock (debt +1,079, exposure
-+302), and the median is 0. The largest is BSX, +23,385. The budgets did not change.
+**Prompt size.** Over the 50 named and fair 10-Ks the mean is +781 characters in the final version. The largest stock is BSX, about +23,000. The budgets
+did not change.
+
+## Independent review
+
+A second reviewer used 32 other companies (the saved set of 36 also holds ABT, GNTX, IART and KEYS) and found two faults in the first version:
+
+- **Repeated tables.** It put each table in its own block, also a table that was in a block already. edgartools then printed it twice, and the
+  repeats used the budget (F lost its credit-line dates). Now only a bare table gets a block.
+- **MET lost `Subordinated Debt Securities`,** its own debt, to the new `debt securit` exclusion. That exclusion now leaves the company's own debt.
+
+All saved filings, measured again after both corrections. "Repeated" is the characters of number rows that occur again:
+
+| 10-K filings | With a ladder | Live before | First version | Final | Repeated: before, first, final |
+|---|---|---|---|---|---|
+| Named and fair, 50 | 31 | 24 | 29 | 29 | 37,064, 46,056, 34,396 |
+| Fresh, 17 | 9 | 6 | 9 | 9 | 11,813, 15,628, 12,108 |
+| Review, 36 | 31 | 21 | 26 | 27 | 34,646, 62,929, 36,984 |
+
+The script finds ladders more freely here than the checked list above, so the counts differ. No ladder is lost in a 10-K or a 10-Q. The reviewer compared 33
+new tables with the filings: 238 year and value matches, and no wrong year. ALL, SO and AMT print ladders that are still missed.
 
 ## Rejected
 
@@ -62,5 +81,5 @@ are about the company's own borrowing. Four asset or repurchase notes were remov
 - A script found the ladder tables, and one reader checked its list. It can miss a ladder in an unusual sentence.
 - The measurement replays saved notes offline. Four live fetches gave the same text (BSX, ASTS, IONQ, C).
 - No live `/deep` run was made. That the model now states the coverage is not measured.
-- The correction also keeps more tables in exposure notes. Their budget is fixed, so at ABT, GNTX, IART and KEYS a longer
-  segment or revenue table means that more of the revenue text is cut.
+- The correction also keeps more tables in exposure notes, and their budget is fixed, so some later text can be cut.
+- edgartools leaves a few repaired tables incomplete: SPG has two rows with blank values, and BYND lacks two columns.
