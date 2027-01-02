@@ -255,6 +255,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2027-01-02 | `2027-01-02-insider-cluster-prereg.md` — do stocks that two or more insiders buy beat similar stocks and SPY over 6 months? SEC Form 4 purchases on the price universe that keeps dead names, one run | pre-registration |
 | 2027-01-02 | `2027-01-02-interest-income.md` — net interest income read as a cost (GME), and parts for totals (WFC) | verdict |
 | 2027-01-02 | `2027-01-02-interest-expense.md` — interest read from a one-time loss on debt (CCK 15 for 398) | verdict |
 | 2027-01-02 | `2027-01-02-share-count.md` — share count read from a per-share row (CBU), or in the wrong unit (MCD) | verdict |
