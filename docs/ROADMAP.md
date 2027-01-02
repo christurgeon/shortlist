@@ -36,6 +36,10 @@ to help a human judge the name.
 
 ### `/deep`
 
+- **Warn when cash does not cover the debt due in 12 months.** The prompt asks for a red flag when coverage is "genuinely thin", but gives no
+  number. SPG had 0.84x before undrawn credit (2026-12-29), and only the deep part of the report said it. Define the limit at 1.0x, and show
+  it under Warnings. Of 62 recent briefs, 47 state the coverage and nearly all are comfortable, so a line in each report would be noise. The
+  prompt change regenerates each brief and needs the measurement in `arithmetic-clause`, so do it together with another prompt change.
 - **Tell the user when a researched company changes.** One message when a name with a `/deep` record reports results, files an
   important 8-K or falls sharply, with the brief's "what would prove it wrong". The user was told of it on 2027-01-02 and said that the
   bot is fine for now. Ask again only with a reason. It is not a portfolio feature: it uses the research records, not holdings.
