@@ -554,6 +554,69 @@ def test_a_breakdown_row_is_not_the_net_income():
     assert extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).net_income == [233.2, 270.7]
 
 
+# docs/audits/2027-01-02-net-income-wrong-row.md. Rows from real annual reports.
+
+def _signed(rows, cash_profit=None, cash_tag="us-gaap_ProfitLoss"):
+    """rows: (label, concept, bucket, dimension, preferred_sign, [v_newest, v_prior])"""
+    dates = ("2025-12-31 (FY)", "2024-12-31 (FY)")
+    def frame(items):
+        return pd.DataFrame([{"concept": c, "label": name, "standard_concept": b, "level": 2, "dimension": d, "preferred_sign": sign,
+                              **dict(zip(dates, v, strict=True))} for name, c, b, d, sign, v in items])
+    cash = [] if cash_profit is None else [("Net loss", cash_tag, None, False, 1.0, cash_profit)]
+    return extract_financials(frame(rows), frame(cash), pd.DataFrame(), shares_diluted=None)
+
+
+_PARENT = "ifrs-full_ProfitLossAttributableToOwnersOfParent"
+_PPTA = [("OPERATING LOSS", "us-gaap_OperatingIncomeLoss", "OperatingIncomeLoss", False, -1.0, [127.96e6, 52.13e6]),
+         ("General and administration", "us-gaap_GeneralAndAdministrativeExpense", None, False, 1.0, [6.5e6, 5.19e6]),
+         ("NET LOSS", "us-gaap_NetIncomeLoss", "NetIncome", False, -1.0, [100.39e6, 14.48e6]),
+         ("NET LOSS PER SHARE, DILUTED", "us-gaap_EarningsPerShareDiluted", None, False, -1.0, [1.08, 0.22])]
+
+
+def test_a_loss_stored_as_a_positive_number():
+    fin = _signed(_PPTA, [-100.39e6, -14.48e6])
+    assert (fin.net_income, fin.operating_income, fin.diluted_eps) == ([-100.39e6, -14.48e6], [-127.96e6, -52.13e6], [-1.08, -0.22])
+
+
+@pytest.mark.parametrize("cash_profit", [pytest.param([100.39e6, 14.48e6], id="the cash flow agrees"), pytest.param(None, id="no cash flow row")])
+def test_the_mark_alone_does_not_turn_the_sign(cash_profit):
+    assert _signed(_PPTA, cash_profit).net_income == [100.39e6, 14.48e6]
+
+
+def test_a_wrong_sign_in_the_cash_flow_does_not_turn_the_profit():
+    """TGTX: the income statement has no mark."""
+    rows = [("Net income", "us-gaap_NetIncomeLoss", "NetIncome", False, 1.0, [447.18, 23.38])]
+    assert _signed(rows, [-447.18, -23.38]).net_income == [447.18, 23.38]
+
+
+@pytest.mark.parametrize("rows, expected", [
+    pytest.param([("Income before income taxes", "us-gaap_IncomeLossAttributableToParent", "NetIncome", False, 1.0, [88.57, 92.87]),
+                  ("Net income attributable to REX", "us-gaap_NetIncomeLossAvailableToCommonStockholdersBasic", None, False, 1.0, [82.95, 58.17])],
+                 [82.95, 58.17], id="REX"),
+    pytest.param([("Before taxes", "us-gaap_IncomeLossAttributableToParent", "NetIncome", False, 1.0, [146.67, 118.52]),
+                  ("Net increase", "us-gaap_ProfitLoss", "ProfitLoss", False, 1.0, [135.6, 115.6])], [135.6, 115.6], id="TRIN"),
+    pytest.param([("Profit (loss)", _TOTAL, "ProfitLoss", False, 1.0, [6814.0, 4481.0]), ("Minority", _MINORITY, None, False, 1.0, [208.0, 139.0]),
+                  ("Parent", _PARENT, "NetIncome", False, 1.0, [14044.0, 9986.0]), ("Deutsche Bank AG", _PARENT, "NetIncome", True, 1.0, [7438.0, 5644.0])],
+                 [6606.0, 4342.0], id="DB: a breakdown row was added"),
+    pytest.param([("Profit (loss)", _TOTAL, "ProfitLoss", False, 1.0, [100.0, 90.0]), ("Minority", _MINORITY, None, False, 1.0, [5.0, 4.0]),
+                  ("Parent", _PARENT, "NetIncome", False, 1.0, [90.0, 80.0]), ("A segment", _PARENT, "NetIncome", True, 1.0, [40.0, 30.0])],
+                 [90.0, 80.0], id="another difference keeps the printed row"),
+])
+def test_net_income_from_the_right_row(rows, expected):
+    assert _signed(rows).net_income == expected
+
+
+@pytest.mark.parametrize("eps, profit, shares, expected", [
+    pytest.param([0.26], [-42.9], [165.0], [-0.26], id="SLSR"),
+    pytest.param([-0.24], [496.0], [230.0], [-0.24], id="LYV: preferred dividends"),
+    pytest.param([0.26], [42.9], [165.0], [0.26], id="the signs agree"),
+    pytest.param([0.26, 0.2], [-42.9], [165.0], [0.26, 0.2], id="years that do not match"),
+])
+def test_eps_takes_the_sign_of_the_profit(eps, profit, shares, expected):
+    from shortlist.providers._edgar_facts import _eps_with_sign_of_profit
+    assert _eps_with_sign_of_profit(eps, profit, shares) == expected
+
+
 # --- revenue of a bank -------------------------------------------------------------------
 # docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, HBNC, KEY, PNC and PKG rows are from real 10-K filings.
 
