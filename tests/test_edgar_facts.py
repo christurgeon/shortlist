@@ -406,6 +406,44 @@ def test_diluted_shares_is_a_count_in_shares(rows, expected):
     assert _shares(*rows) == pytest.approx(expected)
 
 
+# --- interest expense --------------------------------------------------------------------
+# docs/audits/2027-01-02-interest-expense.md. The rows with a ticker are from real 10-K filings, in $M.
+
+_LOSS = "us-gaap_GainsLossesOnExtinguishmentOfDebt"
+_INTEREST = "InterestExpense"
+
+
+def _interest(*rows):
+    """rows: (label, concept, standard_concept, [v_newest, v_prior])"""
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": bucket, "level": 3, "dimension": name == "Segment interest expense",
+                           "2025-12-31 (FY)": v[0], "2024-12-31 (FY)": v[1]} for name, c, bucket, v in rows])
+    return extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).interest_expense
+
+
+@pytest.mark.parametrize("rows, expected", [
+    pytest.param([("Loss from early extinguishments of debt", _LOSS, _INTEREST, [15.0, 1.0]),
+                  ("Interest expense", "us-gaap_InterestExpenseNonoperating", _INTEREST, [398.0, 452.0])], [398.0, 452.0], id="CCK"),
+    pytest.param([("Interest expense", "us-gaap_InvestmentIncomeInvestmentExpense", "NonoperatingIncomeExpense", [-467.9, -399.8]),
+                  ("Amortization of deferred financing fees", "us-gaap_AmortizationOfFinancingCosts", _INTEREST, [-21.9, -21.3])],
+                 [-467.9, -399.8], id="SBAC"),
+    pytest.param([("Interest expense, net", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [-369.0, -319.0]),
+                  ("Net gain on early extinguishment of debt", _LOSS, _INTEREST, [0.0, 0.0])], [-369.0, -319.0], id="FCX"),
+    pytest.param([("Interest Expense", "nee_InterestExpenseAggregateExpenses", None, [-4572.0, -2235.0])], [-4572.0, -2235.0], id="NEE"),
+    pytest.param([("Net interest expense", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [75.0, 106.0])], [75.0, 106.0], id="NVT"),
+    pytest.param([("Interest expense (note 8)", "us-gaap_InterestExpenseOtherLongTermDebt", None, [-282.5, -363.6])], [-282.5, -363.6], id="AQN"),
+    pytest.param([("Interest expense", "ifrs-full_InterestCostsAbstract", None, [None, None]),
+                  ("Total interest expense", "ifrs-full_InterestExpense", None, [46653.0, 54559.0])], [46653.0, 54559.0], id="TD has a heading"),
+    pytest.param([("Loss on early extinguishment of debt", _LOSS, _INTEREST, [-1.0, 0.0]),
+                  ("Interest income and other", "us-gaap_InvestmentIncomeInterest", "InterestAndDividendIncome", [7.4, 32.1])], [], id="KBH"),
+    pytest.param([("Interest expense (income), net", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [-5.2, -4.1])], [], id="VERX"),
+    pytest.param([("Interest and other expense, net", "mdlz_InterestAndOtherNonoperatingIncomeExpense", None, [-282.0, -180.0])], [], id="MDLZ"),
+    pytest.param([("Segment interest expense", "x_Interest", None, [5.0, 4.0]),
+                  ("Interest expense", "x_Interest", None, [9.0, 8.0])], [9.0, 8.0], id="a dimension row does not count"),
+])
+def test_interest_expense_is_the_yearly_cost(rows, expected):
+    assert _interest(*rows) == expected
+
+
 # --- revenue of a bank -------------------------------------------------------------------
 # docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, HBNC, KEY, PNC and PKG rows are from real 10-K filings.
 
