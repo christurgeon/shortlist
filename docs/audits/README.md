@@ -163,6 +163,8 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **capex-rows** — capital spending is the sum of the property rows, and only when the investing section adds up
   to its printed total (2026-12-30). One row by tag was silently wrong for 42 of 1,085 companies. A large unclear
   row gives no FCF. Reopen: a filer with a wrong number and a matching total. → `2026-12-30-capex-rows.md`
+- **share-class-sums** — EPS of ITUB and CIG was twice the right value, and the diluted shares of BILI, GRDN, V, COKE and CWEN counted a class twice or left one out (2027-01-02).
+  → `2027-01-02-share-class-sums.md`
 - **net-income-wrong-row** — two losses showed as profits, and two companies showed income before tax (2027-01-02). Deutsche Bank failed the check and is still wrong: the filing library adds
   values twice. → `2027-01-02-net-income-wrong-row.md`
 - **net-income-missing** — 35 companies had no net income, and 4 showed the part of the minority owners as their own (2027-01-02). → `2027-01-02-net-income-missing.md`
@@ -291,6 +293,7 @@ marked *verdict* closes a question.
 | 2027-01-02 | `2027-01-02-debt-tables.md` — why debt maturity tables did not reach `/deep`, and the repair, with an independent review | verdict |
 | 2027-01-02 | `2027-01-02-insider-cluster-verdict.md` — group insider purchases against similar stocks: −0.19% a month after cost, not supported. No insider source for `/ideas` | verdict |
 | 2027-01-02 | `2027-01-02-insider-cluster-prereg.md` — do stocks that two or more insiders buy beat similar stocks and SPY over 6 months? SEC Form 4 purchases on the price universe that keeps dead names, one run | pre-registration |
+| 2027-01-02 | `2027-01-02-share-class-sums.md` — EPS and diluted shares that were added across share classes | verdict |
 | 2027-01-02 | `2027-01-02-net-income-wrong-row.md` — net income before tax or with a turned sign (PPTA, SLSR, REX, TRIN) | verdict |
 | 2027-01-02 | `2027-01-02-net-income-missing.md` — net income from a total profit, less the minority part (NVO, BUD, HGTY) | verdict |
 | 2027-01-02 | `2027-01-02-stray-columns.md` — an almost empty date column hid whole statements (SAP, SPOT, TSN) | verdict |

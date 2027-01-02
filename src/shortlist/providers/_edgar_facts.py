@@ -499,7 +499,7 @@ def _class_members(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[pd.
 
 
 def _is_per_share(eps: list[float], net_income: list[float]) -> bool:
-    """False if an EPS of 1,000 or more means a handful of shares: a wrong unit, or the few shares before a listing.
+    """False if an EPS of 1,000 or more means a handful of shares: the unit is not clear.
     A real EPS can be very large (Berkshire Hathaway A)."""
     return not any(abs(e) >= 1000 and abs(ni / e) < 10_000 for e, ni in zip(eps, net_income, strict=False))
 

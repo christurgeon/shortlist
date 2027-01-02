@@ -88,8 +88,7 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
 - **Correct the parsers.** `shortlist-gaps list` and `docs/audits/2026-12-31-read-gaps.md` show the most common causes:
   stock compensation under `AllocatedShareBasedCompensationExpense`, cash under the restricted-cash tag, depreciation
   under company tags, and partnership tags.
-- **Share classes that are still wrong** (`docs/audits/2026-12-31-eps-share-classes.md` → Limits): EPS of IFRS filers (ITUB, CIG, ONON), EPS for
-  a Class B ticker, and diluted shares that are counted twice (GRDN, COKE, V, BILI).
+- **EPS for a Class B ticker** is the Class A value (Erie B, Donegal B; `docs/audits/2026-12-31-eps-share-classes.md` → Limits).
 - **Amortization in the backtest extractor.** `_xbrl_facts.py` reads one tag, so it is low for filers that tag no total
   (`docs/audits/2026-12-31-separate-amortization.md`).
 - **IFRS cash.** None of the 108 saved IFRS filers has a cash value, although most print `ifrs-full_CashAndCashEquivalents`. Check the currency
@@ -125,7 +124,7 @@ both sources differ. The vendor is an alarm, not a replacement: each number must
    harder than normal. Alone, they do not show how often a vendor is right.
 5. Count also how often an alarm would be false. An alarm that is mostly false is worse than none.
 
-Look first at DB, ITUB, CIG, ONON, BILI and GRDN. Our values for them were wrong on 2027-01-02.
+Look first at DB, ITUB, CIG, ONON, BILI and GRDN. Our values for them were wrong on 2027-01-02, and an easy vendor check could have shown it.
 
 **Limits.** 250 requests a day, shared with `/screen` and `/deep`: spread the test over some days, and use at most about 100 a day.
 Write the pass rule before the first request. Look at paid data only if FMP is often right but covers too few names.

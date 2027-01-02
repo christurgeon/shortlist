@@ -18,7 +18,7 @@ filers. Still wrong, in 1,127 saved filers:
    diluted profit is a little higher than net income. Changed before the sample.)
    If two different counts fit, or none, nothing changes. Nothing changes also if a class has an EPS of 0: those shares stand for partnership units (CRGY), and the count of the other class
    would leave them out.
-4. An EPS of 1,000 or more that means fewer than 10,000 shares stays missing: PICS (5,457,000, from the 200 shares before its listing), SGBAF (-260,000, a wrong unit).
+4. An EPS of 1,000 or more that means fewer than 10,000 shares stays missing: PICS (5,457,000, which would mean 200 shares) and SGBAF (-260,000). Their unit is not clear.
 5. The label scan for EPS skips share counts. ABVX showed 69,527,315, because the label of its share count has "diluted" and "per share". Its EPS is -4.83.
 
 CRGY and SGBAF were wrong in the first comparison of all companies. Both parts were added before the sample.
@@ -47,3 +47,40 @@ One agent did the design review and the code review.
 - **Only the newest year was tested for a sum.** Corrected: ELPC changes in its older years.
 - **A class count can agree by chance** when EPS is some cents. Corrected: the present count stays if the difference is not more than the rounding of EPS allows. No saved company had this.
 - **Tests missing** for the limits and for the common stock condition. Added.
+
+## Old and new values
+
+`scripts/value_diff.py diff`, 1,127 companies, `01a63a8` against this change: 12 companies, newest year.
+
+| EPS | Old | New | Diluted shares | Old | New |
+|---|---|---|---|---|---|
+| ITUB | 8.02 | 4.01 | BILI | 888M | 444M |
+| CIG | 3.46 | 1.73 | GRDN | 126.6M | 63.3M |
+| ONON | 0.67 | 0.61 | V | 2,020M | 1,907M |
+| DMRA | 3.98 | -3.98 | COKE | 94.0M | 83.8M |
+| ABVX | 69,527,315 | -4.83 | CWEN | 35M | 119M |
+| ELPC | 0.897 | 0.904 | | | |
+| PICS | 5,457,000 | missing | | | |
+
+ELPC used the EPS of continuing operations, and the sum of three classes in its older years (2.38 to 0.89). PICS is the one value that is gone: its unit is not clear.
+Share count growth a year, from the real scoring code: V -5.1% to -3.1%, COKE -5.0% to -5.5%, CWEN 0 to +0.9%. DMRA loses a positive P/E. No dilution flag and no gate changes.
+
+## Independent check
+
+First check: **failed**, because the cases did not show the rows of the classes. See Pass limit.
+
+Second check, two new readers with complete cases: **7 of 7 for EPS, 5 of 5 for diluted shares.** Both found no usable EPS for PICS. Their doubts: no share count confirms CIG and ONON, and BILI is
+1.9% away from net income / EPS. The readers were AI agents. The reviewer and the author saw the same rows before.
+
+## Code review
+
+Verdict: ship after fixes. The agent ran the rule on all 1,127 filers and found no wrong value in the changed companies, in any year. Its findings are in Design review, and all are corrected.
+It broke each limit in memory: most changes passed the tests, so tests were added for the limits, the early return and the common stock condition. The corrections were not reviewed again.
+The comparison of all companies shows that they changed only ABVX and ELPC.
+
+## Limits
+
+- AZUL shows -52.99 and -13.79 for two older years (-26.32 and -6.85). It changed its share structure, and its newest year has one class.
+- Preferred dividends can make a wrong class count agree with the profit. Only an invented case shows it.
+- A count that is given twice and also in thousands is not corrected. No saved company has it.
+- The EPS of DMRA stands for the common stock only. Preferred holders take most of its loss.

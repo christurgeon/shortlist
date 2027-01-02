@@ -813,7 +813,7 @@ def test_diluted_shares_agree_with_profit_and_eps(profit, eps, shares, eps_class
 
 
 @pytest.mark.parametrize("profit, eps, expected", [
-    pytest.param([1091.49e6, 217.57e6], [5457000.0, 1088000.0], [], id="PICS: 200 shares"),
+    pytest.param([1091.49e6, 217.57e6], [5457000.0, 1088000.0], [], id="PICS: an unclear unit"),
     pytest.param([100e6, 90e6], [5.0, 90000.0], [], id="one year is enough"),
     pytest.param([5e6, 4e6], [999.0, 800.0], [999.0, 800.0], id="few shares with an EPS below 1,000"),
     pytest.param([12e6, 11e6], [1000.0, 1000.0], [1000.0, 1000.0], id="12,000 shares"),
