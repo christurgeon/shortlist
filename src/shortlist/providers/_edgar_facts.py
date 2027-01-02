@@ -475,6 +475,23 @@ def _revenue(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[float]:
     return total if all(t > 0 for t in total) else []
 
 
+_ONE_TIME_DEBT_COST = "Extinguishment|AmortizationOfFinancingCosts"
+_INTEREST_EXPENSE_LABEL = re.compile(r"(total |net )?interest expense(, net)?( \(notes? [^)]*\))?", re.I)
+
+
+def _row_interest_expense(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> Optional[pd.Series]:
+    """The yearly interest cost, or None. The bucket also holds losses on repaid debt. Without another bucket row, a row
+    with the plain label counts under any tag; a mixed label can be income."""
+    if "concept" in df.columns:
+        df = _where(df, ~_column(df, "concept").astype(str).str.contains(_ONE_TIME_DEBT_COST))
+    row = _row_by_standard_concept(df, "InterestExpense")
+    if row is not None or not fy_cols or "label" not in df.columns:
+        return row
+    rows = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
+    return next((r for _, r in rows.iterrows() if _INTEREST_EXPENSE_LABEL.fullmatch(str(r["label"]).strip())
+                 and _value(r, fy_cols[0][1]) is not None), None)
+
+
 def _row_total_assets(df: pd.DataFrame) -> Optional[pd.Series]:
     """The tagged total, which can have gaps, or None. The `Assets` bucket also holds subtotals, so it
     serves only a frame without raw tags."""
@@ -804,7 +821,7 @@ def extract_financials(
     depreciation = _row_by_standard_concept(cashflow_df, "DepreciationExpense")
     fin.dep_amort = [d + a for d, a in zip(_series(depreciation, cf_fy),
                                            separate_amortization(cashflow_df, depreciation, cf_fy), strict=False)]
-    fin.interest_expense = _series(_row_by_standard_concept(income_df, "InterestExpense"), inc_fy)
+    fin.interest_expense = _series(_row_interest_expense(income_df, inc_fy), inc_fy)
 
     # EBITDA = operating income + D&A, combined only at matching fiscal ends: the two
     # statements' FY dates can differ (see the docstring).
