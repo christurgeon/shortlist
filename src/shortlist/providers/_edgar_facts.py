@@ -475,21 +475,46 @@ def _revenue(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[float]:
     return total if all(t > 0 for t in total) else []
 
 
-_ONE_TIME_DEBT_COST = "Extinguishment|AmortizationOfFinancingCosts"
+_ONE_TIME_DEBT_COST = re.compile("Extinguishment|AmortizationOfFinancingCosts")
 _INTEREST_EXPENSE_LABEL = re.compile(r"(total |net )?interest expense(, net)?( \(notes? [^)]*\))?", re.I)
 
 
+_NET_INTEREST = re.compile("InterestIncomeExpense|InterestRevenueExpense")
+
+
+def _tagged_value(row: pd.Series, fy_cols: list[tuple[str, str]]) -> Optional[float]:
+    """The newest value with the sign of the tag, not of the printed page, or None when the sign is not known."""
+    value, sign = _value(row, fy_cols[0][1]), row.get("preferred_sign")
+    return value * sign if value is not None and sign in (1, -1) else None
+
+
+def _interest_row_is_refused(row: pd.Series, fy_cols: list[tuple[str, str]]) -> bool:
+    concept = str(row["concept"])
+    if _ONE_TIME_DEBT_COST.search(concept):
+        return True
+    return _NET_INTEREST.search(concept) is not None and (_tagged_value(row, fy_cols) or 0.0) > 0
+
+
 def _row_interest_expense(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> Optional[pd.Series]:
-    """The yearly interest cost, or None. The bucket also holds losses on repaid debt. Without another bucket row, a row
-    with the plain label counts under any tag; a mixed label can be income."""
-    if "concept" in df.columns:
-        df = _where(df, ~_column(df, "concept").astype(str).str.contains(_ONE_TIME_DEBT_COST))
-    row = _row_by_standard_concept(df, "InterestExpense")
-    if row is not None or not fy_cols or "label" not in df.columns:
-        return row
-    rows = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
-    return next((r for _, r in rows.iterrows() if _INTEREST_EXPENSE_LABEL.fullmatch(str(r["label"]).strip())
-                 and _value(r, fy_cols[0][1]) is not None), None)
+    """The yearly interest cost, or None. The bucket also holds parts, losses on repaid debt and net interest income. In
+    order: a printed total, the bucket, a row with the plain label under any tag, and a net tag that shows a cost."""
+    if not fy_cols or not {"concept", "label"} <= set(df.columns):
+        return _row_by_standard_concept(df, "InterestExpense")
+    df = _where(df, pd.Series([not _interest_row_is_refused(r, fy_cols) for _, r in df.iterrows()], index=df.index, dtype=bool))
+    flat = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
+    rows = [(str(r["label"]).strip().lower(), r) for _, r in flat.iterrows() if _value(r, fy_cols[0][1]) is not None]
+    for label, row in rows:
+        if label == "total interest expense":
+            return row
+    if (bucket := _row_by_standard_concept(df, "InterestExpense")) is not None:
+        return bucket
+    for label, row in rows:
+        if _INTEREST_EXPENSE_LABEL.fullmatch(label):
+            return row
+    for label, row in rows:
+        if str(row["concept"]) == "us-gaap_InterestIncomeExpenseNet" and "other" not in label and (_tagged_value(row, fy_cols) or 0.0) < 0:
+            return row
+    return None
 
 
 def _row_total_assets(df: pd.DataFrame) -> Optional[pd.Series]:

@@ -448,6 +448,42 @@ def test_interest_expense_is_the_yearly_cost(rows, expected):
     assert _interest(*rows) == expected
 
 
+# docs/audits/2027-01-02-interest-income.md. The rows with a ticker are from real 10-K filings, in $M.
+
+_NET = "us-gaap_InterestIncomeExpenseNonoperatingNet"
+_NET_PLAIN = "us-gaap_InterestIncomeExpenseNet"
+
+
+def _net_interest(*rows):
+    """rows: (label, concept, standard_concept, preferred_sign, [v_newest, v_prior])"""
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": bucket, "level": 3, "dimension": False, "preferred_sign": sign,
+                           "2025-12-31 (FY)": v[0], "2024-12-31 (FY)": v[1]} for name, c, bucket, sign, v in rows])
+    return extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).interest_expense
+
+
+@pytest.mark.parametrize("rows, expected", [
+    pytest.param([("Interest income", _NET, _INTEREST, 1.0, [181.9, 178.9])], [], id="CPRT"),
+    pytest.param([("Interest income, net", _NET, _INTEREST, -1.0, [-271.5, -163.4])], [], id="GME"),
+    pytest.param([("Interest (income) expense, net", "us-gaap_InterestRevenueExpenseNet", _INTEREST, -1.0, [-121.0, -181.0])], [], id="TJX"),
+    pytest.param([("Interest income (expense), net", _NET, _INTEREST, 1.0, [-45.4, -62.6])], [-45.4, -62.6], id="a net cost stays"),
+    pytest.param([("Interest income (expense), net", _NET, _INTEREST, float("nan"), [45.4, 62.6])], [45.4, 62.6], id="no sign: no change"),
+    pytest.param([("Interest income, net", _NET, _INTEREST, 1.0, [5.0, 4.0]),
+                  ("Interest on notes", "us-gaap_InterestExpenseDebt", _INTEREST, 1.0, [9.0, 8.0])], [9.0, 8.0], id="a real cost behind the income"),
+    pytest.param([("Other interest expense", "us-gaap_InterestExpenseOther", _INTEREST, 1.0, [0.1, 4.7]),
+                  ("Total interest expense", "us-gaap_InterestExpense", _INTEREST, 1.0, [335.9, 373.9]),
+                  ("Net interest income", "us-gaap_InterestRevenueExpenseNet", _INTEREST, 1.0, [625.7, 534.0])], [335.9, 373.9], id="HAPN prints a total"),
+    pytest.param([("Interest expense", "us-gaap_InterestExpenseNonoperating", _INTEREST, 1.0, [13.6, 9.3]),
+                  ("Total interest expense, net", _NET, _INTEREST, -1.0, [11.2, 5.2])], [13.6, 9.3], id="ADUS: a net total is not the cost"),
+    pytest.param([("Net financing charges", _NET_PLAIN, "NetInterestIncome", -1.0, [206.0, 193.0])], [206.0, 193.0], id="ADNT"),
+    pytest.param([("Interest (expense) income, net", _NET_PLAIN, "NetInterestIncome", 1.0, [-33.8, -32.9])], [-33.8, -32.9], id="MGEE"),
+    pytest.param([("Interest expense (income), net", _NET_PLAIN, "NetInterestIncome", -1.0, [-5.2, -4.1])], [], id="VERX"),
+    pytest.param([("Interest and other (expense) / income - net", _NET_PLAIN, "NetInterestIncome", 1.0, [-12.3, 5.5])], [], id="SHOO has other items"),
+    pytest.param([("Net Interest Income", _NET_PLAIN, "NetInterestIncome", float("nan"), [-0.1, -0.0])], [], id="TCGLF has no sign"),
+])
+def test_net_interest_income_is_not_a_cost(rows, expected):
+    assert _net_interest(*rows) == expected
+
+
 # --- revenue of a bank -------------------------------------------------------------------
 # docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, HBNC, KEY, PNC and PKG rows are from real 10-K filings.
 
