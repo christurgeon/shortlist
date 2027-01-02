@@ -93,8 +93,7 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
   (`docs/audits/2026-12-31-separate-amortization.md`).
 - **IFRS cash.** None of the 108 saved IFRS filers has a cash value, although most print `ifrs-full_CashAndCashEquivalents`. Check the currency
   beside vendor values first.
-- **Revenue of 38 banks** (KEY, USB, HBAN and others) is missing. `_revenue` can fill it with the same sum, but the user must decide. HBNC gets a
-  negative value (losses on securities).
+- **Yen and other currencies.** `/deep` prints the statements of MUFG under "$M", but they are in yen. Look for other filers.
 - **Revenue of BCSF, CGBD, FRBP and OBDC** is read from "net investment income before taxes".
 - **Bank revenue in the backtest extractor.** Check if `_xbrl_facts.py` also reads a fee row.
 - **Bank cash on hand that is the full total** (USB, KEY, STT and four others): accept it when it equals the ending balance of the cash-flow statement.

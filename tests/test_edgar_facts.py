@@ -361,7 +361,7 @@ def test_cash_is_a_cash_row(rows, expected):
 
 
 # --- revenue of a bank -------------------------------------------------------------------
-# docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, PNC and PKG rows are from real 10-K filings.
+# docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, HBNC, KEY, PNC and PKG rows are from real 10-K filings.
 
 _FEES = ("Service charges on deposit accounts", "us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "Revenue", [121.6, 106.2])
 _NET_INTEREST = ("Net interest income", "us-gaap_InterestIncomeExpenseNet", None, [1700.0, 1600.0])
@@ -385,7 +385,16 @@ def _revenue(*rows):
                   ("Interest expense, net", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [-79.1, -41.4])],
                  [8989.3, 8383.3], id="PKG is not a bank"),
     pytest.param([_FEES, _NONINTEREST], [121.6, 106.2], id="only one of the two rows"),
-    pytest.param([_NET_INTEREST, _NONINTEREST], [], id="no revenue row today: not in scope"),
+    pytest.param([("Net interest income", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [4636.0, 3765.0]),
+                  ("Total noninterest income", "us-gaap_NoninterestIncome", "NonInterestIncome", [2842.0, 809.0])], [7478.0, 4574.0],
+                 id="KEY has no revenue row"),
+    pytest.param([_NET_INTEREST, (*_NONINTEREST[:3], [535.2, None])], [], id="no revenue row and a blank year"),
+    pytest.param([(*_NET_INTEREST[:3], [229.5, 188.6]), (*_NONINTEREST[:3], [-256.5, 3.0])], [], id="HBNC is negative"),
+    pytest.param([_FEES, _NET_INTEREST, (*_NONINTEREST[:3], [-1727.0, 463.7])], [], id="a negative total does not give the fee row"),
+    pytest.param([("Total revenue", "us-gaap_Revenues", "Revenue", [2235.2, None]), _NET_INTEREST, _NONINTEREST], [],
+                 id="a printed total with a blank year"),
+    pytest.param([_NET_INTEREST, (*_NONINTEREST[:3], [535.2, -1600.0])], [], id="a zero prior year"),
+    pytest.param([_NET_INTEREST], [], id="net interest income alone"),
 ])
 def test_revenue_of_a_bank_is_the_total(rows, expected):
     assert _revenue(*rows) == pytest.approx(expected)

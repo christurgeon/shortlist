@@ -461,15 +461,15 @@ def _row_by_concept_or_bucket(df: pd.DataFrame, concepts: tuple[str, ...], bucke
 
 def _revenue(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[float]:
     """Revenue, newest first, or []. A bank without a tagged total gets net interest income plus noninterest income,
-    because its bucket row is only one kind of fee. No bucket value stays []."""
+    because its bucket row, if it has one, is only one kind of fee."""
     series = _series(_row_by_concept_or_bucket(df, _REVENUE_CONCEPTS, "Revenue", fy_cols), fy_cols)
-    if not series or _rows_by_concept(df, _REVENUE_CONCEPTS):
-        return series
     parts = [_rows_by_concept(df, (tag,)) for tag in _BANK_REVENUE_PARTS]
-    if not all(parts):
+    if _rows_by_concept(df, _REVENUE_CONCEPTS) or not all(parts):
         return series
     interest, other = (_series(rows[0], fy_cols) for rows in parts)
-    return [i + o for i, o in zip(interest, other, strict=True)] if interest and other else []
+    total = [i + o for i, o in zip(interest, other, strict=True)] if interest and other else []
+    # A large loss on securities can make the sum negative, which is no base for growth or a margin.
+    return total if all(t > 0 for t in total) else []
 
 
 def _row_total_assets(df: pd.DataFrame) -> Optional[pd.Series]:
