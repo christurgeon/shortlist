@@ -149,16 +149,13 @@ def test_notes_do_not_add_an_accession_to_the_cache_key(monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no network")))
 
     class _Idx:
-        def __len__(self):
-            return 1
-
-        def __getitem__(self, i):
+        def __iter__(self):
             class _N:
                 title = "LONG-TERM OBLIGATIONS"
 
                 def to_markdown(self):
                     return LADDER
-            return _N()
+            return iter([_N()])
 
     class _Obj:
         notes = _Idx()
@@ -175,7 +172,7 @@ def test_edgartools_note_api_surface_is_still_what_notes_py_reads():
     """`edgar` is pinned only as `edgartools>=3.0`, and this repo has been broken by
     edgartools drift before (a standard_concept rename silently broke accruals).
 
-    The failure mode here is SILENT — if `Note.title` or `Notes.__getitem__` is
+    The failure mode here is SILENT — if `Note.title` or `Notes.__iter__` is
     renamed, collect() degrades to zero notes and every brief quietly loses its
     maturity ladder. Fail at CI time instead. Offline: inspects the classes only,
     no network and no filing parse.
@@ -183,7 +180,6 @@ def test_edgartools_note_api_surface_is_still_what_notes_py_reads():
     import inspect
 
     edgar_notes = pytest.importorskip("edgar.xbrl.notes")
-    assert hasattr(edgar_notes.Notes, "__len__")
-    assert hasattr(edgar_notes.Notes, "__getitem__")
-    assert "title" in inspect.signature(edgar_notes.Note.__init__).parameters
+    assert hasattr(edgar_notes.Notes, "__iter__")
+    assert {"title", "tables"} <= set(inspect.signature(edgar_notes.Note.__init__).parameters)
     assert callable(getattr(edgar_notes.Note, "to_markdown", None))

@@ -110,6 +110,10 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
   the prompt without a MISUSE measurement. → `2026-10-04-moat-durability-verdict.md`
 - **deep-destination-field** — a `/deep` context line with no named destination field is ignored
   (0 of 3 → 3 of 3, twice). Every new prompt line needs one. → `2026-08-25-options-line-destination-verdict.md`
+- **debt-tables** — `/deep` compares the debt due in 12 months with cash (`arithmetic-clause`). Many maturity tables did not reach the model,
+  because of the edgartools render, the note budget or the title; corrected (2027-01-02), 21 → 27 of 31 in an independent sample. A
+  `financial instruments` title is rejected: that note usually holds investments. Reopen: more filers like PFE, CSGP or MIDD.
+  → `2027-01-02-debt-tables.md`
 - **arithmetic-clause** — the arithmetic clause works (1 of 4 → 3 of 3); it fires universally,
   accepted. Any change must re-measure both populations. → `2026-08-22-deep-arithmetic-clause-verification.md`
 - **options-feed** — CBOE gives a keyless options chain; it belongs in `/deep`, never a scored leg.
@@ -284,6 +288,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2027-01-02 | `2027-01-02-debt-tables.md` — why debt maturity tables did not reach `/deep`, and the repair, with an independent review | verdict |
 | 2027-01-02 | `2027-01-02-insider-cluster-verdict.md` — group insider purchases against similar stocks: −0.19% a month after cost, not supported. No insider source for `/ideas` | verdict |
 | 2027-01-02 | `2027-01-02-insider-cluster-prereg.md` — do stocks that two or more insiders buy beat similar stocks and SPY over 6 months? SEC Form 4 purchases on the price universe that keeps dead names, one run | pre-registration |
 | 2027-01-02 | `2027-01-02-net-income-wrong-row.md` — net income before tax or with a turned sign (PPTA, SLSR, REX, TRIN) | verdict |

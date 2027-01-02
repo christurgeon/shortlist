@@ -28,19 +28,16 @@ class _Note:
 
 
 class _Notes:
-    """edgar.xbrl.notes.Notes: len() + integer indexing."""
+    """edgar.xbrl.notes.Notes: iterable."""
 
     def __init__(self, items, raises=False):
         self._items = list(items)
         self._raises = raises
 
-    def __len__(self):
+    def __iter__(self):
         if self._raises:
             raise RuntimeError("notes index unavailable")
-        return len(self._items)
-
-    def __getitem__(self, i):
-        return self._items[i]
+        return iter(self._items)
 
 
 class _Filing:
@@ -67,7 +64,13 @@ def _titles(selected):
     "DEBT AND COMMITMENTS",                    # F
     "Unsecured Borrowings",                    # GS
     "Commercial Paper and Long-Term Debt",     # TGT
-    "LONG-TERM OBLIGATIONS",                   # AMT — the only `obligation` match
+    "LONG-TERM OBLIGATIONS",                   # AMT
+    "Note 7 - Loan Payable",                   # TGTX
+    "LOANS PAYABLE AND OTHER FINANCIAL LIABILITIES",  # MELI
+    "BANK LINE OF CREDIT",                     # POWI
+    "Contractual Obligations and Commitments",  # BSX
+    "Subordinated Debt Securities",            # MET
+    "Debt Securities Issued",
 ])
 def test_select_matches_every_measured_debt_note_title(title):
     assert _titles(select(_Notes([_Note(title)]))) == [title]
@@ -92,6 +95,12 @@ def test_select_does_not_match_asset_retirement_obligations():
     "Investments in Unconsolidated Affiliates",
     "LEASES",
     "Income Taxes",
+    "Debt Securities",                         # EWSB: a bank's holdings
+    "SECURITIES BORROWED, LOANED AND SUBJECT TO REPURCHASE AGREEMENTS",  # C
+    "LOANS RECEIVABLE, NET",                   # MELI
+    "Loans Held for Investment",               # FIBK
+    "Commitments and Contingencies",
+    "Financial Instruments",
 ])
 def test_select_ignores_unrelated_notes(title):
     assert select(_Notes([_Note(title)])) == []
@@ -101,8 +110,26 @@ def test_select_keeps_both_notes_when_a_filer_splits_them():
     """NKE and O both legitimately file two relevant notes (design §3.1)."""
     idx = _Notes([_Note("SHORT-TERM BORROWINGS AND CREDIT LINES"),
                   _Note("LONG-TERM DEBT")])
-    assert _titles(select(idx)) == ["SHORT-TERM BORROWINGS AND CREDIT LINES",
-                                         "LONG-TERM DEBT"]
+    assert _titles(select(idx)) == ["LONG-TERM DEBT",
+                                    "SHORT-TERM BORROWINGS AND CREDIT LINES"]
+
+
+def test_select_puts_the_debt_note_before_a_short_term_borrowings_note():
+    """BAC: the first note alone is longer than the form budget."""
+    idx = _Notes([_Note("Contractual Obligations and Commitments"),
+                  _Note("Securities Financing Agreements, Short-term Borrowings"),
+                  _Note("Long-term Debt")])
+    assert _titles(select(idx)) == [
+        "Long-term Debt", "Securities Financing Agreements, Short-term Borrowings",
+        "Contractual Obligations and Commitments"]
+
+
+def test_select_reads_the_last_note_of_a_real_notes_index():
+    """`Notes[int]` looks up a 1-based number, so a positional loop loses the last note."""
+    edgar_notes = pytest.importorskip("edgar.xbrl.notes")
+    idx = edgar_notes.Notes([edgar_notes.Note(n, title, title, "role")
+                             for n, title in enumerate(["Leases", "Debt"], start=1)])
+    assert _titles(select(idx)) == ["Debt"]
 
 
 def test_select_is_uncapped_so_collect_can_count_emitted_notes():
@@ -343,3 +370,65 @@ def test_a_zero_cap_is_reported_not_silent(capsys):
     filing = _Filing(_Notes([_Note("Debt", "ladder")]))
     assert collect(filing, "10-K", "acc", "T", {**CFG, "max_chars_per_note": None}) == []
     assert "research:" in capsys.readouterr().err
+
+
+# ----------------------------------------------------------- tables edgartools drops
+
+_LADDER_HTML = (
+    "<p>Future principal payments are as follows (in thousands):</p>"
+    "<table><tr><td>2027</td><td>$</td><td>8,557</td></tr>"
+    "<tr><td>2028</td><td></td><td>8,425</td></tr>"
+    "<tr><td>Thereafter</td><td></td><td>2,306</td></tr></table>"
+    "<p>The loan is secured.</p>")
+
+
+class _Statement:
+    role_or_type = "DebtTables"
+
+    def __init__(self, html):
+        self._html = html
+
+    def text(self, raw_html=False):
+        return self._html if raw_html else "plain"
+
+    def render(self):
+        return None
+
+
+def _edgar_note(html):
+    edgar_notes = pytest.importorskip("edgar.xbrl.notes")
+    return edgar_notes.Note(1, "Debt", "Debt", "role", statement=_Statement(html),
+                            tables=[_Statement(html)])
+
+
+@pytest.mark.parametrize("html", [
+    _LADDER_HTML,                                          # IONQ, ASTS: a bare table
+    _LADDER_HTML.replace("table", "TABLE"),
+    f"<div>{_LADDER_HTML}</div>",
+    _LADDER_HTML.replace("<p>", "<div>").replace("</p>", "</div>"),
+    "<div>" + _LADDER_HTML.replace("<p>", "").replace("</p>", "") + "</div>",    # F: text and table share a block
+])
+def test_extract_keeps_a_table_between_paragraphs(html):
+    text, _ = extract(_edgar_note(html), 16000)
+    assert "8,557" in text
+    for figure in ("8,425", "2,306"):       # edgartools repeats the first `$` figure inside its row
+        assert text.count(figure) == 1
+    assert text.index("Future principal payments") < text.index("8,557")
+    assert "<" not in text
+
+
+def test_extract_keeps_the_tables_of_a_note_without_child_statements():
+    """MO and SHOO: the ladder is only in the note's own HTML."""
+    note = _edgar_note(_LADDER_HTML)
+    note.tables = []
+    text, _ = extract(note, 16000)
+    assert "8,557" in text and "2,306" in text
+    assert text.count("The loan is secured.") == 1
+    assert note.tables == [] and note.statement is not None
+
+
+def test_extract_does_not_change_the_note():
+    note = _edgar_note(_LADDER_HTML)
+    tables = list(note.tables)
+    extract(note, 16000)
+    assert note.tables == tables

@@ -101,8 +101,8 @@ stay unmeasured. It cannot test `/deep` calls, which need a forward test.
 - **Bank revenue in the backtest extractor.** Check if `_xbrl_facts.py` also reads a fee row.
 - **Bank cash on hand that is the full total** (USB, KEY, STT and four others): accept it when it equals the ending balance of the cash-flow statement.
 - **LGIH operating income** is read as 79.8, and the filing prints 98.5. Look for other filers with the same cause.
-- **`/deep` text checks.** Item 7 in an EX-13 exhibit (PGR, IBM), a debt note with an unusual title (TGTX, MELI), an empty
-  10-Q MD&A, and a 10-K without sections. An outage must not count as a gap. Measure them with the same bar first.
+- **`/deep` text checks.** Item 7 in an EX-13 exhibit (PGR, IBM), an empty 10-Q MD&A, and a 10-K without
+  sections. An outage must not count as a gap. Measure them with the same bar first.
 
 **Status:** open. The first item can start now. The second needs its own measurement.
 
