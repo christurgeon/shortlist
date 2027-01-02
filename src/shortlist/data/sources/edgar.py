@@ -108,15 +108,15 @@ _SECOND_CURRENCY_MAX = 0.10
 
 def statement_currency(ticker: str, fin: Any) -> tuple[Optional[str], Optional[str]]:
     """(ISO code of the statement amounts, None), or (None, "INR and USD") when the newest year mixes
-    two currencies. (None, None) when it is not known. Never raises."""
+    two currencies or differs from the older years. (None, None) when it is not known. Never raises."""
     try:
         for statement in (fin.income_statement(), fin.balance_sheet()):
             by_end: dict[str, Counter] = {}
             for item in statement.get_raw_data():
                 for period, ref in (item.get("units") or {}).items():
                     unit = fin.xb.units.get(ref) or {}
-                    measure = str(unit.get("measure") or "")
-                    if unit.get("type") == "simple" and measure.startswith("iso4217:"):
+                    measure = str(unit.get("measure") or "").strip().upper()
+                    if unit.get("type") == "simple" and measure.startswith("ISO4217:"):
                         by_end.setdefault(period[-10:], Counter())[measure[8:]] += 1
             if not by_end:
                 continue
@@ -124,7 +124,10 @@ def statement_currency(ticker: str, fin: Any) -> tuple[Optional[str], Optional[s
             ranked = newest.most_common(2)
             if len(ranked) > 1 and ranked[1][1] > _SECOND_CURRENCY_MAX * newest.total():
                 return None, " and ".join(sorted(code for code, _ in ranked))
-            return sum(by_end.values(), Counter()).most_common(1)[0][0], None
+            main = sum(by_end.values(), Counter()).most_common(1)[0][0]
+            if main != ranked[0][0]:
+                return None, " and ".join(sorted((main, ranked[0][0])))
+            return main, None
     except Exception as e:
         print(f"edgar: no statement currency for {ticker} ({type(e).__name__}: {redact_secrets(e)})", file=sys.stderr)
     return None, None
@@ -346,7 +349,7 @@ class EdgarSource(Source):
         currency, mixed = statement_currency(ticker, fin)
         if mixed:
             if errors is not None:
-                errors.append(f"edgar-financials: the newest year mixes {mixed}")
+                errors.append(f"edgar-financials: the years mix {mixed}")
             return TickerSnapshot(ticker=ticker)
         frames = (fin.income_statement().to_dataframe(), fin.cash_flow_statement().to_dataframe(),
                   fin.balance_sheet().to_dataframe())

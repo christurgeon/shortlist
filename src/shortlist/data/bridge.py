@@ -286,7 +286,7 @@ def _add_deep_series(m: StockMetrics, st: Statements) -> None:
 
 
 def _fill_leverage(m: StockMetrics, st: Statements) -> None:
-    # Absolute USD. FMP keeps priority where it set these.
+    # Absolute, in the currency of the statements. FMP keeps priority where it set these.
     rev0, oi0, ie0 = _at(st.revenue, 0), _at(st.operating_income, 0), _at(st.interest_expense, 0)
     ebitda0, cash0, debt0 = _at(st.ebitda, 0), _at(st.cash_and_equivalents, 0), _at(st.total_debt, 0)
     if m.revenue is None and rev0 is not None:

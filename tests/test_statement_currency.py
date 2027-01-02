@@ -1,15 +1,23 @@
 """docs/audits/2027-01-02-statement-currency.md: statement amounts that are not in dollars never meet a dollar price."""
+import dataclasses
+from pathlib import Path
 from types import SimpleNamespace
 
+import pandas as pd
 import pytest
+import yaml
 
 from shortlist.coverage import build_coverage, coverage_note_line
 from shortlist.data.bridge import snapshot_to_metrics
 from shortlist.data.models import Fundamentals, GovContracts, Price, Profile, Statements, TickerSnapshot, _merge_statements
 from shortlist.data.sources.edgar import EdgarSource, statement_currency
 from shortlist.data.sources.fmp import _statements
-from shortlist.research import expectations, reverse_dcf, trade_plan
-from shortlist.research.capital_allocation import section
+from shortlist.bot.report.viewmodel import _implied_growth
+from shortlist.research import expectations, prompt, reverse_dcf, trade_plan
+from shortlist.research.cachekey import context_digest
+from shortlist.research.capital_allocation import _after_pay_growth_line, section
+from shortlist.scoring import score
+from shortlist.screen import _card_dict
 from shortlist.research.coverage_caveat import coverage_caveats
 from shortlist.research.inventory import context_line
 
@@ -25,7 +33,7 @@ def _snapshot(currency, **fundamentals):
         statements=Statements(
             statement_currency=currency, fiscal_years=[2025, 2024], fiscal_period_end=["2025-12-31", "2024-12-31"],
             revenue=[309.1e9, 290.4e9], net_income=[102.4e9, 101.0e9], diluted_eps=[23.03, 22.63],
-            operating_cash_flow=[119.1e9, 121.0e9], free_cash_flow=[59.0e9, 73.6e9], operating_income=[127.7e9, 128.3e9],
+            operating_cash_flow=[119.1e9, 121.0e9], free_cash_flow=[59.0e9, 73.6e9], stock_comp=[2.0e9, 2.1e9], operating_income=[127.7e9, 128.3e9],
             total_debt=[130.0e9, 102.8e9], cash_and_equivalents=[26.5e9, 15.7e9], total_assets=[542.9e9, 465.8e9],
             total_equity=[193.4e9, 143.5e9], inventory=[45.0e9, 40.8e9], dividends_paid=52.0e9, repurchases=1.4e9, balance_sheet_end="2025-12-31",
             current_assets=180e9, current_liabilities=220e9, total_liabilities=340e9, retained_earnings=190e9))
@@ -72,11 +80,36 @@ def _fin(*periods, kind="simple"):
     pytest.param([{("2025-12-31", "DKK"): 60, ("2024-12-31", "DKK"): 60}], ("DKK", None), id="NVO"),
     pytest.param([{("2025-12-31", "CAD"): 60, ("2025-12-31", "USD"): 4}], ("CAD", None), id="TSAT: a few dollar rows"),
     pytest.param([{("2026-03-31", "INR"): 51, ("2026-03-31", "USD"): 18, ("2025-03-31", "INR"): 72}], (None, "INR and USD"), id="RDY"),
+    pytest.param([{("2026-03-31", "INR"): 51, ("2026-03-31", "USD"): 18, ("2025-03-31", "INR"): 72, ("2024-03-31", "INR"): 68}],
+                 (None, "INR and USD"), id="RDY: under 10% of all years"),
+    pytest.param([{("2025-12-31", "IDR"): 91, ("2025-12-31", "USD"): 11}], (None, "IDR and USD"), id="just above the limit"),
+    pytest.param([{("2025-12-31", "USD"): 60, ("2024-12-31", "CNY"): 60, ("2023-12-31", "CNY"): 60}], (None, "CNY and USD"), id="a change of currency"),
     pytest.param([{}, {("2025-12-31", "EUR"): 40}], ("EUR", None), id="only the balance sheet has units"),
     pytest.param([{}], (None, None), id="no units"),
 ])
 def test_statement_currency(periods, expected):
     assert statement_currency("T", _fin(*periods)) == expected
+
+
+@pytest.mark.parametrize("measure", ["iso4217:dkk", " ISO4217:DKK "])
+def test_the_case_of_a_unit_does_not_matter(measure):
+    fin = _fin({("2025-12-31", "DKK"): 60})
+    fin.xb.units["DKK"]["measure"] = measure
+    assert statement_currency("T", fin) == ("DKK", None)
+
+
+def test_the_currency_of_the_filing_reaches_the_statements():
+    def frame(**rows):
+        return pd.DataFrame([{"concept": c, "label": c, "standard_concept": c, "2025-12-31 (FY)": v, "2024-12-31 (FY)": v}
+                             for c, v in rows.items()])
+    source = _fin({("2025-12-31", "DKK"): 60})
+    def statement(df):
+        return SimpleNamespace(get_raw_data=source.income_statement().get_raw_data, to_dataframe=lambda: df)
+    fin = SimpleNamespace(xb=source.xb, get_shares_outstanding_diluted=lambda: 4e9,
+                          income_statement=lambda: statement(frame(Revenue=309e9, NetIncome=102e9)),
+                          cash_flow_statement=lambda: statement(pd.DataFrame()), balance_sheet=lambda: statement(pd.DataFrame()))
+    snap = EdgarSource(identity="t@example.com")._build_financials_snapshot("NVO", fin, [])
+    assert snap.statements is not None and snap.statements.statement_currency == "DKK"
 
 
 def test_per_share_units_do_not_count():
@@ -93,7 +126,7 @@ def test_mixed_statements_give_no_statements_and_an_error():
     snap = EdgarSource(identity="t@example.com")._build_financials_snapshot(
         "RDY", SimpleNamespace(**vars(_fin({("2026-03-31", "INR"): 51, ("2026-03-31", "USD"): 18})),
                                          get_shares_outstanding_diluted=lambda: None), errors)
-    assert snap.statements is None and errors == ["edgar-financials: the newest year mixes INR and USD"]
+    assert snap.statements is None and errors == ["edgar-financials: the years mix INR and USD"]
 
 
 def test_fmp_gives_its_reported_currency():
@@ -114,6 +147,12 @@ def test_the_merge_does_not_mix_currencies(first, second, filled, currency):
     b = Statements(fiscal_years=[2025], revenue=[309.0], gross_profit=[250.0], statement_currency=second)
     merged, _ = _merge_statements([("edgar", a), ("fmp", b)])
     assert merged is not None and bool(merged.gross_profit) is filled and merged.statement_currency == currency
+
+
+def test_an_unknown_currency_comes_from_the_other_source():
+    winner, donor = Statements(revenue=[309.0]), Statements(fiscal_years=[2025], revenue=[309.0], statement_currency="DKK")
+    merged, used = _merge_statements([("fmp", winner), ("edgar", donor)])
+    assert merged is not None and merged.statement_currency == "DKK" and used == ["fmp"]
 
 
 # --- what the user reads ---
@@ -140,11 +179,41 @@ def test_amounts_show_their_currency():
     assert "$240.1B" in section(_card("USD"), _RDCF)[0]
 
 
+def test_the_report_and_the_prompt_read_the_currency():
+    dkk, usd = _card(), _card("USD")
+    assert _implied_growth(dkk.metrics, _RDCF) is None and _implied_growth(usd.metrics, _RDCF) is not None
+    assert prompt._price_implied_line(dkk, dkk.metrics, _RDCF) == ""
+    assert prompt._price_implied_line(usd, usd.metrics, _RDCF)
+    assert _after_pay_growth_line(dkk.metrics, dkk.metrics.financial_series, _RDCF) is None
+    assert _after_pay_growth_line(usd.metrics, usd.metrics.financial_series, _RDCF) is not None
+
+
+def test_the_series_in_the_prompt_names_the_currency():
+    assert "DKK millions except dEPS=DKK/sh" in prompt._series_block(_card().metrics)
+    assert "$M except dEPS=$/sh" in prompt._series_block(_card("USD").metrics)
+
+
+def test_a_brief_from_before_the_currency_was_known_is_not_used_again():
+    metrics = _card("USD").metrics
+    digest = lambda m: context_digest(SimpleNamespace(metrics=m), None, {})    # noqa: E731
+    assert digest(metrics) != digest(dataclasses.replace(metrics, foreign_currency="DKK"))
+
+
+def test_the_json_names_the_currency():
+    config = yaml.safe_load((Path(__file__).parents[1] / "config.yaml").read_text())
+    dkk, usd = (_card_dict(score(_card(c).metrics, config)) for c in ("DKK", "USD"))
+    assert dkk["statement_currency"] == "DKK" and "statement_currency" not in usd
+
+
 def test_the_note_gives_the_true_reason():
-    for status in ("ok", "gated_402"):
-        cov = build_coverage({"edgar": "ok", "fmp": status}, {"edgar", "fmp"}, _card())
-        assert cov is not None and cov.note is not None and "DKK" in cov.note and "recovered" not in cov.note
-    assert build_coverage({"edgar": "ok"}, {"edgar"}, _card("USD")) is None
-    cov = build_coverage({"edgar": "ok"}, {"edgar"}, _card())
-    assert cov is not None and "DKK" in coverage_note_line("NVO", cov)
+    def cov(currency, value=None, **status):
+        return build_coverage({"edgar": "ok", "fmp": "ok", **status}, {"edgar", "fmp"}, _card(currency, value))
+    for status in ("ok", "gated_402", "rate_limited_429"):
+        c = cov("DKK", fmp=status)
+        assert "in DKK, not dollars" in c.note and "recovered" not in c.note
+        assert "statements in DKK, no exchange rate -> value" in coverage_note_line("NVO", c)
+    assert "re-run" in cov("DKK", fmp="rate_limited_429").note
+    assert "recovered" in cov("USD", value=50, fmp="gated_402").note
+    assert "recovered" not in cov("USD", fmp="gated_402", edgar="error").note      # RDY: no statements
+    assert cov("USD") is None
     assert coverage_caveats(_card())[0] == ["value axis — the statements are in DKK, and there is no exchange rate"]

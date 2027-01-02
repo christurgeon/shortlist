@@ -277,6 +277,11 @@ def _fmt_mcap(v: float) -> str:
     return f"${v / 1e6:,.0f}M"
 
 
+def _series_block(m) -> str:
+    block, currency = _render_series(getattr(m, "financial_series", None)), getattr(m, "foreign_currency", None)
+    return block.replace("$M except dEPS=$/sh", f"{currency} millions except dEPS={currency}/sh", 1) if currency else block
+
+
 def _price_implied_line(card, m, cfg: Optional[dict]) -> str:
     """The price-implied growth line with its base rate, or "" to omit. FCF does not measure
     what an owner can take out of a bank, an insurer or a REIT, so those get none."""
@@ -363,10 +368,7 @@ def _quant_context(card, gaps_line="", rdcfg=None, gcfg=None,  # noqa: C901 — 
             trend = "rising" if m.short_interest_rising else "not rising"
             lines.append(f"Short interest: {m.short_pct_outstanding * 100:.1f}% of "
                          f"shares, {m.days_to_cover:.1f} days to cover, {trend}.")
-        series = getattr(m, "financial_series", None)
-        series_block = _render_series(series)
-        if series_block and (currency := getattr(m, "foreign_currency", None)):
-            series_block = series_block.replace("$M except dEPS=$/sh", f"{currency} millions except dEPS={currency}/sh", 1)
+        series_block = _series_block(m)
         split = getattr(m, "share_split", None)
         if series_block and split:
             series_block += (f"\n  dEPS and shrs are restated for a share split after the last annual report "

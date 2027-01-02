@@ -578,6 +578,7 @@ def _merge_statements(
     # because Statements series are rebound wholesale, never mutated in place.
     merged = dataclasses.replace(spine)
     contributors = [spine_src]
+    merged.statement_currency = next((o.statement_currency for _, o in present if o.statement_currency), None)
 
     spine_years = _usable_years(spine)
     if spine_years is None:
@@ -610,8 +611,6 @@ def _merge_statements(
                 if getattr(merged, name) is None and getattr(donor, name) is not None:
                     setattr(merged, name, getattr(donor, name))
                     used = True
-        if used:
-            merged.statement_currency = merged.statement_currency or donor.statement_currency
         if used and src not in contributors:
             contributors.append(src)
     return merged, contributors

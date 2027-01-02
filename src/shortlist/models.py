@@ -222,6 +222,7 @@ class Coverage:
     unavailable: list[str]
     note: Optional[str] = None
     axisless: tuple[str, ...] = ()    # providers that feed no sub-score; never explain a gap
+    statement_currency: Optional[str] = None    # set when it is not USD
 
 
 @dataclass
