@@ -472,24 +472,53 @@ _OCF_TOTAL = "us-gaap_NetCashProvidedByUsedInOperatingActivities"
 # keeps the total because net income includes discontinued operations.
 _OPERATING_CASH_FLOW_CONCEPTS = (
     "us-gaap_NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", _OCF_TOTAL)
-_CLASS_AXIS = "us-gaap:StatementClassOfStockAxis"
+_CLASS_AXES = ("us-gaap:StatementClassOfStockAxis", "ifrs-full:ClassesOfShareCapitalAxis")
+_CLASS_EPS_CONCEPTS = (*_DILUTED_EPS_CONCEPTS, "ifrs-full_DilutedEarningsLossPerShare")
+_CLASS_SHARES_CONCEPTS = (*_DILUTED_SHARES_CONCEPTS, "ifrs-full_AdjustedWeightedAverageShares")
 _COMMON_MEMBERS = ("us-gaap_CommonStockMember", "us-gaap_CommonClassAMember")
 _COMMON_LABEL = re.compile(r"\s*(class a |common (stock|shares))(?!.*(class b|preferred))|\s*class a\s*$", re.I)
 
 
 def _class_members(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[pd.Series]:
-    """The share-class rows of diluted EPS when the row without a dimension is only their sum, else [].
-    edgartools makes that sum when a filer reports EPS for each class and no total."""
+    """The share-class rows of diluted EPS when the row without a dimension is only their sum, or the value of the
+    common stock with the opposite sign, else []. edgartools makes that sum when a filer reports no total."""
     if "dimension_axis" not in df.columns or not fy_cols:
         return []
     newest = fy_cols[0][1]
-    total = next((v for row in _rows_by_concept(df, _DILUTED_EPS_CONCEPTS) if (v := _value(row, newest)) is not None), None)
-    hit = _where(df, _column(df, "concept").isin(_DILUTED_EPS_CONCEPTS) & (_column(df, "dimension_axis") == _CLASS_AXIS)
+    total = next((v for row in _rows_by_concept(df, _CLASS_EPS_CONCEPTS) if (v := _value(row, newest)) is not None), None)
+    hit = _where(df, _column(df, "concept").isin(_CLASS_EPS_CONCEPTS) & _column(df, "dimension_axis").isin(_CLASS_AXES)
                  & _column(df, newest).notna())
     values = [float(v) for v in _column(hit, newest)]
+    members = [hit.iloc[i] for i in range(len(hit))]
+    if total and any(r.get("dimension_member") in _COMMON_MEMBERS and v == -total for r, v in zip(members, values, strict=True)):
+        return members
     if total is None or len(values) < 2 or total in values or abs(sum(values) - total) > 0.011:
         return []
-    return [hit.iloc[i] for i in range(len(hit))]
+    return members
+
+
+def _is_per_share(eps: list[float], net_income: list[float]) -> bool:
+    """False for an amount that a filer tags as EPS by mistake, such as its share count: it would mean a handful of shares.
+    A real EPS can be very large (Berkshire Hathaway A)."""
+    return not any(abs(e) >= 1000 and abs(ni / e) < 10_000 for e, ni in zip(eps, net_income, strict=False))
+
+
+def _shares_of_all_classes(df: pd.DataFrame, fy_cols: list[tuple[str, str]], fin: EdgarFinancials) -> list[float]:
+    """Diluted shares that agree with net income / EPS. The printed or added count can hold a class twice, or only one class.
+    Then it is the one class count, or the sum of the classes, that agrees in every year. No change if that is not clear, or if a
+    class has no earnings: its shares stand for partnership units, which the other count leaves out."""
+    def agrees(shares: list[float]) -> bool:
+        return len(shares) == len(fin.net_income) == len(fin.diluted_eps) and all(
+            abs(n * e - ni) <= 0.03 * abs(ni) for n, e, ni in zip(shares, fin.diluted_eps, fin.net_income, strict=True))
+    if "dimension_axis" not in df.columns or not fin.diluted_shares or agrees(fin.diluted_shares):
+        return fin.diluted_shares
+    by_class = _column(df, "dimension_axis").isin(_CLASS_AXES)
+    if (_column(_where(df, by_class & _column(df, "concept").isin(_CLASS_EPS_CONCEPTS)), fy_cols[0][1]) == 0).any():
+        return fin.diluted_shares
+    hit = _where(df, by_class & _column(df, "concept").isin(_CLASS_SHARES_CONCEPTS))
+    classes = [v for _, row in hit.drop_duplicates("dimension_member").iterrows() if (v := _series(row, fy_cols))]
+    found = {tuple(v) for v in [*classes, [sum(year) for year in zip(*classes, strict=True)]] if agrees(v)}
+    return list(found.pop()) if len(found) == 1 else fin.diluted_shares
 
 
 def _common_class(members: list[pd.Series], fy_cols: list[tuple[str, str]]) -> Optional[pd.Series]:
@@ -898,9 +927,10 @@ def extract_financials(
         eps = _series_by_concept_or_label(income_df, _DILUTED_EPS_CONCEPTS, _row_diluted_eps, inc_fy)
         if not eps and fin.net_income and shares_diluted:
             eps = [ni / shares_diluted for ni in fin.net_income]
-    fin.diluted_eps = eps
+    fin.diluted_eps = eps if _is_per_share(eps, fin.net_income) else []
     fin.diluted_shares = absolute_shares(_series_by_concept_or_label(
         income_df, _DILUTED_SHARES_CONCEPTS, _row_diluted_shares, inc_fy), fin.net_income, fin.diluted_eps)
+    fin.diluted_shares = _shares_of_all_classes(income_df, inc_fy, fin)
     fin.diluted_eps = _eps_with_sign_of_profit(fin.diluted_eps, fin.net_income, fin.diluted_shares)
 
     # The standard_concept names below are edgartools' own buckets, not raw us-gaap

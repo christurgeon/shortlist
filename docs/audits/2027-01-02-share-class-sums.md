@@ -14,8 +14,13 @@ filers. Still wrong, in 1,127 saved filers:
 
 1. `_class_members` also accepts `ifrs-full_DilutedEarningsLossPerShare` on `ifrs-full:ClassesOfShareCapitalAxis`. The choice of the class does not change.
 2. If the EPS row is exactly the opposite of the common stock row, the common stock row is used.
-3. Diluted shares: if the present count times EPS is more than 3% away from net income, use the count of one class or the sum of the classes, if it is within 1% in every year with a value.
-   If two different counts fit, or none, nothing changes.
+3. Diluted shares: if the present count times EPS is more than 3% away from net income, use the count of one class or the sum of the classes, if it is within 3% in every year. (First written as 1%. BILI is 1.9% away, because its
+   diluted profit is a little higher than net income. Changed before the sample.)
+   If two different counts fit, or none, nothing changes. Nothing changes also if a class has an EPS of 0: those shares stand for partnership units (CRGY), and the count of the other class
+   would leave them out.
+4. An EPS of 1,000 or more that means fewer than 10,000 shares is not an EPS, and stays missing: ABVX tags its share count (69,527,315), SGBAF a value in another unit (-260,000).
+
+CRGY and SGBAF were wrong in the first comparison of all companies. Both parts were added before the sample.
 
 Must not change: filers where the difference has another reason, such as preferred dividends or partnership units (HGTY, CVNA, VST, TDS, BULL, COGT, SYRE, ORKA).
 
