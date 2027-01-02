@@ -126,21 +126,28 @@ def _levels(df: pd.DataFrame) -> pd.Series:
     return cast(pd.Series, pd.to_numeric(df["level"], errors="coerce"))
 
 
-def _matching_columns(df: pd.DataFrame, pattern: re.Pattern) -> list[tuple[str, str]]:
-    """[(iso_date, column_name)] for columns whose name matches `pattern`, newest-first.
+_MAX_YEAR_DAYS = 400     # a year of 53 weeks, and a small change of the year end
 
-    Trailing (oldest) columns with no value in any row are dropped: kept, one would empty
-    every all-or-nothing `_series` on the statement. An empty newest or middle column is
-    kept, so series abstain instead of shifting index 0 or skipping a year."""
-    cols = []
-    for c in df.columns:
-        m = pattern.match(str(c))
-        if m:
-            cols.append((m.group(1), c))
-    cols.sort(key=lambda t: t[0], reverse=True)
-    while cols and not df[cols[-1][1]].notna().to_numpy().any():
-        cols.pop()
-    return cols
+
+def _matching_columns(df: pd.DataFrame, pattern: re.Pattern) -> list[tuple[str, str]]:
+    """[(iso_date, column_name)] for columns whose name matches `pattern`, newest-first, without the ones
+    that are not a year of the statement. The newest one always stays, so that no older year shows as the newest."""
+    cols = sorted(((m.group(1), c) for c in df.columns if (m := pattern.match(str(c)))),
+                  key=lambda t: t[0], reverse=True)
+    if not cols:
+        return []
+    # An opening balance or one event fills few rows, and would empty every all-or-nothing `_series`.
+    rows = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
+    filled = {c: int(_column(rows, c).notna().sum()) for _, c in cols}
+    fullest = max(filled.values())
+    if not fullest:
+        return []
+    full = [cols[0], *(t for t in cols[1:] if filled[t[1]] and 2 * filled[t[1]] >= fullest)]
+    for newer, older in zip(full, full[1:], strict=False):
+        # An empty column here stands for a real year, and no year may be skipped.
+        if (date.fromisoformat(newer[0]) - date.fromisoformat(older[0])).days > _MAX_YEAR_DAYS:
+            return [t for t in cols if t[0] >= full[-1][0]]
+    return full
 
 
 def _fy_columns(df: pd.DataFrame) -> list[tuple[str, str]]:
@@ -560,6 +567,9 @@ _NOT_BUCKET_CASH = re.compile(r"(?<!un)restricted|segregated|marketable|due from
 _CASH_PART = "us-gaap_CashAndDueFromBanks"
 
 
+_RESTRICTED = re.compile(r"\brestricted", re.I)
+
+
 def _row_cash(df: pd.DataFrame, cols: list[tuple[str, str]]) -> Optional[pd.Series]:
     """Cash and equivalents, or None. The bucket also holds securities, deposits and a bank's cash on hand, so without
     a standard tag the label decides. An IFRS filer keeps the bucket."""
@@ -576,6 +586,9 @@ def _row_cash(df: pd.DataFrame, cols: list[tuple[str, str]]) -> Optional[pd.Seri
     plain = [row for _, row in rows.iterrows()
              if _PLAIN_CASH.match(label(row)) and not _NOT_PLAIN_CASH.search(label(row)) and _series(row, cols)]
     plain = [row for row in plain if label(row).lower().startswith("total")] or plain
+    above = dict(zip(rows.index[1:], rows["label"], strict=False))
+    if any(_RESTRICTED.search(str(above.get(row.name))) for row in plain):
+        return None     # the total includes restricted cash
     plain = [row for row in plain if str(row["concept"]) != _CASH_PART] or plain
     if plain:
         return plain[0] if len({tuple(_series(row, cols)) for row in plain}) == 1 else None

@@ -20,7 +20,14 @@ _NOT_DEBT = re.compile(
     r"|SecuritiesBorrowed|Collateral|DebtSecurities|Investment(?!Borrow)|Collections?|ConsolidatedTrusts")
 
 
-def _is_debt(concept: str) -> bool:
+# These IFRS tags also hold derivatives and payables, so only the label shows a borrowing.
+_GENERAL_LIABILITY = re.compile(r"^ifrs-full_(?:Other)?(?:Current|Noncurrent)FinancialLiabilities$")
+_LOAN_LABEL = re.compile(r"^\s*(?:bank (?:loans|borrowings)|financial debt)\b", re.I)
+
+
+def _is_debt(concept: str, label: str = "") -> bool:
+    if _GENERAL_LIABILITY.match(concept):
+        return bool(_LOAN_LABEL.match(label))
     name = concept.split("_", 1)[-1]
     return bool(_DEBT.search(name)) and not _NOT_DEBT.search(name)
 
@@ -64,7 +71,7 @@ def debt_series(df: pd.DataFrame, cols: list[tuple[str, str]]) -> list[float]:
     found: dict[str, dict] = {}
     for r in rows[start:]:
         concept = str(r["concept"])
-        if (r.get("dimension") is not True and _is_debt(concept) and concept not in found
+        if (r.get("dimension") is not True and _is_debt(concept, str(r.get("label"))) and concept not in found
                 and any(_number(r.get(c)) is not None for _, c in cols)):
             found[concept] = r
 

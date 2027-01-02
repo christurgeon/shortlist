@@ -37,6 +37,17 @@ def test_convertible_debt_and_company_tags_count():
                  _row("us-gaap_LongTermDebtCurrent", "Debt, current", 2e6)) == [1199e6, 1199e6]
 
 
+def test_a_general_ifrs_tag_counts_only_with_the_label_of_a_loan():
+    """Grupo Aeroportuario del Sureste, MXN millions: most of its debt is "Bank loans" under a general tag."""
+    assert _debt(_row("ifrs-full_OtherCurrentFinancialLiabilities", "Bank loans", 220.4),
+                 _row("ifrs-full_ShorttermBorrowings", "Short term debt", 405.5),
+                 _row("ifrs-full_OtherNoncurrentFinancialLiabilities", "Bank loans", 18396.3),
+                 _row("ifrs-full_LongtermBorrowings", "Long-term debt", 8464.4))[0] == pytest.approx(27486.6)
+    assert _debt(_row("ifrs-full_CurrentFinancialLiabilities", "  Financial debt (Note 5)", 261.7))[0] == 261.7
+    assert _debt(_row("ifrs-full_OtherCurrentFinancialLiabilities", "Other financial liabilities", 50.0),
+                 _row("ifrs-full_LongtermBorrowings", "Long-term debt", 100.0))[0] == 100.0
+
+
 def test_the_parts_of_a_printed_total_do_not_count_again():
     """ONE Gas: the tree names the total. First Financial: only the sum shows it."""
     assert _debt(_row("us-gaap_OtherLongTermDebtNoncurrent", "Other", 2133e6, parent=_LTD),
