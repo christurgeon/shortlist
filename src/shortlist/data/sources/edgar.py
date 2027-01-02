@@ -336,6 +336,7 @@ class EdgarSource(Source):
         (docs/design/PLAN_EDGAR_ROOT_CAUSE_B.md). When `errors` is given, a fallback
         failure is appended to it; a filer that does not report the tag appends nothing."""
         from ...providers._edgar_facts import absolute_shares, diluted_shares_from_concept, extract_financials
+        from ...providers._edgar_group import with_group_values
         try:
             # Units hazard: edgartools returns this scalar in the filer's presentation
             # scale, which can be millions rather than absolute shares
@@ -353,6 +354,8 @@ class EdgarSource(Source):
             return TickerSnapshot(ticker=ticker)
         frames = (fin.income_statement().to_dataframe(), fin.cash_flow_statement().to_dataframe(),
                   fin.balance_sheet().to_dataframe())
+        if (xb := getattr(fin, "xb", None)) is not None:
+            frames = with_group_values(xb, frames)
         ef = extract_financials(*frames, shares_diluted=shares)
         self._note_gaps(ticker, fin, ef, frames)
         if not ef.diluted_shares and ef.fiscal_period_end:
