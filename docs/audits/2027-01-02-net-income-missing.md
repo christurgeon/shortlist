@@ -61,7 +61,13 @@ first check; they were compared with the readers' answers again. The readers wer
 
 ## Code review
 
-See Design review.
+The same agent read the full diff. Verdict: ship after fixes. It found no wrong newest-year value in the first 38 companies.
+
+- Two findings in the code: the minority part counted twice, and the tags of CDP. Both are corrected with tests, see Design review.
+- It broke the rule in memory: four changes passed the tests (the sign of the total, the repeated row, the end of the pattern, the PLGO tag). Tests were added for them.
+- It compared each value with EPS times the share count. Every difference above 3% has another reason: EPS of continuing operations (BTE, VET), dilution (HGTY, BTDR, MEOH), preferred
+  dividends (PNC), rounding (ELE), and a wrong EPS tag (ABVX).
+- The corrections after the review were not reviewed again. The comparison of all companies shows that only CDP changed.
 
 ## Limits
 
