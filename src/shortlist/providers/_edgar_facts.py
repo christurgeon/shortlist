@@ -209,7 +209,11 @@ def _row_by_standard_concept(df: pd.DataFrame, concept: str) -> Optional[pd.Seri
 
 
 _NET_INCOME_LABEL = re.compile(r"net (?:income|loss|earnings|income \(loss\)|\(loss\) income)", re.I)
-_MINORITY_PROFIT = re.compile(r"(?:ProfitLoss|us-gaap_NetIncomeLoss)\w*AttributableTo\w*(?<!And)NoncontrollingInterests?$")
+_MINORITY_TOTAL = ("ifrs-full_ProfitLossAttributableToNoncontrollingInterests", "us-gaap_NetIncomeLossAttributableToNoncontrollingInterest")
+_MINORITY_PROFIT = re.compile(
+    r"(?:(?:ProfitLoss|us-gaap_NetIncomeLoss)\w*AttributableTo\w*(?<!And)NoncontrollingInterests?"
+    r"|us-gaap_IncomeLossFromContinuingOperationsAttributableToNoncontrollingEntity"
+    r"|(?:Noncontrolling|Minority)InterestInNetIncomeLoss\w*(?<!Abstract))$")
 
 
 def _row_profit_of_the_parent(df: pd.DataFrame) -> Optional[pd.Series]:
@@ -227,7 +231,10 @@ def _row_profit_of_the_parent(df: pd.DataFrame) -> Optional[pd.Series]:
         return None
     row = total.iloc[0].copy()
     sign = -1 if row.get("preferred_sign") == -1 else 1
-    for _, part in _where(flat, concept.str.contains(_MINORITY_PROFIT)).drop_duplicates("concept").iterrows():
+    parts = _where(flat, concept.isin(_MINORITY_TOTAL))
+    if parts.empty:
+        parts = _where(flat, concept.str.contains(_MINORITY_PROFIT))
+    for _, part in parts.drop_duplicates("concept").iterrows():
         part_sign = -1 if part.get("preferred_sign") == -1 else 1
         for _, col in _fy_columns(df):
             whole, minority = _value(row, col), _value(part, col)
