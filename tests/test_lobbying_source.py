@@ -80,10 +80,10 @@ def test_filing_before_window_is_excluded():
     # A filing posted >24m ago is returned by its edge-year query but must land in
     # NEITHER spend bucket (falls through both the if/elif window guards).
     old = (utc_today() - timedelta(days=800)).isoformat()
-    old_year = int(old[:4])
+    edge_year = (utc_today() - timedelta(days=730)).year    # not the year of `old`: in January it is not queried
 
     def handler(req):
-        if int(req.url.params.get("filing_year")) == old_year:
+        if int(req.url.params.get("filing_year")) == edge_year:
             return httpx.Response(200, json={"count": 1, "next": None, "results": [
                 {"client": {"name": "LOCKHEED MARTIN CORPORATION"},
                  "registrant": {"name": "OLD FIRM"}, "income": "777.00",
