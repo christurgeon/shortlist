@@ -18,6 +18,16 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 
 ## How to use the register
 
+- **Search before you propose an idea, not only before you build it.** Use two or three words for the same thing, because the
+  first word can miss it. This finds settled questions, open ideas and what the product already does:
+
+  ```bash
+  grep -niE 'debt|refinanc|maturit' docs/audits/README.md docs/audits/register-detail.md docs/ROADMAP.md TODO.md \
+      docs/RESEARCH.md docs/SCORING.md docs/TELEGRAM.md src/shortlist/research/prompt_text.py
+  ```
+
+- **Record an idea that the user raised and that was not built,** also when nothing was measured: one line under
+  "Declined without a full audit", with the date, the reason and a reopen condition.
 - **Scan the lines; open detail only on a match.** Each line has a slug. The long form is
   `grep -n '^### <slug>' docs/audits/register-detail.md`; the dated note it cites holds the
   numbers. Entries with no slug are complete as written.
@@ -238,6 +248,15 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **Estimate dispersion** (Diether, Malloy & Scherbina 2002) — no free per-analyst forecast data.
 - **A PyPI release** — the owner does not want one (2026-12-25). Install from a clone. Reopen: an owner
   request.
+- **Credit ratings** (2027-01-02) — agencies often move after the price, current ratings are licensed, and many small companies have none.
+  The leverage gate, interest coverage and `altman_distress` measure the same danger from filings. Reopen: a free, current source.
+  This is a judgement from general knowledge: no source was checked.
+- **Fast alerts on economic news** (2027-01-02) — inflation or jobs numbers each 5 to 10 minutes. The price moves before a free feed can
+  show the number, and the direction is a guess. `/market` shows the slow numbers. Reopen: a use that is not a fast trade, such as one
+  message a day in an extreme market.
+- **Keith Gill's ("Roaring Kitty", "DeepF***ingValue") method** (2027-01-02) — public sources show a value investor in unpopular stocks, and one very large
+  win, which proves no method. A web search found no written checklist and no reliable source that he uses insider purchases. The
+  insider part was tested: `insider-clusters`. The "cheap and unpopular" part is an open idea in `docs/ROADMAP.md`.
 - **A going-concern language flag** — could not be validated: 0 of 228 names carried the language.
 
 ## Argued by an external review, recorded but not endorsed
