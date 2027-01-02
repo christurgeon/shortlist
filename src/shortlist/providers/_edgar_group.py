@@ -56,7 +56,7 @@ def _group_member(xb: Any, end: str) -> Optional[str]:
 
 def with_group_values(xb: Any, frames: tuple[pd.DataFrame, ...]) -> tuple[pd.DataFrame, ...]:
     """The statement frames (the balance sheet is the last one), with the value of the group in each cell for which the
-    filer gives only values of members. The same frames if the filer does not report its group as a member."""
+    filer gives only values of members, or no value if that is not clear. The same frames if no member is the group."""
     ends = [m.group() for c in frames[-1].columns if (m := _DATE.match(str(c)))]
     if not ends or (group := _group_member(xb, ends[0])) is None:
         return frames
@@ -68,12 +68,14 @@ def with_group_values(xb: Any, frames: tuple[pd.DataFrame, ...]) -> tuple[pd.Dat
             if bool(frame.at[i, "dimension"]):
                 continue
             sign = -1 if frame.at[i, "preferred_sign"] == -1 else 1
+            opening = "beginning" in str(frame.at[i, "label"]).lower()   # a balance of the day before the year
             for column, end in cells:
                 if pd.isna(frame.at[i, column]):
                     continue
                 facts = list(_facts(xb, str(frame.at[i, "concept"]), end))
+                if not facts or any(member is None for member, _ in facts):
+                    continue
                 values = {v for member, v in facts if member == group}
-                if len(values) == 1 and all(member is not None for member, _ in facts):
-                    frame.at[i, column] = sign * values.pop()
+                frame.at[i, column] = sign * values.pop() if len(values) == 1 and not opening else float("nan")
         out.append(frame)
     return tuple(out)
