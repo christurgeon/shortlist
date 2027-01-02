@@ -148,7 +148,8 @@ gives one error and no EDGAR data.
    balance-sheet columns are instant dates; `tests/test_edgar_leverage_live.py` checks that the
    leverage fields still resolve from them. The bucket also lands on reconciling and component
    lines, so revenue, net income and operating cash flow read the raw total tag first and fall
-   back to the bucket. Before bumping edgartools, run
+   back to the bucket. Exception: a bank without a tagged total gets net interest income plus noninterest income as
+   revenue. Before bumping edgartools, run
    `SEC_IDENTITY=you@example.com uv run pytest -m live tests/test_edgar_statements_live.py`;
    it must pass. When the statement view
    has no diluted share-count row, a 10-K filer's count comes from SEC's single-tag
