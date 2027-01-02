@@ -1,0 +1,40 @@
+# 2027-01-02 — statements in another currency were used as dollars
+
+## Cause
+
+`Statements` has no currency. The bridge divides its amounts by a dollar price or market value, and the comments there say "absolute USD". 76 of 1,127 saved filers report in another
+currency (EUR 20, CNY 15, CAD 13, BRL 8, and others). Live on 2027-01-02, with FMP gated:
+
+| Company | Currency | P/E shown | Free cash flow yield shown | Value score |
+|---|---|---|---|---|
+| NVO | DKK | 1.7 | 33% | 100 |
+| KT | KRW | 0.0025 | 15,675% | 100 |
+| HMC | JPY | -0.33 | 1,136% | 100 |
+| DRD | ZAR | 4.5 | 112% | 83 |
+
+NVO had a composite of 83.8, first of the six companies in that run. MUFG had a shareholder yield of 754%. The Finnhub source already leaves such a market value empty, because no source of exchange rates exists.
+
+## Design
+
+1. `Statements.currency`: EDGAR takes the most common ISO 4217 currency in the units of the income statement rows (all periods). On the 76 filers this is right also where a few rows are
+   in dollars (RDY 191 to 18, TLK 378 to 31). FMP takes `reportedCurrency`. Not known stays None.
+2. The merge keeps the currency of the statements that win. It does not fill from statements with a different known currency.
+3. If the currency is known and is not USD, the bridge computes no `fcf_yield`, `ebit_ev_yield`, `shareholder_yield`, `altman_z`, `pe_ttm` (and its median), `pe_12m` or split ratio.
+   A ratio that the vendor supplies stays. Ratios inside the statements (margins, growth, coverage, debt to EBITDA) stay.
+4. `/deep` computes no implied growth from a foreign cash flow, and names the currency of the amounts.
+5. None stays as today, so that a failure to read the unit does not remove the ratios of a domestic company.
+
+Not in this change: an exchange rate; P/E for a share that stands for several ordinary shares (BABA 8 to 1); two currencies in one series (RDY, TLK).
+
+Check that does not use the units: the currency that the text of the annual report states.
+
+## Design review
+
+To be written.
+
+## Pass limit
+
+Set before any sample. `value_diff.py` does not read the currency, so the check is on the currency itself: 50 companies, seed 20270111, 30 of the 76 and 20 other filers of Forms 20-F and 40-F.
+Two readers get only text from the annual report. At least 90% must be correct (both readers agree with us), and no company that reports in dollars may get another
+currency. The author had already seen the currency list; the readers had not.
+
