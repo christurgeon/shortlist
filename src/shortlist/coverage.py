@@ -51,7 +51,8 @@ def build_coverage(outcomes: dict[str, str], contributed: set[str], card: ScoreC
         if status == "ok" and name not in contributed and name not in aux_only:
             providers[name] = "empty"
 
-    if all(status == "ok" for status in providers.values()):
+    currency = card.metrics.foreign_currency if card.metrics else None
+    if currency is None and all(status == "ok" for status in providers.values()):
         return None
 
     # A sector-masked sub-score is by design, not a gap; excluding it keeps this
@@ -65,8 +66,13 @@ def build_coverage(outcomes: dict[str, str], contributed: set[str], card: ScoreC
         unavailable.append("upside_to_target")
 
     return Coverage(providers=providers, unavailable=unavailable,
-                    note=_build_note(providers),
+                    note=currency_note(currency) if currency else _build_note(providers),
                     axisless=tuple(sorted(axisless & providers.keys())))
+
+
+def currency_note(currency: str) -> str:
+    return (f"The financial statements are in {currency}, not dollars, and there is no exchange rate. P/E, free cash flow "
+            "yield and the other ratios to the price are not computed from them.")
 
 
 def _build_note(providers: dict[str, str]) -> Optional[str]:
@@ -90,4 +96,4 @@ def coverage_note_line(ticker: str, cov: Coverage) -> str:
                for n, s in sorted(cov.providers.items())
                if s in _STATUS_LABEL]
     unavail = ", ".join(cov.unavailable) or "—"
-    return f"  {ticker:<6} {'; '.join(flagged)} -> {unavail} unavailable"
+    return f"  {ticker:<6} {'; '.join(flagged) or cov.note} -> {unavail} unavailable"

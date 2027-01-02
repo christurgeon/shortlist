@@ -238,7 +238,8 @@ def test_every_statements_field_is_covered_by_the_merger():
     from shortlist.data.models import _STATEMENTS_LATEST_FY_SCALARS
     blank = Statements()
     lists = {f.name for f in fields(blank) if isinstance(getattr(blank, f.name), list)}
-    assert lists | set(_STATEMENTS_LATEST_FY_SCALARS) == {f.name for f in fields(blank)}
+    # `statement_currency` has its own rule: tests/test_statement_currency.py.
+    assert lists | set(_STATEMENTS_LATEST_FY_SCALARS) | {"statement_currency"} == {f.name for f in fields(blank)}
 
 
 # --- end-to-end: the live behaviour this fix restores ---------------------

@@ -106,6 +106,8 @@ class Statements:
     # stats.beneish_indices for the latest fiscal year, or None (never {}: {} reads as
     # present). The bridge computes M from it.
     beneish_indices: Optional[dict] = None
+    # ISO code of the amounts above, or None when it is not known.
+    statement_currency: Optional[str] = None
     # Why EDGAR gives no free_cash_flow from some year on: the filing's capex rows are unclear.
     capex_gap: Optional[str] = None
 
@@ -330,7 +332,7 @@ KEY_OBJECTS = ("profile", "fundamentals", "statements", "analyst", "insider", "p
 # Plumbing and illustrative fields, excluded from coverage()/missing(). Do not
 # add or remove a field on a KEY_OBJECT without re-baselining coverage: it moves
 # every snapshot's ratio and the accumulate.py CAPTURED/THIN split.
-_NON_SIGNAL_FIELDS = ("recent", "eps_ttm", "eps_last_year",
+_NON_SIGNAL_FIELDS = ("recent", "statement_currency", "eps_ttm", "eps_last_year",
                       "diluted_eps", "diluted_shares", "fiscal_period_end", "monthly_closes",
                       "distinct_buyers", "role_weighted_buy_value", "planned_sell_value",
                       # Leverage derivation inputs.
@@ -588,7 +590,9 @@ def _merge_statements(
 
     for src, donor in present[1:]:
         donor_years = _usable_years(donor)
-        if donor_years is None:
+        if donor_years is None or (
+                merged.statement_currency and donor.statement_currency
+                and donor.statement_currency != merged.statement_currency):
             continue
         used = False
         for name in list_fields:
@@ -606,6 +610,8 @@ def _merge_statements(
                 if getattr(merged, name) is None and getattr(donor, name) is not None:
                     setattr(merged, name, getattr(donor, name))
                     used = True
+        if used:
+            merged.statement_currency = merged.statement_currency or donor.statement_currency
         if used and src not in contributors:
             contributors.append(src)
     return merged, contributors

@@ -139,6 +139,9 @@ def _statements(raw: dict[str, Any]) -> Optional[Statements]:
     inc, bal, cf = raw.get("income"), raw.get("balance"), raw.get("cashflow")
     if not (isinstance(inc, list) and inc):
         return None
+    currencies = {c for r in inc if (c := r.get("reportedCurrency"))}
+    if len(currencies) > 1:
+        return None     # the years do not compare
     return Statements(
         fiscal_years=[_year(r.get("date")) for r in inc],
         revenue=[r.get("revenue") for r in inc],
@@ -153,6 +156,7 @@ def _statements(raw: dict[str, Any]) -> Optional[Statements]:
         interest_expense=[r.get("interestExpense") for r in inc],
         ebitda=[r.get("ebitda") for r in inc],
         cash_and_equivalents=[(_match(bal, r) or {}).get("cashAndCashEquivalents") for r in inc],
+        statement_currency=next(iter(currencies), None),
     )
 
 

@@ -243,6 +243,8 @@ def _add_statements(m: StockMetrics, st: Statements, pr: Optional[Price]) -> Non
     _fill_roic(m, st)
     _add_deep_series(m, st)
     _fill_leverage(m, st)
+    if m.foreign_currency:
+        return      # the rest divides statement amounts by a dollar price or market cap
     _fill_yields(m, st)
     if st.balance_sheet_end is not None and st.balance_sheet_end == _at(st.fiscal_period_end, 0):
         m.altman_z = altman_z(
@@ -422,7 +424,7 @@ def _add_gov_contracts(m: StockMetrics, gc: GovContracts) -> None:
     if gc.ttm_obligated is not None and prior is not None and prior > 0:
         # > 0 excludes a zero or negative prior, which would flip the sign or blow up the ratio.
         m.gov_contract_yoy_growth = (gc.ttm_obligated - prior) / prior
-    if gc.ttm_obligated is not None and m.revenue:  # truthy excludes 0/None
+    if gc.ttm_obligated is not None and m.revenue and not m.foreign_currency:  # truthy excludes 0/None
         m.gov_contract_to_revenue = gc.ttm_obligated / m.revenue
 
 
@@ -507,7 +509,8 @@ def snapshot_to_metrics(snap: TickerSnapshot) -> StockMetrics:
         _add_insider(m, snap.insider)
     if snap.statements:
         st = snap.statements
-        m.share_split = _split_since_annual(m, snap)
+        m.foreign_currency = st.statement_currency if st.statement_currency not in (None, "USD") else None
+        m.share_split = None if m.foreign_currency else _split_since_annual(m, snap)
         if m.share_split:
             st = _on_current_shares(st, m.share_split)
         _add_statements(m, st, snap.price)

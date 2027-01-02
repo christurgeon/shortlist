@@ -50,6 +50,10 @@ def coverage_caveats(card) -> tuple[list[str], list[str]]:
         reason = "not available from any source"
 
     decided_without: list[str] = []
+    currency = getattr(getattr(card, "metrics", None), "foreign_currency", None)
+    if currency and "value" in gap_axes:
+        gap_axes.remove("value")
+        decided_without.append(f"{_phrase(['value'])} — the statements are in {currency}, and there is no exchange rate")
     if gap_axes:
         decided_without.append(_phrase(gap_axes) + (f" — {reason}" if reason else ""))
 

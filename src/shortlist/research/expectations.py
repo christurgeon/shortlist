@@ -192,6 +192,8 @@ def base_rate_line(revenue: Optional[float], growth: Optional[float], bucket: Op
 
 def _last_growth(card: Any) -> tuple[Optional[float], Optional[float]]:
     """(latest fiscal-year revenue, its growth) from two consecutive fiscal years."""
+    if getattr(card.metrics, "foreign_currency", None):
+        return None, None       # the base rates are in dollar size classes
     rows = [(d, r["revenue"]) for r in (card.metrics.financial_series or [])
             if (d := _date(r.get("period_end"))) is not None and r.get("revenue")]
     rows.sort(reverse=True)

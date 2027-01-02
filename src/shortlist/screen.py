@@ -297,6 +297,8 @@ def _card_dict(c: ScoreCard, research_paths: dict | None = None) -> dict:
         "scored": c.scored,
         "thin": c.thin,
     }
+    if c.metrics and c.metrics.foreign_currency:
+        d["statement_currency"] = c.metrics.foreign_currency
     if c.abstentions:
         d["abstentions"] = c.abstentions
     if c.metrics is not None and c.metrics.rating_months:

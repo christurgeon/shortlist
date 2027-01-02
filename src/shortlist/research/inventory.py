@@ -29,8 +29,8 @@ from typing import Optional
 # the two.
 
 
-def _money(x: float) -> str:
-    return f"${x / 1e9:,.1f}B" if abs(x) >= 1e9 else f"${x / 1e6:,.0f}M"
+def _money(x: float, unit: str) -> str:
+    return f"{unit}{x / 1e9:,.1f}B" if abs(x) >= 1e9 else f"{unit}{x / 1e6:,.0f}M"
 
 
 def _dio(entry: dict) -> Optional[float]:
@@ -70,10 +70,11 @@ def context_line(m, cfg: Optional[dict]) -> Optional[str]:
         return None
     prior = series[1] if len(series) > 1 else {}
 
-    parts = [f"balance {_money(cur['inventory'])}"]
+    unit = f"{code} " if (code := getattr(m, "foreign_currency", None)) else "$"
+    parts = [f"balance {_money(cur['inventory'], unit)}"]
     if prior.get("inventory") is not None:
         growth = _pct_change(cur["inventory"], prior["inventory"])
-        parts[0] = f"balance {_money(prior['inventory'])} -> {_money(cur['inventory'])}"
+        parts[0] = f"balance {_money(prior['inventory'], unit)} -> {_money(cur['inventory'], unit)}"
         if growth is not None:
             parts[0] += f" ({growth * 100:+.0f}%)"
         rev_growth = _pct_change(cur.get("revenue"), prior.get("revenue"))

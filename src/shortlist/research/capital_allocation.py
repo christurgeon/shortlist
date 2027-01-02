@@ -68,13 +68,17 @@ def _end(v: Any) -> Optional[date]:
         return None
 
 
-def _money(v: float) -> str:
+def _unit(m: Any) -> str:
+    return f"{code} " if (code := getattr(m, "foreign_currency", None)) else "$"
+
+
+def _money(v: float, unit: str) -> str:
     sign, a = ("-" if v < 0 else ""), abs(v)
     if a >= 1e9:
-        return f"{sign}${a / 1e9:,.1f}B"
+        return f"{sign}{unit}{a / 1e9:,.1f}B"
     if a >= 0.5e6:
-        return f"{sign}${a / 1e6:,.0f}M"
-    return f"{sign}${a:,.0f}"
+        return f"{sign}{unit}{a / 1e6:,.0f}M"
+    return f"{sign}{unit}{a:,.0f}"
 
 
 def _pct(x: float, places: int = 0) -> str:
@@ -135,18 +139,19 @@ def _run(rows: list, keys: tuple[str, ...]) -> list[tuple[Year, dict]]:
     return out
 
 
-def _cash_line(fs: list) -> Optional[str]:
+def _cash_line(fs: list, unit: str) -> Optional[str]:
     run = _run(fs, ("operating_cash_flow", "free_cash_flow"))
     if not run:
         return None
     ocf = sum(v["operating_cash_flow"] for _, v in run)
     fcf = sum(v["free_cash_flow"] for _, v in run)
     how = "summed" if len(run) > 1 else "only"
-    return (f"- Cash, {_span(run[-1][0], run[0][0])} {how}: operating cash flow {_money(ocf)}, "
-            f"capital spending {_money(ocf - fcf)}, free cash flow {_money(fcf)}.")
+    return (f"- Cash, {_span(run[-1][0], run[0][0])} {how}: operating cash flow {_money(ocf, unit)}, "
+            f"capital spending {_money(ocf - fcf, unit)}, free cash flow {_money(fcf, unit)}.")
 
 
 def _returns_line(m: Any, fs: list, with_share: bool) -> Optional[str]:
+    unit = _unit(m)
     buy, div = finite_number(getattr(m, "repurchases", None)), finite_number(getattr(m, "dividends_paid", None))
     if buy is None and div is None:
         return None
@@ -154,8 +159,8 @@ def _returns_line(m: Any, fs: list, with_share: bool) -> Optional[str]:
     year = _year(latest.get("fiscal_year"))
     label = (_when((year, _end(latest.get("period_end")))) if year is not None
              else "latest fiscal year")
-    parts = [f"buybacks {_money(abs(buy))}" if buy is not None else "buybacks not on file",
-             f"dividends {_money(abs(div))}" if div is not None else "dividends not on file"]
+    parts = [f"buybacks {_money(abs(buy), unit)}" if buy is not None else "buybacks not on file",
+             f"dividends {_money(abs(div), unit)}" if div is not None else "dividends not on file"]
     head = f"- {label[0].upper()}{label[1:]} only: {', '.join(parts)}"
     if not with_share:
         return head + "."
@@ -175,6 +180,7 @@ def _stock_pay_lines(m: Any, fs: list, cfg: Optional[dict]) -> list[str]:
     latest = fs[0] if fs and isinstance(fs[0], dict) else {}
     if finite_number(latest.get("stock_comp")) is None:
         return [f"{_NO_STOCK_PAY}not on file for the latest year)."]
+    unit = _unit(m)
     run = _run(fs, ("free_cash_flow", "stock_comp"))
     if not run:
         return [f"{_NO_STOCK_PAY}free cash flow is not on file for the same years)."]
@@ -182,8 +188,8 @@ def _stock_pay_lines(m: Any, fs: list, cfg: Optional[dict]) -> list[str]:
     pay = sum(v["stock_comp"] for _, v in run)
     share = f", {_ratio(pay / fcf)} of free cash flow" if fcf > 0 else ""
     lines = [f"- Stock pay (stock-based compensation), {_span(run[-1][0], run[0][0])} "
-             f"{'summed' if len(run) > 1 else 'only'}: {_money(pay)}{share}. Free cash flow after "
-             f"stock pay: {_money(fcf - pay)}."]
+             f"{'summed' if len(run) > 1 else 'only'}: {_money(pay, unit)}{share}. Free cash flow after "
+             f"stock pay: {_money(fcf - pay, unit)}."]
     year, new = run[0]
     if new["free_cash_flow"] > 0:
         ref_year, filers, mid, high = STOCK_PAY_REF
@@ -201,7 +207,7 @@ def _stock_pay_lines(m: Any, fs: list, cfg: Optional[dict]) -> list[str]:
 def _after_pay_growth_line(m: Any, fs: list, cfg: Optional[dict]) -> Optional[str]:
     """None without usable terms or a market cap. The base years are chosen on reported free cash
     flow: to deduct first would drop a weak year from the median and raise the base."""
-    t, cap = reverse_dcf.terms(cfg), finite_number(getattr(m, "market_cap", None))
+    t, cap = reverse_dcf.terms(cfg), finite_number(reverse_dcf.usd_market_cap(m))
     if t is None or cfg is None or cap is None or cap <= 0:
         return None
     rows = [r for r in fs if isinstance(r, dict) and finite_number(r.get("free_cash_flow")) is not None]
@@ -274,7 +280,7 @@ def _roic_line(ics: list) -> Optional[str]:
                                   for y in sorted(by_year)) + "."
 
 
-def _added_capital_line(ics: list) -> str:
+def _added_capital_line(ics: list, unit: str) -> str:
     head = "- Return on added capital: not shown"
     run = _run(ics, ("nopat", "invested_capital"))
     if len(run) < 2:
@@ -289,12 +295,12 @@ def _added_capital_line(ics: list) -> str:
     d_nopat = new["nopat"] - old["nopat"]
     moved = "up" if d_nopat >= 0 else "down"
     line = (f"- Return on added capital, {_when(y0)} to {_when(y1)}: {_ratio(d_nopat / d_ic)} "
-            f"(NOPAT {moved} {_money(abs(d_nopat))}, invested capital up {_money(d_ic)}).")
+            f"(NOPAT {moved} {_money(abs(d_nopat), unit)}, invested capital up {_money(d_ic, unit)}).")
     earned = sum(v["nopat"] for _, v in run[:-1])
     span = _span(run[-2][0], y1)
     if earned <= 0:
         return line + f" Added capital / NOPAT: not shown (NOPAT over {span} was not positive)."
-    return line + f" Added capital / NOPAT: {_ratio(d_ic / earned)} (NOPAT of {_money(earned)} in {span})."
+    return line + f" Added capital / NOPAT: {_ratio(d_ic / earned)} (NOPAT of {_money(earned, unit)} in {span})."
 
 
 def _basis_line() -> str:
@@ -345,7 +351,7 @@ def _section(card: Any, rdcf_cfg: Optional[dict]) -> tuple[str, str]:
             "- Cash-flow sums, payout share of free cash flow, ROIC and added capital: not shown "
             "(not meaningful for this sector).",
             _PAYOUT_BASIS]), SHOWN
-    cash, roic = _cash_line(fs), _roic_line(ics)
+    cash, roic = _cash_line(fs, _unit(m)), _roic_line(ics)
     if not any((cash, returns, shares, roic)):
         return NOT_SHOWN_NOTHING, NOT_SHOWN
     stock_pay = _stock_pay_lines(m, fs, rdcf_cfg)
@@ -359,7 +365,7 @@ def _section(card: Any, rdcf_cfg: Optional[dict]) -> tuple[str, str]:
         shares or no_shares,
         roic or ("- ROIC: not shown (operating income, debt and equity do not all resolve for "
                  "any year with positive invested capital)."),
-        _added_capital_line(ics),
+        _added_capital_line(ics, _unit(m)),
         _basis_line() + stock_basis,
     ]), SHOWN
 

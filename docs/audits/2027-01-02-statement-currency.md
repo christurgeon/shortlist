@@ -16,7 +16,7 @@ NVO had a composite of 83.8, first of the six companies in that run. MUFG had a 
 
 ## Design
 
-1. `Statements.currency`: EDGAR takes the most common ISO 4217 currency in the units of the income statement rows (all periods). On the 76 filers this is right also where a few rows are
+1. `Statements.statement_currency`: EDGAR takes the most common ISO 4217 currency in the units of the income statement rows (all periods). On the 76 filers this is right also where a few rows are
    in dollars (RDY 191 to 18, TLK 378 to 31). FMP takes `reportedCurrency`. Not known stays None.
 2. The merge keeps the currency of the statements that win. It does not fill from statements with a different known currency.
 3. If the currency is known and is not USD, the bridge computes no `fcf_yield`, `ebit_ev_yield`, `shareholder_yield`, `altman_z`, `pe_ttm` (and its median), `pe_12m` or split ratio.
@@ -30,7 +30,16 @@ Check that does not use the units: the currency that the text of the annual repo
 
 ## Design review
 
-To be written.
+"Build after changes". The author measured the mixed filings again and agreed with each finding.
+
+- RDY and TLK print the newest year partly in dollars for convenience, so their sales growth reads as -89% and -99%. **Changed:** if a second currency has more than 10% of the newest year,
+  EDGAR supplies no statements, and the reason is an error of the source. Measured: RDY 26%, TLK 25%, all others 6% or less.
+- Item 4 missed the report, the chat, the trade plan, the base-rate size class, government contracts as a share of sales, and "$" labels. **Changed:** one helper, `reverse_dcf.usd_market_cap`, and
+  one field, `StockMetrics.foreign_currency`, which each of these reads.
+- The reason for the missing value would be false ("recovered from EDGAR"). **Changed:** the coverage note names the currency.
+- `currency` must not count as a data field, and the merge must skip a donor in another currency. **Changed.**
+- `pe_vs_history` is dropped too. The currency cancels there, but exchange-rate moves do not, and it would set the whole value score alone.
+- Shares that stand for several ordinary shares: a separate change.
 
 ## Pass limit
 

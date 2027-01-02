@@ -68,6 +68,7 @@ def test_statements_join_on_period_end_and_keep_a_hole_for_the_missing_year():
         interest_expense=[11, 12, 13, 14],
         ebitda=[355, 308, 263, 218],
         cash_and_equivalents=[95, 84, 73, 62],
+        statement_currency="USD",
     )
 
 
