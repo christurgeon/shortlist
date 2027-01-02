@@ -40,3 +40,35 @@ Set before the sample: 50 of the companies whose value changes (79 expected), se
 year must be within 1% of the value of both readers, without the sign. Values that become missing are not scored. The author and the reviewer had already
 seen these rows; the readers had not.
 
+## Old and new values
+
+`scripts/value_diff.py diff`, 1,127 companies, `75bde23` against this change. Only `interest_expense` changes, for 81 companies.
+
+- **39 corrected.** The old row was a loss on repaid debt or a fee, among them CCK CWEN EQT FA PRMB SBAC VRSK WMG XPO.
+- **37 filled,** because the row has another tag or only the one-time row was incomplete; among them AQN IP NEE NVT PKG TXT WWW ZBH.
+- **5 gone,** because the filing prints no such row: DMII GHM KBH PGY PLGO.
+
+The design review expected 79. TD and CM came in because the code skips a heading without values.
+
+## Independent check
+
+Two readers worked out the yearly interest cost for 50 companies from the income statement only, without our values. **Both agree with 43 of 47 new values (91.5%; limit
+90%), and none is worse than before.** The other three of the 50 are missing now. The readers were AI agents. The four differences:
+
+- SBAC and UPST: the readers add non-cash interest and convertible note cost to the printed row (SBAC 498.6 for 467.9).
+- DB: one reader agrees, and one gave no answer.
+- AEG: the rule took one of several parts. **Corrected after the sample:** the plural "interest expenses" does not count, so AEG is missing. This changes no other
+  company. The score above is from before this correction.
+
+## Code review
+
+One wrong value: AEG, as above. Three parts of the rule had no test that fails without them (singular label, dimension, bucket first). **Corrected.** The backtest extractor
+`_xbrl_facts.py` does not have this fault, because its three tags are all interest. It does not read `InterestIncomeExpenseNet`, so it can miss filers.
+
+## Limits
+
+- **Interest income is still read as a cost for 51 companies** (CPRT, GME, TJX). The fault is older than this change, and it is the next one. OMER has a credit of 1.0.
+- ADNT, SLVM, MGEE and MNRO print the cost under a mixed label and stay missing.
+- PLGO loses "Financing costs" (47.7), which both readers accept. It is an insurer, and the leg is masked.
+- For about 45 banks the value is one borrowing row, not the total. The leg is masked.
+- KBH shows a cost nowhere on the statement, because it is part of its building cost.

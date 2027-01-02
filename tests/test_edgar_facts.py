@@ -415,7 +415,7 @@ _INTEREST = "InterestExpense"
 
 def _interest(*rows):
     """rows: (label, concept, standard_concept, [v_newest, v_prior])"""
-    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": bucket, "level": 3, "dimension": name == "Segment interest expense",
+    frame = pd.DataFrame([{"concept": c, "label": name, "standard_concept": bucket, "level": 3, "dimension": c == "x_Segment",
                            "2025-12-31 (FY)": v[0], "2024-12-31 (FY)": v[1]} for name, c, bucket, v in rows])
     return extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).interest_expense
 
@@ -437,8 +437,12 @@ def _interest(*rows):
                   ("Interest income and other", "us-gaap_InvestmentIncomeInterest", "InterestAndDividendIncome", [7.4, 32.1])], [], id="KBH"),
     pytest.param([("Interest expense (income), net", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [-5.2, -4.1])], [], id="VERX"),
     pytest.param([("Interest and other expense, net", "mdlz_InterestAndOtherNonoperatingIncomeExpense", None, [-282.0, -180.0])], [], id="MDLZ"),
-    pytest.param([("Segment interest expense", "x_Interest", None, [5.0, 4.0]),
+    pytest.param([("Interest expense", "x_Segment", None, [5.0, 4.0]),
                   ("Interest expense", "x_Interest", None, [9.0, 8.0])], [9.0, 8.0], id="a dimension row does not count"),
+    pytest.param([("Interest expense", "x_Part", None, [5.0, 4.0]),
+                  ("Interest and debt expense", "us-gaap_InterestExpenseNonoperating", _INTEREST, [9.0, 8.0])], [9.0, 8.0], id="the bucket comes first"),
+    pytest.param([("Interest expenses", "aeg_InsuranceInterestExpenses", None, [-135.0, -171.0]),
+                  ("Interest expenses", "aeg_NonInsuranceInterestExpenses", None, [-18.0, -32.0])], [], id="AEG prints parts"),
 ])
 def test_interest_expense_is_the_yearly_cost(rows, expected):
     assert _interest(*rows) == expected

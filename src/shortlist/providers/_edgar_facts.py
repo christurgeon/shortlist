@@ -476,7 +476,7 @@ def _revenue(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> list[float]:
 
 
 _ONE_TIME_DEBT_COST = "Extinguishment|AmortizationOfFinancingCosts"
-_INTEREST_EXPENSE_LABEL = re.compile(r"(total |net )?interest expenses?(, net)?( \(notes? [^)]*\))?", re.I)
+_INTEREST_EXPENSE_LABEL = re.compile(r"(total |net )?interest expense(, net)?( \(notes? [^)]*\))?", re.I)
 
 
 def _row_interest_expense(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> Optional[pd.Series]:
