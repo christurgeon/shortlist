@@ -10,7 +10,8 @@ A frame can have a column for a date that is not a year of the statement: the op
 
 1. Count the values of each column on the rows without a dimension. Drop a middle or trailing column with under half of the values of the fullest column.
 2. Keep the newest column always, so that the series stay empty and do not show an older year as the newest (HSLV, a short transition year).
-3. Half is not fitted: in all frames, no column is between 42% and 60% full.
+3. Keep a middle column when the full columns around it are more than 400 days apart. It stands for a real year, and an existing test protects this: no year may be skipped.
+4. Half is not fitted: in all frames, no column is between 42% and 60% full.
 
 Foreign cash flows that this fills do not meet a dollar price: `2027-01-02-statement-currency.md`.
 
@@ -26,6 +27,10 @@ To be written.
 
 ## Pass limit
 
-Set before the sample: free cash flow, seed 20270112, 50 changed companies or all if there are fewer, and a second sample of 20 for total assets, seed 20270113, or all. At least 90% correct
-per field (both readers within 1%, newest year), and no value worse than before. The author had seen the column counts, and not the values.
+Set before the sample, seed 20270112. The newest total assets never changes, so the first plan to sample it was replaced before a sample was drawn:
 
+- Free cash flow: all changed companies (29). At least 90% correct (both readers within 1%, newest year).
+- Net income, total debt and cash: all changed companies (5, 8 and 5). Fewer than 10 each, so each must be correct.
+- No value worse than before.
+
+The author saw the new values in the comparison; the readers did not.
