@@ -396,7 +396,7 @@ def _implied_growth(m, reverse_dcf_cfg) -> "ImpliedGrowth | None":
     from ...research import reverse_dcf
     ig = reverse_dcf.implied_growth(
         reverse_dcf.fcf_column(getattr(m, "financial_series", None)),
-        getattr(m, "market_cap", None), reverse_dcf_cfg)
+        reverse_dcf.usd_market_cap(m), reverse_dcf_cfg)
     # A positive base from an older year must not read as healthy while the name burns cash.
     if ig is None or ig.base.latest <= 0:
         return None

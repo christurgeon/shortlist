@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import os
 import sys
+from collections import Counter
 from datetime import date, timedelta
 from typing import Any, Optional
 
@@ -99,6 +100,37 @@ _EIGHTK_ITEM_FLAGS = (
 
 # Form 25 / 25-NSE are excluded on purpose: most are filed for a matured note or warrant,
 # not the issuer's common stock, so a delisting flag would often be wrong.
+
+
+# A filing with some rows of the newest year translated into dollars has no usable series.
+_SECOND_CURRENCY_MAX = 0.10
+
+
+def statement_currency(ticker: str, fin: Any) -> tuple[Optional[str], Optional[str]]:
+    """(ISO code of the statement amounts, None), or (None, "INR and USD") when the newest year mixes
+    two currencies or differs from the older years. (None, None) when it is not known. Never raises."""
+    try:
+        for statement in (fin.income_statement(), fin.balance_sheet()):
+            by_end: dict[str, Counter] = {}
+            for item in statement.get_raw_data():
+                for period, ref in (item.get("units") or {}).items():
+                    unit = fin.xb.units.get(ref) or {}
+                    measure = str(unit.get("measure") or "").strip().upper()
+                    if unit.get("type") == "simple" and measure.startswith("ISO4217:"):
+                        by_end.setdefault(period[-10:], Counter())[measure[8:]] += 1
+            if not by_end:
+                continue
+            newest = by_end[max(by_end)]
+            ranked = newest.most_common(2)
+            if len(ranked) > 1 and ranked[1][1] > _SECOND_CURRENCY_MAX * newest.total():
+                return None, " and ".join(sorted(code for code, _ in ranked))
+            main = sum(by_end.values(), Counter()).most_common(1)[0][0]
+            if main != ranked[0][0]:
+                return None, " and ".join(sorted((main, ranked[0][0])))
+            return main, None
+    except Exception as e:
+        print(f"edgar: no statement currency for {ticker} ({type(e).__name__}: {redact_secrets(e)})", file=sys.stderr)
+    return None, None
 
 
 def classify_event_form(form: str) -> Optional[str]:
@@ -314,6 +346,11 @@ class EdgarSource(Source):
             shares = fin.get_shares_outstanding_diluted()
         except Exception:
             shares = None
+        currency, mixed = statement_currency(ticker, fin)
+        if mixed:
+            if errors is not None:
+                errors.append(f"edgar-financials: the years mix {mixed}")
+            return TickerSnapshot(ticker=ticker)
         frames = (fin.income_statement().to_dataframe(), fin.cash_flow_statement().to_dataframe(),
                   fin.balance_sheet().to_dataframe())
         ef = extract_financials(*frames, shares_diluted=shares)
@@ -362,6 +399,7 @@ class EdgarSource(Source):
                 total_liabilities=ef.total_liabilities,
                 retained_earnings=ef.retained_earnings,
                 beneish_indices=ef.beneish_indices,
+                statement_currency=currency,
             )
         # `gross_profit` is not in EdgarFinancials; _merge_statements year-joins it from
         # FMP (docs/design/STATEMENTS_MERGE.md). `total_equity` is extracted directly

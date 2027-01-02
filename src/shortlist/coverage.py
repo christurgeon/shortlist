@@ -19,7 +19,10 @@ _STATUS_LABEL = {
 
 _FMP_NOTE = (
     "FMP gated this symbol (402); analyst-target upside and PEG still need FMP "
-    "Starter tier. FCF yield and PE-vs-history are recovered from EDGAR financials "
+    "Starter tier."
+)
+_RECOVERED_NOTE = (
+    " FCF yield and PE-vs-history are recovered from EDGAR financials "
     "+ Yahoo prices; FMP-sourced ROE/ROIC remain absent."
 )
 
@@ -51,7 +54,8 @@ def build_coverage(outcomes: dict[str, str], contributed: set[str], card: ScoreC
         if status == "ok" and name not in contributed and name not in aux_only:
             providers[name] = "empty"
 
-    if all(status == "ok" for status in providers.values()):
+    currency = card.metrics.foreign_currency if card.metrics else None
+    if currency is None and all(status == "ok" for status in providers.values()):
         return None
 
     # A sector-masked sub-score is by design, not a gap; excluding it keeps this
@@ -65,11 +69,23 @@ def build_coverage(outcomes: dict[str, str], contributed: set[str], card: ScoreC
         unavailable.append("upside_to_target")
 
     return Coverage(providers=providers, unavailable=unavailable,
-                    note=_build_note(providers),
-                    axisless=tuple(sorted(axisless & providers.keys())))
+                    note=_build_note(providers, currency, "value" in unavailable),
+                    axisless=tuple(sorted(axisless & providers.keys())),
+                    statement_currency=currency)
 
 
-def _build_note(providers: dict[str, str]) -> Optional[str]:
+def currency_note(currency: str) -> str:
+    return (f"The financial statements are in {currency}, not dollars, and there is no exchange rate. P/E, free cash flow "
+            "yield and the other ratios to the price are not computed from them.")
+
+
+def _build_note(providers: dict[str, str], currency: Optional[str], no_value: bool) -> Optional[str]:
+    notes = (_provider_note(providers, recovered=not currency and not no_value),
+             currency_note(currency) if currency else None)
+    return " ".join(n for n in notes if n) or None
+
+
+def _provider_note(providers: dict[str, str], recovered: bool) -> Optional[str]:
     flagged = {n: s for n, s in providers.items() if s in _STATUS_LABEL}
     if not flagged:
         return None
@@ -79,15 +95,17 @@ def _build_note(providers: dict[str, str]) -> Optional[str]:
         return _FMP_RATE_LIMIT_NOTE
     # An fmp "error" is transient, so it must not claim "needs Starter tier".
     if providers.get("fmp") in ("gated_402", "empty"):
-        return _FMP_NOTE
+        return _FMP_NOTE + (_RECOVERED_NOTE if recovered else "")
     return f"{', '.join(sorted(flagged))}: supplied no usable data for this symbol"
 
 
 def coverage_note_line(ticker: str, cov: Coverage) -> str:
     """One-line stderr rendering, e.g.
     `  SCHW   fmp gated (402) -> value, upside_to_target unavailable`."""
-    flagged = [f"{n} {_STATUS_LABEL[s]}"
+    reasons = [f"{n} {_STATUS_LABEL[s]}"
                for n, s in sorted(cov.providers.items())
                if s in _STATUS_LABEL]
+    if cov.statement_currency:
+        reasons.append(f"statements in {cov.statement_currency}, no exchange rate")
     unavail = ", ".join(cov.unavailable) or "—"
-    return f"  {ticker:<6} {'; '.join(flagged)} -> {unavail} unavailable"
+    return f"  {ticker:<6} {'; '.join(reasons)} -> {unavail} unavailable"

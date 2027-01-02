@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from statistics import fmean, median
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from .._util import is_finite_number
 from .abstain import log_abstain
@@ -150,6 +150,11 @@ def fcf_base(fcf_series: Optional[Sequence], cfg: Optional[dict],
     return FcfBase(amount=amount, n_years=len(window), latest=latest,
                    above_base=latest > ratio * amount, below_base=amount > ratio * latest,
                    losses=losses, years=years if all(years) else (), middle=middle)
+
+
+def usd_market_cap(m: Any) -> Optional[float]:
+    """The market cap to compare with statement amounts, or None when those are not in dollars."""
+    return None if getattr(m, "foreign_currency", None) else getattr(m, "market_cap", None)
 
 
 def implied_growth(fcf_series: Optional[Sequence], market_cap, cfg: Optional[dict],

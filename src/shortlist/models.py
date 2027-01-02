@@ -29,6 +29,9 @@ class StockMetrics:
     # here are already restated for it.
     share_split: Optional[float] = None
     pe_median_5y: Optional[float] = None
+    # ISO code when the statements are not in dollars, else None. Their amounts must then never meet
+    # a dollar price, market cap or threshold.
+    foreign_currency: Optional[str] = None
     fcf_yield: Optional[float] = None
     # EBIT/EV; higher = cheaper. Backtest axis only, not a production leg.
     ebit_ev_yield: Optional[float] = None
@@ -219,6 +222,7 @@ class Coverage:
     unavailable: list[str]
     note: Optional[str] = None
     axisless: tuple[str, ...] = ()    # providers that feed no sub-score; never explain a gap
+    statement_currency: Optional[str] = None    # set when it is not USD
 
 
 @dataclass

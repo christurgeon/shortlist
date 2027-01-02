@@ -24,6 +24,7 @@ _REVIEW_MONTHS = 6
 SECTOR = ("FCF does not measure what an owner can take out of a bank, an insurer or a real "
           "estate investment trust")
 NO_PRICE = "the price or the market cap is missing"
+FOREIGN = "the company does not report in dollars, and there is no exchange rate for its cash flow"
 NO_FCF_DATA = "the data has no free cash flow for this company"
 CAPEX_UNCLEAR = ("the filing does not show clearly which rows are capital spending, so there is no "
                  "reliable free cash flow")
@@ -88,6 +89,8 @@ def _compute(plan: TradePlan, card, cfg: dict, terms: reverse_dcf.Terms) -> str:
     if not (is_finite_number(price) and price > 0
             and is_finite_number(market_cap) and market_cap > 0):
         return NO_PRICE
+    if getattr(m, "foreign_currency", None):
+        return FOREIGN
     plan.price, plan.market_cap = float(price), float(market_cap)
     series = reverse_dcf.fcf_column(getattr(m, "financial_series", None))
     if not any(is_finite_number(f) for f in series):

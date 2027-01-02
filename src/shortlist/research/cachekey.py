@@ -261,6 +261,8 @@ def context_digest(card, macro=None, config: Optional[dict] = None) -> str:
     parts.append((len(trades), trade_rows))
 
     # Every column _render_series prints, not just revenue/FCF.
+    if currency := getattr(m, "foreign_currency", None):
+        parts.append(_s(currency))
     series = getattr(m, "financial_series", None) or []
     cols = ("revenue", "gross_profit", "net_income", "operating_cash_flow",
             "free_cash_flow", "cash_and_equivalents", "total_debt", "diluted_eps",
