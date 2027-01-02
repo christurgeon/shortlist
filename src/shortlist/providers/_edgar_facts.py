@@ -130,21 +130,21 @@ _MAX_YEAR_DAYS = 400     # a year of 53 weeks, and a small change of the year en
 
 
 def _matching_columns(df: pd.DataFrame, pattern: re.Pattern) -> list[tuple[str, str]]:
-    """[(iso_date, column_name)] for columns whose name matches `pattern`, newest-first.
-
-    A column under half as full as the fullest one is not a year of the statement (an opening cash
-    balance, one event). Kept, it would empty every all-or-nothing `_series`, so it is dropped. Two
-    such columns stay, so that series abstain: the newest one, because an older year must not show as
-    the newest, and one in the place of a real year, because no year may be skipped."""
+    """[(iso_date, column_name)] for columns whose name matches `pattern`, newest-first, without the ones
+    that are not a year of the statement. The newest one always stays, so that no older year shows as the newest."""
     cols = sorted(((m.group(1), c) for c in df.columns if (m := pattern.match(str(c)))),
                   key=lambda t: t[0], reverse=True)
     if not cols:
         return []
+    # An opening balance or one event fills few rows, and would empty every all-or-nothing `_series`.
     rows = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
     filled = {c: int(_column(rows, c).notna().sum()) for _, c in cols}
     fullest = max(filled.values())
+    if not fullest:
+        return []
     full = [cols[0], *(t for t in cols[1:] if filled[t[1]] and 2 * filled[t[1]] >= fullest)]
     for newer, older in zip(full, full[1:], strict=False):
+        # An empty column here stands for a real year, and no year may be skipped.
         if (date.fromisoformat(newer[0]) - date.fromisoformat(older[0])).days > _MAX_YEAR_DAYS:
             return [t for t in cols if t[0] >= full[-1][0]]
     return full

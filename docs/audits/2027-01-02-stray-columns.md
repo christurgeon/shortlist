@@ -3,7 +3,7 @@
 ## Cause
 
 A frame can have a column for a date that is not a year of the statement: the opening cash balance of the oldest year (SPOT, SAP, GLOB), one event (GOOS, AEG, ESNT, NHC), or a few rows of equity
-(TSN). `_series` needs a value in every column, so one such column empties each series of the statement. 52 of 1,127 saved filers have a column that is under half as full as the fullest one.
+(TSN). `_series` needs a value in every column, so one such column empties each series of the statement. 47 of 1,127 saved filers have such a column with at least one value.
 `_matching_columns` drops only a trailing column without any value.
 
 ## Design
@@ -23,7 +23,13 @@ Check that does not use the count: operating cash flow plus investing and financ
 
 ## Design review
 
-To be written.
+One agent reviewed the design and the code, and simulated both on all companies. "Ship after fixes":
+
+- A statement without any value kept its newest column (XXI), which changed its behavior. **Corrected.**
+- Breakdown rows must not count, or real years of ARCC and MELI go. The rule already did this.
+- SSB and CENX had no test. **Added.**
+- The record missed the two rules below. **Added.**
+- MNSO, DRVN and TIC have full columns that are not a year apart. **A separate change.**
 
 ## Pass limit
 
@@ -34,3 +40,14 @@ Set before the sample, seed 20270112. The newest total assets never changes, so 
 - No value worse than before.
 
 The author saw the new values in the comparison; the readers did not.
+
+### Result of the first check, and two added rules
+
+Free cash flow 27 of 29 (93%) and net income 5 of 5 passed. **Total debt 6 of 8 and cash 4 of 5 failed.** Older faults, not the column rule, caused this:
+
+- ASR: debt of 8,870 for 27,487 (MXN millions). "Bank loans" has a general IFRS tag. **Added rule:** `ifrs-full_(Other)(Current|Noncurrent)FinancialLiabilities` counts as debt if its label
+  starts with "bank loans", "bank borrowings" or "financial debt". This also fills VLRS (703). No other saved filer has such a label.
+- SSB: the printed cash total includes restricted cash, in the row directly above. **Added rule:** such a total is refused, and the value stays missing. No other saved filer has this.
+- SSB debt: the instruction to the readers did not say that repurchase agreements and federal funds purchased do not count (policy of `2026-12-31-total-debt.md`).
+
+Second check, set before it ran: all changed companies for debt (9) and cash (4), seed 20270114, two new readers with the full definition, same limit: each must be correct.

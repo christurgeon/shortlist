@@ -918,6 +918,42 @@ def test_a_column_that_is_not_a_year_is_dropped(counts, kept):
     assert [d for d, _ in _fy_columns(_filled(counts))] == [list(counts)[i] for i in kept]
 
 
+def test_a_statement_without_any_value_has_no_years():
+    empty = _filled({"2025-12-31": 1, "2024-12-31": 1})
+    empty[["2025-12-31 (FY)", "2024-12-31 (FY)"]] = float("nan")
+    assert _fy_columns(empty) == []
+
+
+def _balance(dates, *rows):
+    """rows: (concept, standard_concept, values)"""
+    return pd.DataFrame([{"concept": c, "label": c, "standard_concept": b, "level": 1, "abstract": False, "dimension": False,
+                          **dict(zip(dates, v, strict=True))} for c, b, v in rows])
+
+
+def test_an_opening_balance_after_a_merger_is_not_a_year():
+    """SouthState: a balance at 2025-01-01 has 16 of 38 rows. Its total assets made the growth 296%."""
+    no = float("nan")
+    balance = _balance(("2025-12-31", "2025-01-01", "2024-12-31"),
+                       ("us-gaap_Assets", "Assets", [67_197.4, 16_968.0, 46_381.2]),
+                       ("us-gaap_Liabilities", "Liabilities", [58_138.3, no, 40_490.8]),
+                       ("us-gaap_StockholdersEquity", "StockholdersEquity", [9_059.1, no, 5_890.4]))
+    fin = extract_financials(pd.DataFrame(), pd.DataFrame(), balance, shares_diluted=None)
+    assert fin.asset_growth == pytest.approx(0.4488, abs=1e-4)
+    assert fin.total_equity == [9_059.1, 5_890.4]
+
+
+def test_a_quarter_in_the_balance_sheet_does_not_change_the_equity_row():
+    """Century Aluminum: 2025-09-30 has only the equity with minority interests, which then won over the parent's."""
+    no = float("nan")
+    balance = _balance(("2025-12-31", "2025-09-30", "2024-12-31"),
+                       ("us-gaap_Assets", "Assets", [2_269.3, no, 2_120.0]),
+                       ("us-gaap_Liabilities", "Liabilities", [1_339.4, no, 1_314.6]),
+                       ("us-gaap_StockholdersEquity", "StockholdersEquity", [805.6, no, 694.4]),
+                       ("us-gaap_StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "StockholdersEquity",
+                        [929.9, 858.8, 805.4]))
+    assert extract_financials(pd.DataFrame(), pd.DataFrame(), balance, shares_diluted=None).total_equity == [805.6, 694.4]
+
+
 def test_breakdown_rows_do_not_fill_a_column():
     """A stray date can have many rows of a breakdown (equity by component)."""
     df = _filled({"2025-12-31": 38, "2025-01-01": 2, "2024-12-31": 38}, suffix="")
