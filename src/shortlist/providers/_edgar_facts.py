@@ -242,25 +242,12 @@ def _row_profit_of_the_parent(df: pd.DataFrame) -> Optional[pd.Series]:
     return row
 
 
-def _without_added_breakdown(df: pd.DataFrame, row: pd.Series) -> pd.Series:
-    """edgartools can add the value of a breakdown row to the parent's profit. Then the total profit less the
-    minority part is the right value."""
-    if not {"concept", "label", "dimension"} <= set(df.columns) or not (cols := _fy_columns(df)):
-        return row
-    right = _row_profit_of_the_parent(df)
-    have, want = _value(row, cols[0][1]), None if right is None else _value(right, cols[0][1])
-    if right is None or have is None or want is None or have == want:
-        return row
-    same = _where(df, (_column(df, "concept") == row["concept"]) & (_column(df, "dimension") == True))    # noqa: E712
-    return right if any(_value(part, cols[0][1]) == have - want for _, part in same.iterrows()) else row
-
-
 def _with_right_signs(income_df: pd.DataFrame, cashflow_df: pd.DataFrame) -> pd.DataFrame:
     """The income statement, with the rows turned that a filer stores with the opposite sign (a loss as a positive
     number). `preferred_sign` alone does not show it, so the cash-flow statement must have the opposite sign."""
     cols, cash_cols = _fy_columns(income_df), _fy_columns(cashflow_df)
     row = _row_net_income(income_df) if cols and "preferred_sign" in income_df.columns else None
-    if row is None or not cash_cols or row.get("preferred_sign") != -1:
+    if row is None or not cash_cols or row.get("preferred_sign") != -1 or cols[0][0] != cash_cols[0][0]:
         return income_df
     start = _rows_by_concept(cashflow_df, ("us-gaap_NetIncomeLoss", "us-gaap_ProfitLoss", "ifrs-full_ProfitLoss"))
     profit, cash_profit = _value(row, cols[0][1]), _value(start[0], cash_cols[0][1]) if start else None
@@ -286,7 +273,7 @@ def _row_net_income(df: pd.DataFrame) -> Optional[pd.Series]:
     for sc in ("NetIncome", "NetIncomeLoss"):
         row = _row_by_standard_concept(df, sc)
         if row is not None:
-            return _without_added_breakdown(df, row)
+            return row
     rows = _rows_by_concept(df, ("us-gaap_NetIncomeLossAvailableToCommonStockholdersBasic",))
     return rows[0] if rows else _row_profit_of_the_parent(df)
 
