@@ -209,7 +209,7 @@ def _row_by_standard_concept(df: pd.DataFrame, concept: str) -> Optional[pd.Seri
 
 
 _NET_INCOME_LABEL = re.compile(r"net (?:income|loss|earnings|income \(loss\)|\(loss\) income)", re.I)
-_MINORITY_PROFIT = re.compile(r"ProfitLoss\w*AttributableToNoncontrollingInterests?$")
+_MINORITY_PROFIT = re.compile(r"(?:ProfitLoss|us-gaap_NetIncomeLoss)\w*AttributableTo\w*(?<!And)NoncontrollingInterests?$")
 
 
 def _row_profit_of_the_parent(df: pd.DataFrame) -> Optional[pd.Series]:
@@ -219,7 +219,7 @@ def _row_profit_of_the_parent(df: pd.DataFrame) -> Optional[pd.Series]:
         return None
     flat = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
     concept = _column(flat, "concept").astype(str)
-    total = _where(flat, concept == "ifrs-full_ProfitLoss")
+    total = _where(flat, concept.isin(("ifrs-full_ProfitLoss", "us-gaap_ProfitLoss")))
     if total.empty and not concept.str.contains("DiscontinuedOperation").any():
         named = _column(flat, "label").astype(str).str.strip().map(lambda x: bool(_NET_INCOME_LABEL.fullmatch(x)))
         total = _where(flat, concept.str.startswith("us-gaap_IncomeLossFromContinuingOperations") & named)
@@ -236,21 +236,19 @@ def _row_profit_of_the_parent(df: pd.DataFrame) -> Optional[pd.Series]:
 
 
 def _row_net_income(df: pd.DataFrame) -> Optional[pd.Series]:
-    """Net-income row, in preference order: raw `us-gaap_NetIncomeLoss` (stable where the
-    bucket name drifts across edgartools releases); the "NetIncome" or "NetIncomeLoss"
-    bucket (older shapes and fixtures without a `concept` column); then, for filers that
-    tag no `NetIncomeLoss`, the parent's share available to common holders, and last
-    `ProfitLoss`, which includes any noncontrolling interest."""
+    """Net-income row, in preference order: raw `us-gaap_NetIncomeLoss` (stable where the bucket name drifts
+    across edgartools releases); the "NetIncome" or "NetIncomeLoss" bucket; the share of the common holders;
+    and a total profit less the part of the minority owners."""
     if "concept" in df.columns:
-        hit = _where(df, _column(df, "concept").astype(str) == "us-gaap_NetIncomeLoss")
+        tagged = _column(df, "concept").astype(str) == "us-gaap_NetIncomeLoss"
+        hit = _where(df, tagged & (_column(df, "dimension") != True) if "dimension" in df.columns else tagged)    # noqa: E712
         if not hit.empty:
             return hit.iloc[0]
     for sc in ("NetIncome", "NetIncomeLoss"):
         row = _row_by_standard_concept(df, sc)
         if row is not None:
             return row
-    rows = _rows_by_concept(df, ("us-gaap_NetIncomeLossAvailableToCommonStockholdersBasic",
-                                 "us-gaap_ProfitLoss"))
+    rows = _rows_by_concept(df, ("us-gaap_NetIncomeLossAvailableToCommonStockholdersBasic",))
     return rows[0] if rows else _row_profit_of_the_parent(df)
 
 

@@ -521,6 +521,9 @@ def _profit(*rows):
                   ("Available to common", "td_ProfitLossAttributableToOrdinaryEquityHoldersAndNoncontrollingInterests", 1.0, [16492.0, 19973.0])],
                  [17112.0, 20538.0], id="TD: not a minority row"),
     pytest.param([("Net income (loss)", _CONTINUING, 1.0, [17.5, -79.8])], [17.5, -79.8], id="CMP"),
+    pytest.param([("Net income", "us-gaap_ProfitLoss", 1.0, [233.2, 270.7]),
+                  ("Income attributable to noncontrolling interest", "us-gaap_NetIncomeLossAttributableToNoncontrollingInterest", -1.0,
+                   [-6.5, -5.9])], [226.7, 264.8], id="ESAB"),
     pytest.param([("Net income from continuing operations", _CONTINUING, 1.0, [17.5, -79.8])], [], id="the label names a part"),
     pytest.param([("Net income", _CONTINUING, 1.0, [17.5, -79.8]),
                   ("Discontinued", "us-gaap_IncomeLossFromDiscontinuedOperationsNetOfTax", 1.0, [3.0, 2.0])], [], id="a discontinued part"),
@@ -528,7 +531,15 @@ def _profit(*rows):
                  id="the usual tag comes first"),
 ])
 def test_net_income_without_the_usual_tag(rows, expected):
-    assert _profit(*rows) == expected
+    assert _profit(*rows) == pytest.approx(expected)
+
+
+def test_a_breakdown_row_is_not_the_net_income():
+    """ESAB: the usual tag is only on a breakdown row of 9.0."""
+    rows = [("us-gaap_NetIncomeLoss", True, 9.0, None), ("us-gaap_ProfitLoss", False, 233.2, 270.7)]
+    frame = pd.DataFrame([{"concept": c, "label": "Net income", "standard_concept": None, "level": 2, "dimension": d,
+                           "2025-12-31 (FY)": a, "2024-12-31 (FY)": b} for c, d, a, b in rows])
+    assert extract_financials(frame, pd.DataFrame(), pd.DataFrame(), shares_diluted=None).net_income == [233.2, 270.7]
 
 
 # --- revenue of a bank -------------------------------------------------------------------
