@@ -504,7 +504,7 @@ def _row_interest_expense(df: pd.DataFrame, fy_cols: list[tuple[str, str]]) -> O
     flat = _where(df, _column(df, "dimension") != True) if "dimension" in df.columns else df    # noqa: E712
     rows = [(str(r["label"]).strip().lower(), r) for _, r in flat.iterrows() if _value(r, fy_cols[0][1]) is not None]
     for label, row in rows:
-        if label == "total interest expense":
+        if label == "total interest expense" or str(row["concept"]) == "us-gaap_InterestExpenseOperating":
             return row
     if (bucket := _row_by_standard_concept(df, "InterestExpense")) is not None:
         return bucket
