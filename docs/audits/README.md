@@ -146,8 +146,10 @@ correct. Reopen an entry only with new evidence, and say precisely what is new.
 - **capex-rows** — capital spending is the sum of the property rows, and only when the investing section adds up
   to its printed total (2026-12-30). One row by tag was silently wrong for 42 of 1,085 companies. A large unclear
   row gives no FCF. Reopen: a filer with a wrong number and a matching total. → `2026-12-30-capex-rows.md`
+- **interest-income** — net interest income was read as a cost for 49 companies, and 53 lenders had a part of their interest (2027-01-02). Both readers agree with
+  all 50. → `2027-01-02-interest-income.md`
 - **interest-expense** — the interest cost was a one-time loss on repaid debt or a fee for about 40 companies, and missing for 37 (2027-01-02). Both readers
-  agree with 43 of 47. Interest income read as a cost is still open. → `2027-01-02-interest-expense.md`
+  agree with 43 of 47. Interest income read as a cost: see interest-income. → `2027-01-02-interest-expense.md`
 - **share-count** — the diluted share count was profit per share for 2 companies and in thousands or millions for 9 (2027-01-02). Both readers agree with
   all 11. The backtest still mixes units. → `2027-01-02-share-count.md`
 - **bank-revenue-missing** — the same sum fills 37 banks that had no revenue (2027-01-02). Both readers agree with all 37. HBNC stays empty,
@@ -253,6 +255,7 @@ marked *verdict* closes a question.
 
 | Date | Note | Kind |
 |---|---|---|
+| 2027-01-02 | `2027-01-02-interest-income.md` — net interest income read as a cost (GME), and parts for totals (WFC) | verdict |
 | 2027-01-02 | `2027-01-02-interest-expense.md` — interest read from a one-time loss on debt (CCK 15 for 398) | verdict |
 | 2027-01-02 | `2027-01-02-share-count.md` — share count read from a per-share row (CBU), or in the wrong unit (MCD) | verdict |
 | 2027-01-02 | `2027-01-02-bank-revenue-missing.md` — revenue for 37 banks that had none | verdict |
