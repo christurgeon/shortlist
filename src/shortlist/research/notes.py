@@ -201,7 +201,7 @@ def _wrap_bare_tables(html: str) -> str:
         block.tail, table.tail = table.tail, None
         table.getparent().replace(table, block)
         block.append(table)
-    return (root.text or "") + "".join(lxml.html.tostring(c, encoding="unicode") for c in root)
+    return (root.text or "") + "".join(str(lxml.html.tostring(c, encoding="unicode")) for c in root)
 
 
 class _BlockTables:
