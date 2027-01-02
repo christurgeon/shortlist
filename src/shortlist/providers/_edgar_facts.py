@@ -242,6 +242,24 @@ def _row_profit_of_the_parent(df: pd.DataFrame) -> Optional[pd.Series]:
     return row
 
 
+def _with_right_signs(income_df: pd.DataFrame, cashflow_df: pd.DataFrame) -> pd.DataFrame:
+    """The income statement, with the rows turned that a filer stores with the opposite sign (a loss as a positive
+    number). `preferred_sign` alone does not show it, so the cash-flow statement must have the opposite sign."""
+    cols, cash_cols = _fy_columns(income_df), _fy_columns(cashflow_df)
+    row = _row_net_income(income_df) if cols and "preferred_sign" in income_df.columns else None
+    if row is None or not cash_cols or row.get("preferred_sign") != -1 or cols[0][0] != cash_cols[0][0]:
+        return income_df
+    start = _rows_by_concept(cashflow_df, ("us-gaap_NetIncomeLoss", "us-gaap_ProfitLoss", "ifrs-full_ProfitLoss"))
+    profit, cash_profit = _value(row, cols[0][1]), _value(start[0], cash_cols[0][1]) if start else None
+    if not profit or not cash_profit or profit * cash_profit > 0:
+        return income_df
+    turned, names = income_df.copy(), [c for _, c in cols]
+    mark = turned["preferred_sign"] == -1
+    turned.loc[mark, names] = -turned.loc[mark, names].apply(pd.to_numeric, errors="coerce")
+    turned.loc[mark, "preferred_sign"] = 1
+    return turned
+
+
 def _row_net_income(df: pd.DataFrame) -> Optional[pd.Series]:
     """Net-income row, in preference order: raw `us-gaap_NetIncomeLoss` (stable where the bucket name drifts
     across edgartools releases); the "NetIncome" or "NetIncomeLoss" bucket; the share of the common holders;
@@ -251,6 +269,7 @@ def _row_net_income(df: pd.DataFrame) -> Optional[pd.Series]:
         hit = _where(df, tagged & (_column(df, "dimension") != True) if "dimension" in df.columns else tagged)    # noqa: E712
         if not hit.empty:
             return hit.iloc[0]
+        df = _where(df, _column(df, "concept").astype(str) != "us-gaap_IncomeLossAttributableToParent")  # often before tax
     for sc in ("NetIncome", "NetIncomeLoss"):
         row = _row_by_standard_concept(df, sc)
         if row is not None:
@@ -851,6 +870,7 @@ def extract_financials(
     revenue/net_income/diluted_eps/diluted_shares. Cash-flow series use the cash-flow
     statement's own FY columns and can differ in length, so callers must not assume
     they align index-for-index with fiscal_period_end."""
+    income_df = _with_right_signs(income_df, cashflow_df)
     cf_fy = _fy_columns(cashflow_df) or _fy_columns(income_df)
     inc_fy = _fy_columns(income_df)
     fin = EdgarFinancials(fiscal_period_end=[d for d, _ in (inc_fy or cf_fy)])
@@ -881,6 +901,7 @@ def extract_financials(
     fin.diluted_eps = eps
     fin.diluted_shares = absolute_shares(_series_by_concept_or_label(
         income_df, _DILUTED_SHARES_CONCEPTS, _row_diluted_shares, inc_fy), fin.net_income, fin.diluted_eps)
+    fin.diluted_eps = _eps_with_sign_of_profit(fin.diluted_eps, fin.net_income, fin.diluted_shares)
 
     # The standard_concept names below are edgartools' own buckets, not raw us-gaap
     # (tests/test_edgar_leverage_live.py).
@@ -957,6 +978,14 @@ def extract_financials(
 # Recovers diluted_shares for issuers whose income-statement view has no share-count
 # tag. Fallback only: EdgarSource calls it when statement extraction returned [].
 # See docs/design/PLAN_EDGAR_ROOT_CAUSE_B.md for the evidence behind each guard below.
+
+
+def _eps_with_sign_of_profit(eps: list[float], net_income: list[float], shares: list[float]) -> list[float]:
+    """EPS with the sign of net income in each year where EPS times the shares is net income with the opposite sign.
+    Another amount can have a real reason for its sign, such as preferred dividends."""
+    if not len(eps) == len(net_income) == len(shares):
+        return eps
+    return [-e if e * ni < 0 and abs(e * n + ni) <= 0.03 * abs(ni) else e for e, ni, n in zip(eps, net_income, shares, strict=True)]
 
 
 def absolute_shares(shares: list[float], net_income: list[float], eps: list[float]) -> list[float]:
