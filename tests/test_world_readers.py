@@ -113,14 +113,21 @@ def test_a_cell_after_a_gap_keeps_its_column():
     assert xlsx.read(_book([["a", None, "c"]])).rows == [["a", None, "c"]]
 
 
-def test_the_empty_file_of_a_new_year_is_not_a_changed_format(monkeypatch):
+@pytest.mark.parametrize("status", [200, 404])
+def test_a_new_year_without_data_is_not_a_fault(status):
     def answer(request):
         real = "real" in str(request.url)
         text = NOMINAL.replace("10 Yr", "10 YR") if real else NOMINAL
-        return httpx.Response(200, text="" if "/2027/" in str(request.url) else text)
+        return httpx.Response(status, text="") if "/2027/" in str(request.url) else httpx.Response(200, text=text)
 
     with httpx.Client(transport=httpx.MockTransport(answer)) as c:
         got = r._treasury(c, date(2027, 1, 1), False)
         assert got["treasury_10y"][0] == ("2026-12-28", 5.04)
-        with pytest.raises(r.FormatChanged):        # in February it is
+        with pytest.raises((r.FormatChanged, httpx.HTTPStatusError)):        # in February it is
             r._treasury(c, date(2027, 2, 1), False)
+
+
+def test_an_old_year_that_is_gone_is_a_fault_in_january_too():
+    gone = httpx.MockTransport(lambda request: httpx.Response(404))
+    with httpx.Client(transport=gone) as c, pytest.raises(httpx.HTTPStatusError):
+        r._treasury(c, date(2027, 1, 1), False)

@@ -204,10 +204,16 @@ def _treasury(client: httpx.Client, today: date, first: bool) -> Points:
     parts = []
     for kind, columns in _TREASURY_FILES.items():
         for year in years:
-            text = _request(client, "GET", f"{_TREASURY}/{year}/all", params={
-                "type": kind, "field_tdr_date_value": year, "_format": "csv"}).text
-            # The file of a new year has no rows until the first market day.
-            if text.strip() or not (year == today.year and today.month == 1):
+            # The file of a new year is missing (HTTP 404) or empty until the first market day.
+            new_year = year == today.year and today.month == 1
+            try:
+                text = _request(client, "GET", f"{_TREASURY}/{year}/all", params={
+                    "type": kind, "field_tdr_date_value": year, "_format": "csv"}).text
+            except httpx.HTTPStatusError as e:
+                if not (new_year and e.response.status_code == 404):
+                    raise
+                text = ""
+            if text.strip() or not new_year:
                 parts.append(parse_treasury(text, columns))
             time.sleep(0.3 if first else 0)
     return _merge(parts)

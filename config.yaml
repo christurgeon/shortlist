@@ -693,7 +693,7 @@ source_tests:
   wsb: true
   finnhub_news: true           # 1
   finnhub_peers: true          # 2
-  finnhub_results: true        # 6
+  finnhub_results: true        # 11
   sec_10k: true
   fred: true                   # 5
   wikipedia: true              # 1

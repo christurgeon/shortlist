@@ -19,7 +19,7 @@ from .. import source_health
 from .._util import utc_today
 
 _STOCK, _NAME = "AAPL", "Apple Inc."
-_RESULTS_DAYS = 10          # long enough to hold results in the quietest week of the year
+_RESULTS_DAYS = 21          # Finnhub can have no published results from before Christmas until after New Year
 _MIN_SECTION = 2_000        # characters; a real 10-K section is much longer
 _FMP_PARTS = ("profile", "fundamentals", "statements", "analyst", "price")
 
