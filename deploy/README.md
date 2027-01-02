@@ -12,7 +12,7 @@ Systemd units for shortlist's background jobs, plus the installer that wires the
   The installed unit first runs `shortlist-accumulate av-earnings --max-calls 10`, which fills
   the SUE backtest's Alpha Vantage earnings histories; a failure there does not stop the capture.
   It then runs `shortlist-accumulate prune-cache`, which deletes old `yahoo` and `finra` cache
-  files. Run it with `--dry-run` in a checkout to see what it would delete.
+  files, and filings that edgartools downloaded more than 3 days ago to `~/.edgar/_tcache`. They download again when needed. Run it with `--dry-run` in a checkout to see what it would delete.
   After the capture it runs `shortlist-accumulate check-sources`, which finds a source that changed its
   format or stopped (`data/source_check.py`). The bot sends the alert.
 - **`shortlist-forecast.{service,timer}`** — the hidden EPS forecast panel, nightly at
