@@ -361,7 +361,7 @@ def test_cash_is_a_cash_row(rows, expected):
 
 
 # --- revenue of a bank -------------------------------------------------------------------
-# docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, PNC and PKG rows are from real 10-K filings.
+# docs/audits/2026-12-31-bank-revenue.md. In $M; the fee, KEY, PNC and PKG rows are from real 10-K filings.
 
 _FEES = ("Service charges on deposit accounts", "us-gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "Revenue", [121.6, 106.2])
 _NET_INTEREST = ("Net interest income", "us-gaap_InterestIncomeExpenseNet", None, [1700.0, 1600.0])
@@ -385,8 +385,8 @@ def _revenue(*rows):
                   ("Interest expense, net", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [-79.1, -41.4])],
                  [8989.3, 8383.3], id="PKG is not a bank"),
     pytest.param([_FEES, _NONINTEREST], [121.6, 106.2], id="only one of the two rows"),
-    pytest.param([("Net interest income", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [4629.0, 3765.0]),
-                  ("Total noninterest income", "us-gaap_NoninterestIncome", None, [2849.0, 809.0])], [7478.0, 4574.0],
+    pytest.param([("Net interest income", "us-gaap_InterestIncomeExpenseNet", "NetInterestIncome", [4636.0, 3765.0]),
+                  ("Total noninterest income", "us-gaap_NoninterestIncome", "NonInterestIncome", [2842.0, 809.0])], [7478.0, 4574.0],
                  id="KEY has no revenue row"),
     pytest.param([_NET_INTEREST, (*_NONINTEREST[:3], [535.2, None])], [], id="no revenue row and a blank year"),
     pytest.param([_NET_INTEREST, (*_NONINTEREST[:3], [-1727.0, 463.7])], [], id="a negative newest year"),
