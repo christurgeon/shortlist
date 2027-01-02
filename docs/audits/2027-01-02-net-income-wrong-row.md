@@ -42,3 +42,35 @@ One agent did the design review and the code review.
 - **The two statements could cover different years.** The dates must now be the same.
 - **Missing tests** for five parts of the rule. Added, also CLDT, where 6% between EPS and profit has a real reason.
 - **DMRA** still shows EPS +3.98 with a loss, and **ABVX** shows a share count as EPS. In Limits.
+
+## Old and new values
+
+`scripts/value_diff.py diff`, 1,127 companies, `d19e0bf` against this change: 4 companies, newest year, in millions.
+
+| Company | Net income | Operating income | Diluted EPS |
+|---|---|---|---|
+| PPTA | 100.4 to -100.4 | 128.0 to -128.0 | 1.08 to -1.08 |
+| SLSR | 42.2 to -42.2 | 38.5 to -38.5 | 0.26 to -0.26 |
+| REX | 88.6 to 83.0 | none | 2.50, no change |
+| TRIN | 146.7 to 135.6 | none | 1.96, no change |
+
+The accruals of PPTA, REX and TRIN and the EBITDA of PPTA follow from it. No value is gone. Scores with invented prices: SLSR quality 36 to 0, REX growth 0 to 21. No gate or flag changes.
+
+## Independent check
+
+First check, with DB: **4 of 5, failed.** See Pass limit. Second check, two new readers, without DB: **4 of 4** for net income, and both readers also agree with the operating income and EPS.
+The same four rows were in both checks. The readers were AI agents, and were told that printed amounts can have a wrong sign.
+
+## Code review
+
+The same agent read the full diff. Verdict: ship after fixes. All findings in the code are corrected, see Design review. It confirmed that no interest, tax or depreciation row of PPTA and SLSR
+turns to a wrong sign, and found no other wrong net income for these causes. It broke the rule in memory: five changes passed the tests, and tests were added for them. The removal of the DB rule came
+after the review.
+
+## Limits
+
+- **DB is still wrong** in net income, cash flow, interest and debt. The newest edgartools (5.62.1) gives the same values.
+- Same library fault in per-share fields: ITUB EPS 8.02 for 4.01, CIG 3.46 for 1.73, BILI diluted shares 888M for 444M.
+- DMRA and TIC show a positive EPS with a loss. ABVX shows its share count as EPS.
+- A filer with turned signs and no profit row in its cash-flow statement keeps the wrong sign.
+- `_xbrl_facts.py` reads the raw facts and was not checked for the sign of PPTA.
